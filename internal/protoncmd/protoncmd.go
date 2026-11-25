@@ -88,6 +88,12 @@ type ListFilter struct {
 // ErrEmpty is returned for an empty message, attachment or directory value.
 var ErrEmpty = errors.New("protoncmd: an empty value where a reference is required")
 
+// ErrNotID is returned for a message reference that is not a full message id. The
+// backend takes anything else for text to search for (a subject, a word) and acts
+// on the message that matches, or on a short form it may complete from a cache;
+// a command that changes a message must not be able to hit a message by luck.
+var ErrNotID = errors.New("protoncmd: a message reference that is not a full message id")
+
 // ErrNoRecipient is returned for a message with no To, Cc or Bcc address.
 var ErrNoRecipient = errors.New("protoncmd: a message with no recipient")
 
@@ -162,7 +168,45 @@ type Command struct {
 	Stdin string
 }
 
-// byIDs builds a command that acts on messages named by id and by nothing else:
+// fullID reports whether s is a full message id, by the rule the pinned backend
+// uses to tell one from text (internal/ref/id.go, Full): 60 or more URL-safe
+// base64 characters ending in "==", or exactly 22 of them, or exactly 32 lower
+// case letters and digits.
+func fullID(s string) bool {
+	if len(s) >= 60 && strings.HasSuffix(s, "==") {
+		return urlSafe(s)
+	}
+	if len(s) == 22 {
+		return urlSafe(s)
+	}
+	if len(s) == 32 {
+		return lowerAlnum(s)
+	}
+	return false
+}
+
+func urlSafe(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '=')
+	})
+}
+
+func lowerAlnum(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') })
+}
+
+// checkID refuses an empty reference and a reference that is not a full id.
+func checkID(s string) error {
+	if s == "" {
+		return ErrEmpty
+	}
+	if !fullID(s) {
+		return ErrNotID
+	}
+	return nil
+}
+
+// byIDs builds a command that acts on messages named by full id and by nothing else:
 // the backend's filter flags (--from, --unread, --older-than ...), --all and
 // --yes have no builder, so a message is never chosen by a rule and nothing is
 // confirmed in advance.
@@ -171,8 +215,8 @@ func (b Builder) byIDs(name Name, flags []string, ids []string) ([]string, error
 		return nil, ErrEmpty
 	}
 	for _, id := range ids {
-		if id == "" {
-			return nil, ErrEmpty
+		if err := checkID(id); err != nil {
+			return nil, err
 		}
 	}
 	return b.build(name, "json", flags, ids...), nil
@@ -269,9 +313,12 @@ type ReplySpec struct {
 	Everyone bool
 }
 
-// Reply builds "messages reply" to one message. The body is Stdin, as for Send.
+// Reply builds "messages reply" to one message, named by its full id. The body is Stdin, as for Send.
 func (b Builder) Reply(ref string, r ReplySpec) (Command, error) {
-	if ref == "" || r.Body == "" {
+	if err := checkID(ref); err != nil {
+		return Command{}, err
+	}
+	if r.Body == "" {
 		return Command{}, ErrEmpty
 	}
 	var flags []string

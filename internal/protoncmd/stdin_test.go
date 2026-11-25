@@ -34,7 +34,7 @@ func TestTheBodyOfASendAndOfAReplyIsOnStdinAndNeverInArgv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply, err := b.Reply("MSGREF", ReplySpec{Body: body, Everyone: true})
+	reply, err := b.Reply(refID, ReplySpec{Body: body, Everyone: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,12 +82,13 @@ func TestValuesThatLookLikeFlagsNeverBecomeFlags(t *testing.T) {
 		if !slices.Equal(send.Argv, wantSend) {
 			t.Errorf("send %q:\n got %q\nwant %q", h, send.Argv, wantSend)
 		}
-		reply, err := b.Reply(h, ReplySpec{From: h, Body: "b", Attach: []string{h}, Everyone: true})
+		ref := id(strings.ReplaceAll(h, "/", "_")) // a full id holds no slash
+		reply, err := b.Reply(ref, ReplySpec{From: h, Body: "b", Attach: []string{h}, Everyone: true})
 		if err != nil {
 			t.Fatalf("%q: %v", h, err)
 		}
 		wantReply := append(append([]string{"mail", "messages", "reply"}, common...),
-			"--from="+h, "--body=-", "--attach="+h, "--everyone=true", "--", h)
+			"--from="+h, "--body=-", "--attach="+h, "--everyone=true", "--", ref)
 		if !slices.Equal(reply.Argv, wantReply) {
 			t.Errorf("reply %q:\n got %q\nwant %q", h, reply.Argv, wantReply)
 		}
@@ -98,7 +99,7 @@ func TestValuesThatLookLikeFlagsNeverBecomeFlags(t *testing.T) {
 func TestSendAndReplyNeverCarryAnOptionTheServerDoesNotOffer(t *testing.T) {
 	b := Builder{}
 	send, _ := b.Send(SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"})
-	reply, _ := b.Reply("REF", ReplySpec{Body: "b"})
+	reply, _ := b.Reply(refID, ReplySpec{Body: "b"})
 	forbidden := []string{"--yes", "-y", "--dry-run", "--draft", "--eml", "--send-at", "--expires", "--html", "--attach-inline", "--eo-password",
 		"--eo-password-file", "--no-quote", "--request-receipt", "--force", "--all", "--confirm"}
 	for name, argv := range map[string][]string{"send": send.Argv, "reply": reply.Argv} {

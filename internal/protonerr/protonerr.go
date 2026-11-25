@@ -188,7 +188,8 @@ type Result struct {
 
 // ParseResult judges one finished run of a command that changes things and
 // prints its result as JSON. Besides what Parse refuses, it refuses JSON that is
-// not a result of the given action, and a result of a dry run, which changed
+// not a result of the given action (it needs all of action, count and dry_run,
+// which the backend always prints), and a result of a dry run, which changed
 // nothing.
 func ParseResult(code int, stdout, stderr []byte, action string) (Result, error) {
 	r, e := parseResult(code, stdout, stderr, action)
@@ -206,11 +207,11 @@ func parseResult(code int, stdout, stderr []byte, action string) (Result, *Error
 	var r struct {
 		Action string   `json:"action"`
 		Count  *int     `json:"count"`
-		DryRun bool     `json:"dry_run"`
+		DryRun *bool    `json:"dry_run"`
 		IDs    []string `json:"ids"`
 		Name   string   `json:"name"`
 	}
-	if v[0] != '{' || json.Unmarshal(v, &r) != nil || r.Action != action || r.Count == nil || *r.Count < 0 || r.DryRun {
+	if v[0] != '{' || json.Unmarshal(v, &r) != nil || r.Action != action || r.Count == nil || *r.Count < 0 || r.DryRun == nil || *r.DryRun {
 		return Result{}, &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
 	}
 	return Result{Action: r.Action, Count: *r.Count, IDs: r.IDs, Name: r.Name}, nil

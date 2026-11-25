@@ -156,11 +156,16 @@ func (r *recorder) offline(ctx context.Context) error {
 		}
 	}
 	// The attachment is read before the session is looked for, so it has to exist.
-	attach := filepath.Join(r.cfg.TempDir, offlineAttachment)
+	// It is made in a directory of its own, which is removed afterwards.
+	attachDir, err := os.MkdirTemp(r.cfg.TempDir, "proton-offline-attachment-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(attachDir) }() // ours
+	attach := filepath.Join(attachDir, offlineAttachment)
 	if err := os.WriteFile(attach, []byte(attachmentText), 0o600); err != nil {
 		return err
 	}
-	defer func() { _ = os.Remove(attach) }() // ours
 	for _, c := range offlineStageTwo(r.b, attach) {
 		if _, err := r.runWith(ctx, c.Argv, c.Stdin, false, false); err != nil {
 			return err
@@ -172,7 +177,7 @@ func (r *recorder) offline(ctx context.Context) error {
 // offlineStageTwo is one argument list of each stage-2 command, with made-up
 // values: what the backend says to it with no session shows that its flags parse.
 func offlineStageTwo(b protoncmd.Builder, attach string) []protoncmd.Command {
-	ids := []string{"OfflineMessage", "OfflineMessageTwo"}
+	ids := []string{offlineID("OfflineMessage"), offlineID("OfflineMessageTwo")}
 	var out []protoncmd.Command
 	for _, argv := range [][]string{
 		must(b.Move("archive", ids...)), must(b.Label("OfflineLabel", ids...)), must(b.Unlabel("OfflineLabel", ids...)),
@@ -181,9 +186,13 @@ func offlineStageTwo(b protoncmd.Builder, attach string) []protoncmd.Command {
 		out = append(out, protoncmd.Command{Argv: argv})
 	}
 	send, _ := b.Send(protoncmd.SendSpec{To: []string{"offline@example.test"}, Subject: "Offline subject", Body: "Offline body.", Attach: []string{attach}})
-	reply, _ := b.Reply("OfflineMessage", protoncmd.ReplySpec{Body: "Offline body.", Attach: []string{attach}, Everyone: true})
+	reply, _ := b.Reply(offlineID("OfflineMessage"), protoncmd.ReplySpec{Body: "Offline body.", Attach: []string{attach}, Everyone: true})
 	return append(out, send, reply)
 }
+
+// offlineID is a made-up message id of the form the commands that change messages
+// require: 88 characters ending in "==".
+func offlineID(s string) string { return s + strings.Repeat("A", 86-len(s)) + "==" }
 
 // must returns argv of a builder that cannot fail on the fixed values it is given.
 func must(argv []string, err error) []string {
