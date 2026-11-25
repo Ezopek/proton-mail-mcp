@@ -47,12 +47,12 @@ Sign in once, with the backend, under a profile name of your choice:
 backend/proton account login --profile NAME
 ```
 
-You type the password yourself; the server never asks for it and never sees it.
-The login also works for an account with a separate mailbox password (the "two
-password" mode) and for one protected by a one-time code (TOTP): the backend asks
-for each of them. The session is kept by the backend, not by this server. When
-it expires or is revoked, every tool returns an error telling you to sign in
-again.
+The backend prompts for what the account needs: the login password, the
+mailbox password if the account uses the two-password mode, and the one-time code
+(TOTP) if two-factor authentication is on. You type them yourself; the server
+never asks for them and never sees them. The session is kept by the backend, not
+by this server. When it expires or is revoked, every tool returns an error
+telling you to sign in again.
 
 Use a dedicated test account when you try this out, not your everyday one.
 
