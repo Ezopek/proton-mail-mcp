@@ -78,15 +78,6 @@ func IsBodyOnly(argv []string) bool {
 	return false
 }
 
-// bodyPlaceholder replaces a whole body with text of the same shape: letters
-// stay letters, digits digits, line ends stay. An empty body stays empty.
-func bodyPlaceholder(body string) string {
-	if body == "" {
-		return ""
-	}
-	return shape(KindName, body, body, 0)
-}
-
 // Entry is one recorded run: the argv without its volatile parts, the names of
 // the files holding stdout and stderr (empty when the output was empty), and
 // the exit status.
@@ -162,13 +153,20 @@ func Load(dir string) (*Set, error) {
 
 // vetPlaceholders limits what the lint will trust: the lint treats every listed
 // placeholder as scrubbed, so the list must not be a way to excuse a real value.
-// Only the six kinds exist, and an e-mail or a URL is a placeholder only on the
+// Only the seven kinds exist, and an e-mail or a URL is a placeholder only on the
 // recorder's own host; nothing is checked of the other kinds, which have no shape
 // of their own.
 func vetPlaceholders(ph map[Kind][]string) error {
 	for k, ps := range ph {
 		switch k {
 		case KindID, KindUID, KindName, KindToken:
+			// nothing is checked of the kinds that have no shape of their own
+		case KindBody:
+			for _, p := range ps {
+				if p != SyntheticBody {
+					return errors.New("a listed body placeholder is not the synthetic body")
+				}
+			}
 		case KindEmail:
 			for _, p := range ps {
 				if !strings.HasSuffix(p, "@"+exampleHost) {
@@ -277,7 +275,9 @@ func (r *Recorder) Record(argv []string, stdout, stderr []byte, exit int) error 
 	var body string
 	scrubbed := stdout
 	if IsBodyOnly(argv) {
-		body = bodyPlaceholder(string(stdout))
+		if len(stdout) > 0 {
+			body = SyntheticBody
+		}
 		scrubbed = nil
 	}
 	var texts []text
@@ -290,7 +290,7 @@ func (r *Recorder) Record(argv []string, stdout, stderr []byte, exit int) error 
 	if IsBodyOnly(argv) {
 		out[len(argv)] = body
 		if body != "" {
-			r.sc.pending[body] = KindName
+			r.sc.pending[body] = KindBody
 		}
 	}
 	reg := map[string]Kind{}
