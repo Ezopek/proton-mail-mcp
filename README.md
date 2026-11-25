@@ -98,9 +98,11 @@ directory is left as it is.
 - **Reading a message does not act on it.** Every `messages get` runs with
   `--dry-run`, because the backend would otherwise answer a calendar invitation
   found in the message by changing your calendar.
-- **Attachments go to one directory and never over an existing file.** The model
+- **Attachments go to one directory and an existing file is not replaced.** The model
   cannot choose where to write. The backend gives a clashing name a number
-  ("name (2).pdf"); the server refuses any file the backend reports that is not
+  ("name (2).pdf"). That check is not atomic, so two download calls running at the
+  same time into one directory can overwrite each other's file; make such calls
+  one after the other, the server does not guard against it. The server refuses any file the backend reports that is not
   inside the download directory, a symlink out of it included, and returns an
   error that names it.
 - **A failure is an error, never an empty answer.** A failed or unreadable run of

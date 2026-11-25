@@ -54,6 +54,14 @@ those files. The backend writes the file before the check, so the check keeps a 
 the directory from being handed to the model; it does not undo a write (the
 backend replaces `/` in names, F2).
 
+Two overlapping `download_attachments` calls into one directory can race on the
+backend's non-atomic name check (F2): with attachments of the same file name,
+both may pass the check and one write replaces the other. The risk was accepted
+in the EZO-508 proposal (§8, item 4: one user, a 0700 directory). Inside one call
+the downloads are sequential, so the second gets the backend's " (2)" name; the
+server never passes `--force`. There is no lock and no numbering in the server
+(decided 2026-11-25, review round 1).
+
 ## The server
 
 - **Tools** (flat schemas, closed objects, no path, no provider, no command):
