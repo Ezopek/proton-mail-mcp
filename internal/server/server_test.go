@@ -116,12 +116,17 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 		"send_message": {"from": "string", "to": "array", "cc": "array", "bcc": "array", "subject": "string",
 			"body": "string", "attachments": "array"},
 		"reply_to_message": {"id": "string", "body": "string", "from": "string", "all": "boolean", "attachments": "array"},
+		"save_draft": {"from": "string", "to": "array", "cc": "array", "bcc": "array", "subject": "string",
+			"body": "string", "attachments": "array"},
+		"save_reply_draft": {"id": "string", "body": "string", "from": "string", "all": "boolean", "attachments": "array"},
+		"send_draft":       {"id": "string"},
 	}
 	required := map[string][]string{
 		"get_message": {"id"}, "download_attachments": {"id"},
 		"move_messages": {"ids", "into"}, "add_label": {"ids", "label"}, "remove_label": {"ids", "label"},
 		"mark_messages": {"ids", "state"}, "trash_messages": {"ids"},
 		"send_message": {"body", "subject"}, "reply_to_message": {"body", "id"},
+		"save_draft": {"body", "subject"}, "save_reply_draft": {"body", "id"}, "send_draft": {"id"},
 	}
 	readOnly := map[string]bool{"list_messages": true, "get_message": true, "list_folders_labels": true, "list_addresses": true}
 	got := map[string]bool{}
@@ -167,7 +172,7 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 	if len(got) != len(want) || len(list.Tools) != len(want) {
 		t.Errorf("tools are %v, want %d of %v", got, len(want), want)
 	}
-	// No tool takes a command, a provider or a place to write. Only a message to send
+	// No tool takes a command, a provider or a place to write. Only a message to send or to save as a draft
 	// takes paths, in "attachments", and they are read, never written.
 	for name, props := range want {
 		for p := range props {

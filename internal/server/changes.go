@@ -17,8 +17,9 @@ import (
 const idsHelp = "full message ids exactly as list_messages or get_message returned them; a subject, a sender or a shortened id is refused"
 
 // addChangeTools registers the tools that change the mailbox or send mail.
-// There is no tool that deletes, empties, makes a draft or changes a setting,
-// and none of the five that change messages takes anything but ids.
+// There is no tool that deletes, empties or changes a setting, and none of the
+// five that change messages takes anything but ids. The tools for drafts are in
+// drafts.go.
 func (b *backend) addChangeTools(s *mcp.Server) {
 	change := func() *mcp.ToolAnnotations {
 		return &mcp.ToolAnnotations{DestructiveHint: ptr(false), IdempotentHint: true, OpenWorldHint: ptr(false)}
@@ -168,11 +169,17 @@ func (b *backend) replyToMessage(ctx context.Context, _ *mcp.CallToolRequest, in
 // send runs a send or a reply and returns the id of the new message. A failure
 // that may have come after the request went out is the error of unknown outcome.
 func (b *backend) send(ctx context.Context, cmd protoncmd.Command) (*mcp.CallToolResult, any, error) {
+	return b.idResult(ctx, cmd, protonerr.ParseSend)
+}
+
+// idResult runs cmd, has parse judge the run, and returns the action and the one
+// id the backend reported.
+func (b *backend) idResult(ctx context.Context, cmd protoncmd.Command, parse func(code int, stdout, stderr []byte) (protonerr.Result, error)) (*mcp.CallToolResult, any, error) {
 	stdout, stderr, code, err := b.runWithStdin(ctx, cmd.Argv, cmd.Stdin)
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := protonerr.ParseSend(code, stdout, stderr)
+	r, err := parse(code, stdout, stderr)
 	if err != nil {
 		return nil, nil, err
 	}

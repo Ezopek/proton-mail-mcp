@@ -21,16 +21,27 @@ func fullIDOf(n int) string { return fmt.Sprintf("syntheticMessageId%04d", n) }
 
 var idA, idB, idC = fullIDOf(3), fullIDOf(4), fullIDOf(5)
 
-// stage2Runs reads the set recorded for stage 2 and returns its runs with every
-// id-N placeholder replaced by a full synthetic id, in the argument lists and in
-// the outputs alike. Equal placeholders stay equal.
+// stage2Runs reads the set recorded for stage 2 and returns its runs with the
+// placeholders of messages replaced by full synthetic ids (see mapIDs).
 func stage2Runs(t *testing.T) []fakebackend.Run {
+	t.Helper()
+	runs := recordedRuns(t, "recorded-stage2", 3, 5)
+	if len(runs) != 11 {
+		t.Fatalf("the stage-2 set has %d runs, want 11", len(runs))
+	}
+	return runs
+}
+
+// recordedRuns reads a recorded set and returns its runs with every id-N
+// placeholder from id-lo to id-hi replaced by a full synthetic id, in the argument
+// lists and in the outputs alike. Equal placeholders stay equal.
+func recordedRuns(t *testing.T, set string, lo, hi int) []fakebackend.Run {
 	t.Helper()
 	lock, err := backendlock.Embedded()
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join("..", "..", "testdata", "backend", lock.Tag, "recorded-stage2", "fixtures")
+	dir := filepath.Join("..", "..", "testdata", "backend", lock.Tag, set, "fixtures")
 	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +52,7 @@ func stage2Runs(t *testing.T) []fakebackend.Run {
 	}
 	var runs []fakebackend.Run
 	for _, e := range m.Entries {
-		r := fakebackend.Run{Argv: mapIDs(e.Argv), Exit: e.Exit}
+		r := fakebackend.Run{Argv: mapIDs(e.Argv, lo, hi), Exit: e.Exit}
 		for _, f := range []struct {
 			file string
 			dst  *string
@@ -53,23 +64,20 @@ func stage2Runs(t *testing.T) []fakebackend.Run {
 			if err != nil {
 				t.Fatal(err)
 			}
-			*f.dst = string(mapIDs([]string{string(b)})[0])
+			*f.dst = string(mapIDs([]string{string(b)}, lo, hi)[0])
 		}
 		runs = append(runs, r)
-	}
-	if len(runs) != 11 {
-		t.Fatalf("the stage-2 set has %d runs, want 11", len(runs))
 	}
 	return runs
 }
 
-// mapIDs replaces id-3, id-4 and id-5 (the ids of the messages the recording
-// changed) as a whole argument, or as a quoted JSON string. id-1 and id-2 are the
-// address and the label, which are not message ids and stay.
-func mapIDs(in []string) []string {
+// mapIDs replaces id-lo to id-hi (the ids of the messages the recording changed or
+// made) as a whole argument, or as a quoted JSON string. The others (the address,
+// the label, the conversation, the attachments) are not message ids and stay.
+func mapIDs(in []string, lo, hi int) []string {
 	out := make([]string, len(in))
 	for i, s := range in {
-		for n := 3; n <= 5; n++ {
+		for n := lo; n <= hi; n++ {
 			s = strings.ReplaceAll(s, fmt.Sprintf("%q", fmt.Sprintf("id-%d", n)), fmt.Sprintf("%q", fullIDOf(n)))
 			if s == fmt.Sprintf("id-%d", n) {
 				s = fullIDOf(n)
@@ -398,9 +406,10 @@ func TestWhatTheBuildersRefuseNeverStartsTheBackend(t *testing.T) {
 	}
 }
 
-// There is no tool that deletes, empties, makes a draft or changes a setting, and
-// the five that change messages take ids and the one value they apply, nothing that
-// could choose messages by a rule.
+// There is no tool that deletes (a draft included), empties or changes a setting, the
+// only tools about drafts are the three that save and send them, and the five that
+// change messages take ids and the one value they apply, nothing that could choose
+// messages by a rule.
 func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
 	cs := connect(t, fakebackend.New(t), t.TempDir())
 	list, err := cs.ListTools(t.Context(), nil)
@@ -411,12 +420,19 @@ func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
 		"move_messages": {"ids", "into"}, "add_label": {"ids", "label"}, "remove_label": {"ids", "label"},
 		"mark_messages": {"ids", "state"}, "trash_messages": {"ids"},
 	}
-	seen := 0
+	seen, drafts := 0, 0
 	for _, tool := range list.Tools {
-		for _, word := range []string{"delete", "remove_message", "purge", "empty", "draft", "setting", "settings", "folder_create", "create", "spam", "unsubscribe"} {
+		for _, word := range []string{"delete", "remove_message", "purge", "empty", "setting", "settings", "folder_create", "create", "spam", "unsubscribe"} {
 			if strings.Contains(tool.Name, word) {
 				t.Errorf("tool %q is about %q", tool.Name, word)
 			}
+		}
+		if strings.Contains(tool.Name, "draft") {
+			if !slices.Contains([]string{"save_draft", "save_reply_draft", "send_draft"}, tool.Name) {
+				t.Errorf("tool %q is about drafts and is not one of the three allowed", tool.Name)
+			}
+			drafts++
+			continue
 		}
 		props, ok := five[tool.Name]
 		if !ok {
@@ -441,5 +457,8 @@ func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
 	}
 	if seen != len(five) {
 		t.Errorf("%d of the five changing tools are there", seen)
+	}
+	if drafts != 3 {
+		t.Errorf("%d tools about drafts, want exactly save_draft, save_reply_draft and send_draft", drafts)
 	}
 }

@@ -1,11 +1,11 @@
-// Package server is the stdio MCP server: five read-only mail tools and seven
-// that change the mailbox or send mail, each of which runs the pinned proton
+// Package server is the stdio MCP server: five read-only mail tools, seven
+// that change the mailbox or send mail and three for drafts, each of which runs the pinned proton
 // executable with an argument list built by internal/protoncmd and judges the
 // run with internal/protonerr.
 //
 // No tool takes a command, so the model never chooses what runs, and none
 // chooses where a file is written. The one path a tool takes is a local file to
-// attach to a message that is sent. Every failure of a run is a tool error
+// attach to a message that is sent or saved as a draft. Every failure of a run is a tool error
 // (isError), never an empty result.
 package server
 
@@ -44,7 +44,7 @@ type backend struct {
 	cmd protoncmd.Builder
 }
 
-// New returns a server with the stage-1 tools and the stage-2 tools (see changes.go).
+// New returns a server with the stage-1 tools, the stage-2 tools (see changes.go) and the stage-3 tools (see drafts.go).
 func New(cfg Config) *mcp.Server {
 	b := &backend{cfg: cfg, cmd: protoncmd.Builder{Profile: cfg.Profile}}
 	s := mcp.NewServer(&mcp.Implementation{Name: "proton-mail-mcp", Version: Version}, nil)
@@ -74,6 +74,7 @@ func New(cfg Config) *mcp.Server {
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: ptr(false), IdempotentHint: false, OpenWorldHint: ptr(false)},
 	}, b.downloadAttachments)
 	b.addChangeTools(s)
+	b.addDraftTools(s)
 	return s
 }
 
