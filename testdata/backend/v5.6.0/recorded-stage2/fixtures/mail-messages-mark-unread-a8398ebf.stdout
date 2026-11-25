@@ -1,0 +1,9 @@
+{
+  "action": "marked_unread",
+  "count": 1,
+  "dry_run": false,
+  "ids": [
+    "id-3"
+  ],
+  "kind": "message"
+}
