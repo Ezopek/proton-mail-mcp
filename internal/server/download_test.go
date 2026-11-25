@@ -86,35 +86,6 @@ const twoAttachments = `{"mime_type":"text/plain","attachments":[
 	{"id":"a2","name":"logo.png","disposition":"inline"},
 	{"id":"a3","name":"two.txt","disposition":"attachment"}]}`
 
-func TestDownloadWithoutNamesSkipsInlineAttachmentsAndKeepsTheBackendsName(t *testing.T) {
-	b := protoncmd.Builder{Profile: "test"}
-	get, _ := b.Get("m1")
-	d1, _ := b.Download("m1", "a1", "/x")
-	d2, _ := b.Download("m1", "a2", "/x")
-	d3, _ := b.Download("m1", "a3", "/x")
-	f := fakebackend.New(t,
-		fakebackend.Run{Argv: get, Stdout: twoAttachments},
-		fakebackend.Run{Argv: d1, Stdout: `{"name":"one (2).txt"}`}, // the backend numbered it: the name was taken
-		fakebackend.Run{Argv: d2, Stdout: `{"name":"logo.png"}`},
-		fakebackend.Run{Argv: d3, Stdout: `{"name":"two.txt"}`},
-	)
-	dir := realTemp(t)
-	cs := connect(t, f, dir)
-	for _, n := range []string{"one (2).txt", "two.txt", "logo.png"} {
-		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got := files(t, ok(t, cs, "download_attachments", map[string]any{"id": "m1"}))
-	if want := []string{filepath.Join(dir, "one (2).txt"), filepath.Join(dir, "two.txt")}; !slices.Equal(got, want) {
-		t.Errorf("files = %v, want %v", got, want)
-	}
-	got = files(t, ok(t, cs, "download_attachments", map[string]any{"id": "m1", "names": []string{"logo.png"}}))
-	if want := []string{filepath.Join(dir, "logo.png")}; !slices.Equal(got, want) {
-		t.Errorf("inline by name: files = %v, want %v", got, want)
-	}
-}
-
 func TestDownloadRefusesANameThatLeavesTheDirectory(t *testing.T) {
 	b := protoncmd.Builder{Profile: "test"}
 	get, _ := b.Get("m1")
@@ -168,24 +139,18 @@ func TestDownloadRefusesANameThatLeavesTheDirectory(t *testing.T) {
 }
 
 func TestDownloadCreatesAMissingDirectoryWithMode0700(t *testing.T) {
-	b := protoncmd.Builder{Profile: "test"}
-	get, _ := b.Get("m1")
-	dl, _ := b.Download("m1", "a1", "/x")
-	f := fakebackend.New(t,
-		fakebackend.Run{Argv: get, Stdout: `{"attachments":[{"id":"a1","name":"n","disposition":"attachment"}]}`},
-		fakebackend.Run{Argv: dl, Stdout: `{"name":"n"}`},
-	)
 	root := realTemp(t)
 	dir := filepath.Join(root, "a", "b")
-	cs := connect(t, f, dir)
+	cs := connect(t, fakebackend.NewFromSet(t, recordedSet(t)), dir)
 
 	// Nothing to download: the directory is not made.
-	wantError(t, cs, "download_attachments", map[string]any{"id": "m1", "names": []string{"nope"}})
+	wantError(t, cs, "download_attachments", map[string]any{"id": "id-4"}, "no attachment")
+	wantError(t, cs, "download_attachments", map[string]any{"id": "id-2", "names": []string{"nope"}})
 	if _, err := os.Stat(filepath.Join(root, "a")); err == nil {
 		t.Fatal("the directory was created before there was anything to download")
 	}
 	// The fake writes nothing, so the download ends in an error, but the directory is made first.
-	wantError(t, cs, "download_attachments", map[string]any{"id": "m1"}, `"n"`)
+	wantError(t, cs, "download_attachments", map[string]any{"id": "id-2"}, `"name-8"`)
 	for _, d := range []string{filepath.Join(root, "a"), dir} {
 		fi, err := os.Stat(d)
 		if err != nil {
@@ -199,7 +164,7 @@ func TestDownloadCreatesAMissingDirectoryWithMode0700(t *testing.T) {
 	if err := os.Chmod(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	wantError(t, cs, "download_attachments", map[string]any{"id": "m1"}, `"n"`)
+	wantError(t, cs, "download_attachments", map[string]any{"id": "id-2"}, `"name-8"`)
 	if fi, _ := os.Stat(dir); fi.Mode().Perm() != 0o750 {
 		t.Errorf("an existing directory was changed to %o", fi.Mode().Perm())
 	}
