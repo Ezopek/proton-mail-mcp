@@ -12,10 +12,11 @@ type Name string
 
 // The commands of the map. MessagesBodyText is the second call that reads a
 // message as text: the JSON of "messages get" always holds the body in its
-// original MIME type. The first seven read; the rest are stage 2 and change the
-// mailbox (move, label, unlabel, mark, trash) or send mail (send, reply). There
-// is no entry for deleting, emptying, drafts or settings other than the three
-// lists.
+// original MIME type. The first seven read; the next eight are stage 2 and change
+// the mailbox (move, label, unlabel, mark, trash) or send mail (send, reply); the
+// last three are stage 3 and make drafts (create, reply as a draft) or send one
+// (drafts send). There is no entry for deleting, emptying, listing or changing a
+// draft, or for settings other than the three lists.
 const (
 	MessagesList       Name = "messages-list"
 	MessagesGet        Name = "messages-get"
@@ -33,6 +34,10 @@ const (
 	MessagesTrash      Name = "messages-trash"
 	MessagesSend       Name = "messages-send"
 	MessagesReply      Name = "messages-reply"
+
+	DraftsCreate       Name = "drafts-create"
+	MessagesReplyDraft Name = "messages-reply-draft"
+	DraftsSend         Name = "drafts-send"
 )
 
 // paths is the command map: the words that follow the program name.
@@ -53,6 +58,10 @@ var paths = map[Name][]string{
 	MessagesTrash:      {"mail", "messages", "trash"},
 	MessagesSend:       {"mail", "messages", "send"},
 	MessagesReply:      {"mail", "messages", "reply"},
+
+	DraftsCreate:       {"mail", "drafts", "create"},
+	MessagesReplyDraft: {"mail", "messages", "reply"},
+	DraftsSend:         {"mail", "drafts", "send"},
 }
 
 // Paths returns a copy of the command map.
@@ -275,7 +284,15 @@ type SendSpec struct {
 
 // Send builds "messages send". The body is Stdin, read by the backend from
 // "--body=-"; every other value follows its flag in the one argument.
-func (b Builder) Send(m SendSpec) (Command, error) {
+func (b Builder) Send(m SendSpec) (Command, error) { return b.compose(MessagesSend, m) }
+
+// DraftCreate builds "drafts create": the same message as Send, saved in Drafts
+// and not sent. It refuses what Send refuses, so a draft always has a subject, a
+// body and an address to go to, and "drafts send" can send it as it stands.
+func (b Builder) DraftCreate(m SendSpec) (Command, error) { return b.compose(DraftsCreate, m) }
+
+// compose builds a command that makes a new message from a SendSpec.
+func (b Builder) compose(name Name, m SendSpec) (Command, error) {
 	if m.Subject == "" || m.Body == "" {
 		return Command{}, ErrEmpty
 	}
@@ -300,7 +317,7 @@ func (b Builder) Send(m SendSpec) (Command, error) {
 	if err != nil {
 		return Command{}, err
 	}
-	return Command{Argv: b.build(MessagesSend, "json", flags), Stdin: m.Body}, nil
+	return Command{Argv: b.build(name, "json", flags), Stdin: m.Body}, nil
 }
 
 // ReplySpec is the text and the options of a reply. Who it goes to is the
@@ -314,7 +331,22 @@ type ReplySpec struct {
 }
 
 // Reply builds "messages reply" to one message, named by its full id. The body is Stdin, as for Send.
+// It always sends: it never has --draft.
 func (b Builder) Reply(ref string, r ReplySpec) (Command, error) {
+	return b.answer(MessagesReply, ref, r, nil)
+}
+
+// ReplyDraft builds "messages reply --draft": the same reply, saved in Drafts
+// instead of sent. It is a builder of its own, and not an option of Reply, so
+// that no value of ReplySpec can turn a draft into a sent message or back: the
+// backend sets the parent of the draft, so it lies in the thread of the message
+// it answers (docs/decisions.md, F11).
+func (b Builder) ReplyDraft(ref string, r ReplySpec) (Command, error) {
+	return b.answer(MessagesReplyDraft, ref, r, []string{"--draft=true"})
+}
+
+// answer builds a reply; extra are flags that follow --everyone.
+func (b Builder) answer(name Name, ref string, r ReplySpec, extra []string) (Command, error) {
 	if err := checkID(ref); err != nil {
 		return Command{}, err
 	}
@@ -333,7 +365,18 @@ func (b Builder) Reply(ref string, r ReplySpec) (Command, error) {
 	if r.Everyone {
 		flags = append(flags, "--everyone=true")
 	}
-	return Command{Argv: b.build(MessagesReply, "json", flags, ref), Stdin: r.Body}, nil
+	flags = append(flags, extra...)
+	return Command{Argv: b.build(name, "json", flags, ref), Stdin: r.Body}, nil
+}
+
+// DraftSend builds "drafts send": the draft, named by its full id, goes out as it
+// stands. There are no flags of its own: no schedule, no expiry, no password for
+// outside recipients, no --yes.
+func (b Builder) DraftSend(id string) ([]string, error) {
+	if err := checkID(id); err != nil {
+		return nil, err
+	}
+	return b.build(DraftsSend, "json", nil, id), nil
 }
 
 // appendEach adds one --name=value for every value; an empty value is refused.

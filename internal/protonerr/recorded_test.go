@@ -28,8 +28,8 @@ func TestTheRecordedNoSessionAnswersAreAuthenticationErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := set.Entries()
-	if len(entries) != 16 {
-		t.Fatalf("%d recorded shapes, want 16 (the 14 commands, the search and the text read)", len(entries))
+	if len(entries) != 19 {
+		t.Fatalf("%d recorded shapes, want 19 (the 17 commands, the search and the text read)", len(entries))
 	}
 	seen := map[string]bool{}
 	for _, argv := range entries {
@@ -45,6 +45,16 @@ func TestTheRecordedNoSessionAnswersAreAuthenticationErrors(t *testing.T) {
 		// A send that was refused for want of a session is not "outcome unknown".
 		if _, err := protonerr.ParseSend(res.Exit, res.Stdout, res.Stderr); !errors.As(err, &e) || e.Kind != protonerr.Auth {
 			t.Errorf("%q: as a send: %v", argv, err)
+		}
+		// Neither is a draft that was refused for want of a session.
+		for name, parse := range map[string]func() error{
+			"drafts create": func() error { _, err := protonerr.ParseDraftCreated(res.Exit, res.Stdout, res.Stderr); return err },
+			"reply --draft": func() error { _, err := protonerr.ParseDraftSaved(res.Exit, res.Stdout, res.Stderr); return err },
+			"drafts send":   func() error { _, err := protonerr.ParseSendDraft(res.Exit, res.Stdout, res.Stderr, "id"); return err },
+		} {
+			if err := parse(); !errors.As(err, &e) || e.Kind != protonerr.Auth {
+				t.Errorf("%q: as %s: %v", argv, name, err)
+			}
 		}
 		if !strings.Contains(err.Error(), "proton account login") {
 			t.Errorf("%q: the message does not say how to sign in: %v", argv, err)

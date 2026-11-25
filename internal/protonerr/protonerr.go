@@ -238,8 +238,24 @@ var notSubmitted = []int{1, 2, 3, 4, 6, 8}
 // again. Only a failure of a kind that happens before the request, or that is a
 // refusal by Proton, is a plain error.
 func ParseSend(code int, stdout, stderr []byte) (Result, error) {
+	return parseSend(code, stdout, stderr, true, "")
+}
+
+// ParseSendDraft judges one finished run of "drafts send", which prints the same
+// result "sent" as ParseSend with the id of the draft it sent, which must be
+// draftID: a result for another message is not the result of that very command.
+// What may be called a failure is as for ParseSend, and for the same reason: the
+// draft is posted in one request, and a failure after it went out leaves the
+// message possibly sent.
+func ParseSendDraft(code int, stdout, stderr []byte, draftID string) (Result, error) {
+	return parseSend(code, stdout, stderr, false, draftID)
+}
+
+// parseSend is ParseSend when anyID is set; otherwise the result must name the
+// one id want (an empty want then matches nothing, as no result has an empty id).
+func parseSend(code int, stdout, stderr []byte, anyID bool, want string) (Result, error) {
 	r, e := parseResult(code, stdout, stderr, "sent")
-	if e == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
+	if e == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "" || (!anyID && r.IDs[0] != want)) {
 		e = &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
 	}
 	if e == nil {
@@ -249,4 +265,31 @@ func ParseSend(code int, stdout, stderr []byte) (Result, error) {
 		return Result{}, e
 	}
 	return Result{}, &Error{Kind: OutcomeUnknown, Code: code, Line: e.Line}
+}
+
+// ParseDraftCreated judges one finished run of "drafts create", which prints
+// the result "created" for one draft; ParseDraftSaved judges one of
+// "messages reply --draft", which prints "saved". Neither sends anything, so a
+// failure of either is a plain error of the usual kinds, never OutcomeUnknown:
+// even when the run failed after Proton had made the draft (docs/decisions.md,
+// F12), the worst that is left is a draft in Drafts. Besides what ParseResult
+// refuses, each refuses a result that does not name exactly one new draft.
+func ParseDraftCreated(code int, stdout, stderr []byte) (Result, error) {
+	return parseDraft(code, stdout, stderr, "created")
+}
+
+// ParseDraftSaved is ParseDraftCreated for "messages reply --draft".
+func ParseDraftSaved(code int, stdout, stderr []byte) (Result, error) {
+	return parseDraft(code, stdout, stderr, "saved")
+}
+
+func parseDraft(code int, stdout, stderr []byte, action string) (Result, error) {
+	r, e := parseResult(code, stdout, stderr, action)
+	if e == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
+		e = &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
+	}
+	if e != nil {
+		return Result{}, e
+	}
+	return r, nil
 }

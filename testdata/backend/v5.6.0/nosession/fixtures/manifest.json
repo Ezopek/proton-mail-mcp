@@ -4,6 +4,37 @@
     {
       "argv": [
         "mail",
+        "drafts",
+        "create",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--to=user-1@example.test",
+        "--subject=Offline subject",
+        "--body=-"
+      ],
+      "exit": 2,
+      "stderr": "mail-drafts-create-2dd00fc2.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "drafts",
+        "send",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineDraftAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-drafts-send-47618788.stderr"
+    },
+    {
+      "argv": [
+        "mail",
         "messages",
         "attachments",
         "download",
@@ -168,6 +199,24 @@
       ],
       "exit": 2,
       "stderr": "mail-messages-reply-b3c51519.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "reply",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--body=-",
+        "--everyone=true",
+        "--draft=true",
+        "--",
+        "OfflineMessageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-reply-d497e7d5.stderr"
     },
     {
       "argv": [
