@@ -1,0 +1,67 @@
+# Recording fixtures
+
+`tools/fixturerecord` records sanitised responses of the pinned `proton`
+executable for the tests. Its output holds no real address, name, subject, body,
+identifier or token; it is meant to be committed. It is run by the person who
+owns a **dedicated test account**, never on a personal account.
+
+## What you need
+
+- Linux, Go 1.27.3 and a checkout of this repository on the branch you were
+  asked to use.
+- The pinned backend, fetched and checked: `go run ./tools/backendfetch --target .`
+  (installs `backend/proton`).
+- A profile of the test account that is already signed in:
+  `backend/proton account login --profile NAME` (you type the password; the tool
+  never asks for it, reads it or stores it).
+- A mailbox with at least three messages, among them one HTML message and one with
+  a (non-inline) attachment. A reply to an invitation makes the recording more
+  complete.
+
+## The command
+
+```sh
+go run ./tools/fixturerecord --out recorded NAME
+```
+
+`NAME` is the profile. `--backend PATH` names another location of the executable
+(default `backend/proton`); `--out DIR` the output directory (default `recorded`).
+
+It first checks that the executable is the locked one, then runs only commands of
+the stage-1 command map, built by `internal/protoncmd`:
+
+- the three settings lists (folders, labels, addresses);
+- a list of the inbox (5 messages) and a search (`--keyword=invoice` in all folders,
+  unread, 5 messages);
+- for the first three listed messages: `messages get`, always with `--dry-run=true`,
+  and, for an HTML one, the second read as text;
+- the download of the first non-inline attachment found, into a temporary
+  directory that is removed afterwards, never into a directory of the account.
+
+It does not send, move, delete, change settings or touch calendars, contacts or
+Drive. If any run fails (not signed in, a network error, an unexpected shape),
+nothing is written.
+
+## What it writes
+
+`recorded/fixtures/`: `manifest.json` and one file per output. Every response is
+scrubbed in memory before it is kept: identifiers, addresses, names, subjects,
+bodies, file names and tokens become deterministic placeholders on `example.test`
+that keep the shape of the original; a message body read as text is replaced
+whole. The leak lint then runs over what was written; if it finds anything, the
+directory is deleted. The program prints which commands ran and how many runs
+were kept, never what was read.
+
+## Handing it over
+
+1. Look at the output once (`git diff --no-index /dev/null recorded/fixtures` or an
+   editor). If anything in it is real, delete the directory and tell the maintainer
+   what the scrubber missed; do not edit it by hand.
+2. Copy `recorded/` to `testdata/backend/v5.6.0/recorded/` (use the tag of the
+   pinned version), commit it on a branch named `<ISSUE-ID>-recorded-fixtures` and
+   open a pull request, or give the maintainer the `recorded/fixtures` directory.
+3. `go test ./...` runs the leak lint over it as it does over every committed
+   fixture set.
+
+The recording of the backend's answers with no session (and of the help texts) needs
+no account: `scripts/capture-help.sh backend/proton testdata/backend/v5.6.0`.
