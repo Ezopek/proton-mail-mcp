@@ -17,21 +17,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # PLACEHOLDER: replace this step with real build and test steps in the
-      # pull request that adds the first source code. Until then the gate only
-      # confirms that no toolchain manifest exists, so an empty gate cannot
-      # silently pass once code arrives.
-      - name: Bootstrap placeholder
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build, vet, formatting and tests
+        env:
+          GOFLAGS: -mod=readonly
         run: |
-          found=$(find . -path ./.git -prune -o \( -type f -o -type l \) \( -name go.mod -o -name pyproject.toml -o -name package.json \) -print)
-          if [ -z "$found" ]; then
-            echo "No source code exists yet; nothing to build or test."
-            exit 0
+          go build ./...
+          go vet ./...
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
           fi
-          echo "Found toolchain manifest(s):"
-          echo "$found"
-          echo "::error::Toolchain manifest(s) found. Extend the gate workflow with build and test steps for this toolchain."
-          exit 1
+          go test ./...
   alarm:
     needs: gate
     if: failure() && github.event_name == 'push'
