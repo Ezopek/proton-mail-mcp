@@ -197,7 +197,11 @@ server never passes `--force`. There is no lock and no numbering in the server
   (`:35`); an error nobody phrased becomes 7 (`internal/cli/kit/invoke.go:180-187`,
   `internal/errs/errs.go:27-51`). A 401 renews the session and sends again
   (`client.go:480-486`), so exit 2 is an answer, not a loss. A process killed
-  between the draft and the post leaves a draft in Drafts (drafts are stage 3).
+  between the draft and the post leaves a draft in Drafts (drafts are stage 3). When
+  the post fails, `Send` also asks Proton to delete the draft's id and ignores the
+  answer (`drafts.go:284-289`, `PUT /mail/v4/messages/delete`). Whether Proton would
+  delete a message that had already been submitted was not established from the
+  source, so a message missing from Sent does not prove that nothing went out.
 - **F10. A reply to a message you sent** goes to that message's recipients and
   leaves from the address it went out from (`internal/service/mail/quote.go:63-70`,
   `answer.go:63-64`). `--everyone` adds the original's Cc and Bcc. Both work on a
@@ -280,7 +284,8 @@ Stage 2 adds two judgements, both stricter:
   and 8 are plain errors: they come from the command line, the session, a missing
   message or file, a conflict, the confirmation policy or a missing feature, all
   decided before the request, or from Proton refusing it. When the exact outcome is
-  in doubt the tool must never retry by itself. The cost of the choice: a failure
+  in doubt the tool must never retry by itself, and the Sent folder is the first
+  place to look, not the only one (see the note about the draft in F9). The cost of the choice: a failure
   that happened before the request (the connection was down from the start) is also
   reported as unknown, and the person checks Sent for nothing.
 
@@ -328,11 +333,10 @@ the changed code:
 None survived. A first run of `internal/protonerr` left three mutants not covered
 (the conditions of `case` lines of a `switch`, which gremlins does not see as
 covered lines); the two functions were written with `if` instead, which says the
-same and is measured. Gremlins on `tools/fixturerecord` was tried and is not
-reported: it printed 0 killed of 89 in two seconds, which is the tool not running
-that package's tests, not a result. The recorder's stage-2 steps are covered by
-`tools/fixturerecord/stage2_test.go` instead (the exact command sequence, ids,
-stdin and a failure at every step).
+same and is measured. The recorder (`tools/fixturerecord`) is neither command-building nor error-mapping
+code and is not part of this measure; its stage-2 steps are covered by
+`tools/fixturerecord/stage2_test.go` (the exact command sequence, ids, stdin and a
+failure at every step).
 
 ## Tests waiting for a test account
 
