@@ -103,7 +103,7 @@ func TestParseRejects(t *testing.T) {
 		{"wrong type for a string", edit(t, `"member": "proton",`, `"member": 7,`), "backend lock"},
 
 		// Version form and tag agreement.
-		{"fork build version", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0-ezop.1"`).Replace(good), "version"},
+		{"fork build version", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0-fork.1"`).Replace(good), "version"},
 		{"version with a pre-release suffix", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0-rc.1"`).Replace(good), "version"},
 		{"version missing the patch number", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6"`).Replace(good), "version"},
 		{"version with four parts", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0.1"`).Replace(good), "version"},

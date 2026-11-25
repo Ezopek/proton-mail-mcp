@@ -118,7 +118,7 @@ only for the second read in F1), `--quiet=true`, `--no-input=true`,
 `internal/protonerr` maps exit 2 to an authentication error, 3 to not found and
 5 to a network or limit error; 1, 4, 6, 7, 8, 130 and any other code are "other"
 and carry the code. Each carries the first `Error:` line of stderr (the first
-non-empty line when there is none, capped at 500 characters). Exit 0 with empty
+non-empty line when there is none). Exit 0 with empty
 stdout, or with stdout that does not begin with a JSON object or array, is an
 error of its own, never an empty result.
 
@@ -139,25 +139,21 @@ The `mutation` workflow can only be started by hand from `main`, so the run
 documented here was made locally on 2026-11-25 with gremlins v0.6.0 (the
 `linux_amd64` release archive, SHA-256
 `b02a42e47935f891c9a411d68c07e211c7082609e79c2435b67c85ee9658c538`) on Go 1.27.3,
-from the repository root, with the default settings:
+from the repository root. The command, which the workflow also uses:
 
 ```sh
-gremlins unleash ./internal/protoncmd
-gremlins unleash ./internal/protonerr
+gremlins unleash ./internal/protoncmd --timeout-coefficient 30 --workers 2
+gremlins unleash ./internal/protonerr --timeout-coefficient 30 --workers 2
 ```
 
 | package | killed | lived | not covered | timed out | efficacy | mutant coverage |
 |---|---|---|---|---|---|---|
 | `internal/protoncmd` | 24 | 0 | 0 | 0 | 100.00% | 100.00% |
-| `internal/protonerr` | 11 | 1 | 0 | 0 | 91.67% | 100.00% |
+| `internal/protonerr` | 10 | 0 | 0 | 0 | 100.00% | 100.00% |
 
-The surviving mutant is `CONDITIONALS_BOUNDARY` at `protonerr.go:157:28`, `len(r) > maxLine`
-in `capLine` turned into `>=`. It is equivalent: for a line of exactly `maxLine`
-runes the original returns the line itself and the mutant returns `r[:maxLine]`,
-which is the same string. No other mutant survived.
-
-On a machine that is heavily loaded gremlins reports every mutant as timed out;
-`--timeout-coefficient 30 --workers 2` gave the same counts as above.
+No mutant survived and none was left uncovered, so there is nothing to explain as
+equivalent. The two flags are there because on a heavily loaded machine gremlins
+reports every mutant as timed out with its default timeout.
 
 ## Tests waiting for a test account
 

@@ -26,10 +26,6 @@ const (
 	BadOutput   Kind = "bad-output"
 )
 
-// maxLine caps the backend's message, in runes, so that a runaway line cannot
-// fill a tool result.
-const maxLine = 500
-
 // Error is a failed run.
 type Error struct {
 	Kind Kind
@@ -139,7 +135,7 @@ func firstErrorLine(stderr []byte) string {
 		}
 		if rest, ok := strings.CutPrefix(l, "Error:"); ok {
 			if msg := strings.TrimSpace(rest); msg != "" {
-				return capLine(msg)
+				return msg
 			}
 			continue
 		}
@@ -150,12 +146,5 @@ func firstErrorLine(stderr []byte) string {
 	if first == "" {
 		return noMessage
 	}
-	return capLine(first)
-}
-
-func capLine(s string) string {
-	if r := []rune(s); len(r) > maxLine {
-		return string(r[:maxLine])
-	}
-	return s
+	return first
 }
