@@ -1,10 +1,12 @@
 package fakebackend_test
 
 import (
+	"context"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Ezopek/proton-mail-mcp/internal/fakebackend"
 	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
@@ -144,5 +146,31 @@ func TestBuilderFakeAndErrorMappingTogether(t *testing.T) {
 		if c.Argv[2] == "get" && !slices.Contains(c.Argv, "--dry-run=true") {
 			t.Errorf("a get without --dry-run reached the backend: %q", c.Argv)
 		}
+	}
+}
+
+func TestTheFakeLogsStandardInputAndASilentWriterIsKilledWithStatusMinusOne(t *testing.T) {
+	f := fakebackend.New(t, fakebackend.Run{Argv: []string{"x"}, Stdout: "{}"})
+	if _, _, exit, err := f.StartWithStdin(context.Background(), strings.NewReader("line one\nline two\n"), "x"); err != nil || exit != 0 {
+		t.Fatalf("exit %d, %v", exit, err)
+	}
+	if _, _, _, err := f.Start("x"); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 2 || calls[0].Stdin != "line one\nline two\n" || calls[1].Stdin != "" {
+		t.Errorf("logged stdin: %+v", calls)
+	}
+	// A pipe nobody closes: the fake waits for the end of its input until it is killed.
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pw.Close(); _ = pr.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, _, exit, err := f.StartWithStdin(ctx, pr, "x")
+	if err != nil || exit != -1 {
+		t.Errorf("a killed run: exit %d, %v", exit, err)
 	}
 }

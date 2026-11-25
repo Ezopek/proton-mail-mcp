@@ -7,8 +7,10 @@ package fakebackend
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -107,6 +109,7 @@ func writeSet(dir string, runs []Run) error {
 // Call is one start of the fake, as it logged it.
 type Call struct {
 	Argv         []string `json:"argv"`
+	Stdin        string   `json:"stdin"`
 	Cwd          string   `json:"cwd"`
 	EnvNames     []string `json:"env_names"`
 	Home         string   `json:"home"`
@@ -143,7 +146,16 @@ func (f *Fake) Calls(t *testing.T) []Call {
 // executable: an argument list, no shell, no standard input. It returns what the
 // process printed and its exit status.
 func (f *Fake) Start(argv ...string) (stdout, stderr []byte, exit int, err error) {
-	cmd := exec.Command(f.Exe, argv...)
+	return f.StartWithStdin(context.Background(), nil, argv...)
+}
+
+// StartWithStdin is Start with a standard input. The fake reads it to its end
+// before it answers, so a reader that never ends keeps the process waiting until
+// ctx is done, and then the exit status is -1, as for the real executable when it
+// is killed.
+func (f *Fake) StartWithStdin(ctx context.Context, stdin io.Reader, argv ...string) (stdout, stderr []byte, exit int, err error) {
+	cmd := exec.CommandContext(ctx, f.Exe, argv...)
+	cmd.Stdin = stdin
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err = cmd.Run()
