@@ -70,6 +70,19 @@ func build(t *testing.T) string {
 	return exe
 }
 
+// Answer replaces the stored answers of a fake made by New, so that one built
+// executable can give another answer to the same argument list.
+func (f *Fake) Answer(t *testing.T, runs ...Run) {
+	t.Helper()
+	set := filepath.Join(filepath.Dir(f.Exe), "set")
+	if err := os.RemoveAll(set); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeSet(set, runs); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func point(t *testing.T, exe, set string) *Fake {
 	t.Helper()
 	if err := os.WriteFile(exe+".fixtures", []byte(set), 0o644); err != nil {
