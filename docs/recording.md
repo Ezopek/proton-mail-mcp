@@ -83,13 +83,58 @@ Everything else that comes from the mailbox is kept, for these reasons:
 | `dmarc_failed`, `marked_legitimate`, `phishing`, `suspicious`, `receipt_requested`, `receipt_sent`, `receipt_due`, `links_cleaned` | verdicts and flags, a bit each (`links_cleaned` a small count) |
 | `dry_run`, `action` | what the run did, fixed words of the backend |
 | `mime_type`, `disposition`, `color` | the sort of a part, a label colour from Proton's palette |
+| `DisplaySenderImage`, `IsProton`, `IsSimpleLogin` (in the raw map of a sender or recipient) | a flag of one bit each, `0` or `1` (`true` or `false` is also taken); it says what kind of address this is, not whose. Any other number under these keys stops the recording |
 | label ids shorter than three characters (`"0"`, `"5"`, `"15"`) | Proton's fixed system labels; every longer id is a placeholder |
 
 `signature` of a message is one of four words (`verified`, `unsigned`,
 `unverified`, `invalid`); it is scrubbed like any other value under its key, as a
-token. A number under any key not in these tables stops the recording (naming the
+name. A number under any key not in these tables stops the recording (naming the
 key, which is a field name of the backend and never mailbox data) and nothing is
 kept.
+
+## Every key of `messages get`
+
+The JSON of `messages get` is the `Full` message of the pinned v5.6.0
+(`internal/service/mail/mail.go`) and nothing else: the CLI prints that struct, with
+a `skipped` count added when rows could not be read. The sender and the
+recipients are not typed there: `from` is Proton's raw map and `to`, `cc` and `bcc`
+are lists of such maps, so their keys come from Proton's API. Every string under any
+key is scrubbed (a key not known to name an identifier, a secret or a plain word is
+a name), every number or bool under a key in the tables above is replaced or kept
+as they say, and a number under any other key stops the recording.
+
+| key | what is done |
+|---|---|
+| `id`, `conversation_id`, `address_id`, attachment `id`, `ContactID` | ids: placeholders |
+| `subject`, attachment `name`, `Name`, `Group` | names: placeholders. An empty `Group` stays empty |
+| `Address` | an address: a placeholder on the reserved host |
+| `BimiSelector` | a DNS selector of the sender's domain: a name placeholder when it holds text; `null` stays `null` |
+| `body` | the one synthetic body |
+| `signature`, `mime_type`, `disposition` | as above |
+| `time`, `expires`, attachment `size` | the clock and the constant size (see the first table) |
+| `dmarc_failed`, `marked_legitimate`, `phishing`, `suspicious`, `receipt_requested`, `receipt_sent`, `receipt_due`, `links_cleaned`, `skipped` | kept (second table) |
+| `DisplaySenderImage`, `IsProton`, `IsSimpleLogin` | kept as one-bit flags (second table) |
+
+The same checks hold for the other two reads of stage 1. The HTML message read as
+text is plain text and is replaced whole by the synthetic body. The download of an
+attachment prints `action`, `count`, `dry_run` and `name` (and `kind`, `ids` and
+`skipped` when several are downloaded, which the recorder never does); `name` is the
+file name, a placeholder.
+
+These fields exist in the backend's own data for a message but are **not** printed
+by `messages get` in v5.6.0, so no rule is needed for them (`Full` and
+`Attachment` have no such key, or the key is excluded from the JSON):
+
+| field of the backend | why it cannot appear |
+|---|---|
+| `reply_to` (`ReplyTos`) | read from the API but not copied into `Full` |
+| the raw header block and the parsed headers, `Headers` of an attachment | read from the API but not copied into `Full` or `Attachment` |
+| `Flags`, `ExternalID`, `ExpirationTime`, `UnsubscribeMethods` | read from the API; `Full` carries only the verdicts and receipt flags made from `Flags`, and `expires` |
+| `ContentID` and `KeyPackets` of an attachment | not copied into `Attachment`; `KeyPackets` is marked `json:"-"` |
+| `ExpiryByRetention` | marked `json:"-"` |
+
+If a later version of the backend prints another number, the recording stops at it
+(naming the key) and the key gets a rule here and in `internal/fixtures/numbers.go`.
 
 ## Handing it over
 

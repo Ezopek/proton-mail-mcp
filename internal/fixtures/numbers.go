@@ -31,6 +31,7 @@ const (
 	ruleSize                       // replaced by SyntheticSize
 	ruleTotal                      // the real size of the mailbox: replaced by the count of the same object
 	ruleHasMore                    // replaced by false, the answer for a total equal to the count
+	ruleBit                        // a one-bit flag of a sender or recipient (0, 1 or a bool): kept; any other number is refused
 )
 
 // numRules says what is done with every number or bool the stage-1 outputs hold,
@@ -41,6 +42,10 @@ var numRules = func() map[string]numRule {
 	for _, k := range []string{"count", "page", "pagesize", "limited", "skipped", "unread", "numattachments", "type", "status",
 		"order", "send", "receive", "linkscleaned"} {
 		m[k] = ruleKeep
+	}
+	// The flags in Proton's raw map of a sender or a recipient.
+	for _, k := range []string{"displaysenderimage", "isproton", "issimplelogin"} {
+		m[k] = ruleBit
 	}
 	return m
 }()
@@ -57,6 +62,9 @@ func numKind(r numRule) Kind {
 	}
 	return KindNumber
 }
+
+// isBit says whether the literal of a scalar is one bit: 0, 1, false or true.
+func isBit(lit string) bool { return lit == "0" || lit == "1" || isBool(lit) }
 
 // isBool says whether the literal of a scalar is true or false.
 func isBool(lit string) bool { return lit == "true" || lit == "false" }
@@ -105,6 +113,8 @@ func numberSpans(s string) []span {
 			bad = !found || lit != c
 		case ruleHasMore:
 			bad = lit != "false"
+		case ruleBit:
+			bad = !isBit(lit)
 		}
 		if bad {
 			out = append(out, span{v.start, v.end, numKind(r), 0})
@@ -191,6 +201,11 @@ func (sc *Scrubber) scrubNumbers(s string) (string, error) {
 			with = c
 		case ruleHasMore:
 			with = "false"
+		case ruleBit:
+			if !isBit(lit) {
+				return "", fmt.Errorf("fixtures: the flag under the key %q is not one bit; nothing was kept", v.key)
+			}
+			continue
 		}
 		b.WriteString(s[last:v.start])
 		b.WriteString(with)
