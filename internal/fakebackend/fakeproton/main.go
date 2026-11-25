@@ -14,14 +14,16 @@
 //	<exe>.version   the version "version" reports (default 5.6.0).
 //
 // Every start appends one JSON line to <exe>.log with the argument list, the
-// working directory, the names of the environment variables and the values of
-// HOME and PROTON_API_URL, so a test can assert exactly what it was asked and
-// where.
+// standard input (read in full when it is a pipe or a file, so a start whose
+// writer never closes it waits, as the real executable does), the working
+// directory, the names of the environment variables and the values of HOME and
+// PROTON_API_URL, so a test can assert exactly what it was asked and where.
 package main
 
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -46,7 +48,7 @@ func main() {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	record(exe, map[string]any{"argv": args, "cwd": cwd, "env_names": names, "home": os.Getenv("HOME"), "proton_api_url": os.Getenv("PROTON_API_URL")})
+	record(exe, map[string]any{"argv": args, "stdin": stdin(), "cwd": cwd, "env_names": names, "home": os.Getenv("HOME"), "proton_api_url": os.Getenv("PROTON_API_URL")})
 	if len(args) == 1 && args[0] == "version" {
 		fmt.Printf("Version:   %s\nGo:        go1.27.4\nPlatform:  test/fake\nRevision:  000000000000\n", read(exe+".version", "5.6.0"))
 		return
@@ -69,6 +71,16 @@ func main() {
 	_, _ = os.Stdout.Write(res.Stdout)
 	_, _ = os.Stderr.Write(res.Stderr)
 	os.Exit(res.Exit)
+}
+
+// stdin is everything the process was given on standard input. A terminal or a
+// null device (which is what a start with no input gets) is not read.
+func stdin() string {
+	if fi, err := os.Stdin.Stat(); err != nil || fi.Mode()&os.ModeCharDevice != 0 {
+		return ""
+	}
+	b, _ := io.ReadAll(os.Stdin)
+	return string(b)
 }
 
 func read(path, def string) string {
