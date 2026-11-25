@@ -297,7 +297,7 @@ func (r *Recorder) Record(argv []string, stdout, stderr []byte, exit int) error 
 	if err := verify(rec, reg); err != nil {
 		return err
 	}
-	if json.Valid(stdout) != json.Valid([]byte(rec.stdout)) || json.Valid(stderr) != json.Valid([]byte(rec.stderr)) {
+	if isJSON(string(stdout)) != isJSON(rec.stdout) || isJSON(string(stderr)) != isJSON(rec.stderr) {
 		return errors.New("fixtures: scrubbing broke the JSON of the output")
 	}
 	for p, k := range r.sc.pending {
