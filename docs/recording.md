@@ -82,7 +82,7 @@ Everything else that comes from the mailbox is kept, for these reasons:
 | `num_attachments` | a small count; the recorder needs it to find the download |
 | `type`, `status`, `order`, `send`, `receive`, `has_keys`, `end_to_end`, `notify` | Proton's constants and switches of the account's own addresses and folders; they identify nothing |
 | `dmarc_failed`, `marked_legitimate`, `phishing`, `suspicious`, `receipt_requested`, `receipt_sent`, `receipt_due`, `links_cleaned` | verdicts and flags, a bit each (`links_cleaned` a small count) |
-| `dry_run`, `action` | what the run did, fixed words of the backend |
+| `dry_run`, `action`, `kind` | what the run did, fixed words of the backend (`kind` is a noun the backend's source writes literally for every command of the map, as `message` or `attachment`) |
 | `mime_type`, `disposition`, `color` | the sort of a part, a label colour from Proton's palette |
 | `DisplaySenderImage`, `IsProton`, `IsSimpleLogin` (in the raw map of a sender or recipient) | a flag of one bit each, `0` or `1` (`true` or `false` is also taken); it says what kind of address this is, not whose. Any other number under these keys stops the recording |
 | label ids shorter than three characters (`"0"`, `"5"`, `"15"`) | Proton's fixed system labels; every longer id is a placeholder |

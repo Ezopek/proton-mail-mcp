@@ -8,8 +8,8 @@
 //	<exe>.fixtures  the directory of a fixture set (manifest.json and its
 //	                outputs). Every command except "version" is answered from the
 //	                manifest: the stored stdout, stderr and exit status for that
-//	                argument list (the volatile flags --profile, --config and
-//	                --dest-dir do not count), or exit 67 when nothing is stored
+//	                argument list (the volatile flags --profile, --config,
+//	                --dest-dir and --attach do not count), or exit 67 when nothing is stored
 //	                for it.
 //	<exe>.version   the version "version" reports (default 5.6.0).
 //
