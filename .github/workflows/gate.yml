@@ -23,17 +23,14 @@ jobs:
       # silently pass once code arrives.
       - name: Bootstrap placeholder
         run: |
-          found=""
-          for manifest in go.mod pyproject.toml package.json; do
-            if [ -e "$manifest" ]; then
-              found="$found $manifest"
-            fi
-          done
+          found=$(find . -path ./.git -prune -o -type f \( -name go.mod -o -name pyproject.toml -o -name package.json \) -print)
           if [ -z "$found" ]; then
             echo "No source code exists yet; nothing to build or test."
             exit 0
           fi
-          echo "::error::Found toolchain manifest(s):$found. Extend the gate workflow with build and test steps for this toolchain."
+          echo "Found toolchain manifest(s):"
+          echo "$found"
+          echo "::error::Toolchain manifest(s) found. Extend the gate workflow with build and test steps for this toolchain."
           exit 1
   alarm:
     needs: gate
