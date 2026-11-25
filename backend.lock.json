@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "repo": "roman-16/proton-cli",
+  "tag": "v5.6.0",
+  "version": "5.6.0",
+  "platforms": {
+    "linux/amd64": {
+      "asset": "proton-cli_5.6.0_linux_amd64.tar.gz",
+      "archive_sha256": "023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8",
+      "member": "proton",
+      "binary_sha256": "81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4"
+    }
+  }
+}

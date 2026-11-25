@@ -1,0 +1,180 @@
+package backendlock
+
+import (
+	"strings"
+	"testing"
+)
+
+// good is a complete, valid lock in the exact on-disk shape.
+const good = `{
+  "schema": 1,
+  "repo": "roman-16/proton-cli",
+  "tag": "v5.6.0",
+  "version": "5.6.0",
+  "platforms": {
+    "linux/amd64": {
+      "asset": "proton-cli_5.6.0_linux_amd64.tar.gz",
+      "archive_sha256": "023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8",
+      "member": "proton",
+      "binary_sha256": "81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4"
+    }
+  }
+}`
+
+// edit returns good with one exact substring replaced; it fails the test if
+// the substring is absent, so a table row can never silently test nothing.
+func edit(t *testing.T, old, new string) string {
+	t.Helper()
+	if strings.Count(good, old) != 1 {
+		t.Fatalf("test bug: %q occurs %d times in the good lock", old, strings.Count(good, old))
+	}
+	return strings.Replace(good, old, new, 1)
+}
+
+func TestParseAcceptsTheGoodLock(t *testing.T) {
+	l, err := Parse([]byte(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Schema != 1 || l.Repo != "roman-16/proton-cli" || l.Tag != "v5.6.0" || l.Version != "5.6.0" {
+		t.Fatalf("header: %+v", l)
+	}
+	if len(l.Platforms) != 1 {
+		t.Fatalf("want exactly 1 platform, got %d", len(l.Platforms))
+	}
+	lin := l.Platforms["linux/amd64"]
+	if lin.Member != "proton" {
+		t.Fatalf("member: %q", lin.Member)
+	}
+	if lin.BinarySHA256 != "81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4" {
+		t.Fatalf("linux binary hash: %q", lin.BinarySHA256)
+	}
+}
+
+func TestParseAcceptsOtherWellFormedVersions(t *testing.T) {
+	// Positive controls for the version rule: numbers other than the current
+	// release are fine as long as the form is X.Y.Z and tag/assets agree.
+	s := strings.NewReplacer("5.6.0", "12.0.3").Replace(good)
+	l, err := Parse([]byte(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Version != "12.0.3" || l.Tag != "v12.0.3" {
+		t.Fatalf("%+v", l)
+	}
+}
+
+func TestParseRejects(t *testing.T) {
+	hex63 := strings.Repeat("a", 63)
+	hex65 := strings.Repeat("a", 65)
+	cases := []struct {
+		name  string
+		input string
+		want  string // a substring of the error
+	}{
+		// Malformed documents.
+		{"empty input", ``, "backend lock"},
+		{"truncated", good[:len(good)/2], "backend lock"},
+		{"not an object", `[]`, "backend lock"},
+		{"null", `null`, "backend lock"},
+		{"trailing data", good + ` {}`, "backend lock"},
+		{"trailing garbage", good + `x`, "backend lock"},
+
+		// Duplicates at every level.
+		{"duplicate top-level member", edit(t, `"schema": 1,`, `"schema": 1, "schema": 1,`), "duplicate"},
+		{"duplicate platform entry", edit(t, `"linux/amd64": {`, `"linux/amd64": {"asset":"x"}, "linux/amd64": {`), "duplicate"},
+		{"duplicate field in an entry", edit(t, `"member": "proton",`, `"member": "proton", "member": "proton",`), "duplicate"},
+
+		// Unknown or mis-cased members.
+		{"unknown top-level member", edit(t, `"schema": 1,`, `"schema": 1, "extra": true,`), "extra"},
+		{"unknown member in an entry", edit(t, `"member": "proton",`, `"member": "proton", "launcher": "proton-cli.exe",`), "launcher"},
+		{"wrong-case member", edit(t, `"repo":`, `"Repo":`), "Repo"},
+
+		// Missing or empty fields.
+		{"missing schema", edit(t, `"schema": 1,`, ``), "schema"},
+		{"unsupported schema", edit(t, `"schema": 1,`, `"schema": 2,`), "schema"},
+		{"missing repo", edit(t, `"repo": "roman-16/proton-cli",`, ``), "repo"},
+		{"empty repo", edit(t, `"roman-16/proton-cli"`, `""`), "repo"},
+		{"repo without owner", edit(t, `"roman-16/proton-cli"`, `"proton-cli"`), "repo"},
+		{"repo with extra path", edit(t, `"roman-16/proton-cli"`, `"github.com/roman-16/proton-cli"`), "repo"},
+		{"missing platforms", edit(t, `"platforms": {`, `"platformz": {`), "platformz"},
+		{"null platforms", strings.Replace(good, good[strings.Index(good, `"platforms"`):], `"platforms": null}`, 1), "platforms"},
+		{"empty platforms", strings.Replace(good, good[strings.Index(good, `"platforms"`):], `"platforms": {}}`, 1), "platforms"},
+		{"wrong type for a string", edit(t, `"member": "proton",`, `"member": 7,`), "backend lock"},
+
+		// Version form and tag agreement.
+		{"fork build version", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0-ezop.1"`).Replace(good), "version"},
+		{"version with a pre-release suffix", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0-rc.1"`).Replace(good), "version"},
+		{"version missing the patch number", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6"`).Replace(good), "version"},
+		{"version with four parts", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0.1"`).Replace(good), "version"},
+		{"version leading zero", strings.NewReplacer(`"version": "5.6.0"`, `"version": "05.6.0"`).Replace(good), "version"},
+		{"version with v prefix", strings.NewReplacer(`"version": "5.6.0"`, `"version": "v5.6.0"`).Replace(good), "version"},
+		{"version with trailing space", strings.NewReplacer(`"version": "5.6.0"`, `"version": "5.6.0 "`).Replace(good), "version"},
+		{"missing version", edit(t, `"version": "5.6.0",`, ``), "version"},
+		{"tag does not match version", edit(t, `"tag": "v5.6.0"`, `"tag": "v5.6.1"`), "tag"},
+		{"tag without v", edit(t, `"tag": "v5.6.0"`, `"tag": "5.6.0"`), "tag"},
+
+		// Platforms.
+		{"unknown platform darwin/arm64", edit(t, `"linux/amd64": {`, `"darwin/arm64": {`), "darwin/arm64"},
+		{"unknown platform linux/arm64", edit(t, `"linux/amd64": {`, `"linux/arm64": {`), "linux/arm64"},
+		{"unknown platform windows/amd64", edit(t, `"linux/amd64": {`, `"windows/amd64": {`), "windows/amd64"},
+		{"empty platform key", edit(t, `"linux/amd64": {`, `"": {`), "platform"},
+		{"platform without arch", edit(t, `"linux/amd64": {`, `"linux": {`), "linux"},
+		{"platform mixed case", edit(t, `"linux/amd64": {`, `"Linux/amd64": {`), "Linux/amd64"},
+		{"missing linux platform", strings.Replace(good, `"linux/amd64"`, `"linux/arm64"`, 1), "linux"},
+
+		// Hashes.
+		{"short archive hash", edit(t, `023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8`, hex63), "archive_sha256"},
+		{"long archive hash", edit(t, `023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8`, hex65), "archive_sha256"},
+		{"uppercase archive hash", edit(t, `023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8`, strings.ToUpper(`023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8`)), "archive_sha256"},
+		{"non-hex archive hash", edit(t, `023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8`, `g9a6b2fb6b71165aea8b4b0d0197312c2d71f8c720d036591bf5e81001420a14`), "archive_sha256"},
+		{"empty archive hash", edit(t, `"023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8"`, `""`), "archive_sha256"},
+		{"short binary hash", edit(t, `81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4`, hex63), "binary_sha256"},
+		{"uppercase binary hash", edit(t, `81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4`, strings.ToUpper(`81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4`)), "binary_sha256"},
+		{"hash with prefix", edit(t, `81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4`, `sha256:f60158b209cec25bff2c7b25c19306ceb4bf01f54a5b9fc4e6a2c2282ffd33`), "binary_sha256"},
+		{"missing binary hash", edit(t, `"binary_sha256": "81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4"`, `"binary_sha256": ""`), "binary_sha256"},
+
+		// Members: only the Backend executable, never the launcher.
+		{"linux member is the launcher name", edit(t, `"member": "proton"`, `"member": "proton-cli"`), "member"},
+		{"linux member with exe", edit(t, `"member": "proton"`, `"member": "proton.exe"`), "member"},
+		{"member with path", edit(t, `"member": "proton"`, `"member": "../proton"`), "member"},
+		{"empty member", edit(t, `"member": "proton"`, `"member": ""`), "member"},
+
+		// Asset names.
+		{"linux asset is a zip", edit(t, `proton-cli_5.6.0_linux_amd64.tar.gz`, `proton-cli_5.6.0_linux_amd64.zip`), "asset"},
+		{"asset for another version", edit(t, `proton-cli_5.6.0_linux_amd64.tar.gz`, `proton-cli_5.6.1_linux_amd64.tar.gz`), "asset"},
+		{"asset for another platform", edit(t, `proton-cli_5.6.0_linux_amd64.tar.gz`, `proton-cli_5.6.0_linux_arm64.tar.gz`), "asset"},
+		{"asset with a path", edit(t, `"asset": "proton-cli_5.6.0_linux_amd64.tar.gz"`, `"asset": "dl/proton-cli_5.6.0_linux_amd64.tar.gz"`), "asset"},
+		{"asset is the raw binary name", edit(t, `proton-cli_5.6.0_linux_amd64.tar.gz`, `proton-cli_linux_amd64`), "asset"},
+		{"empty asset", edit(t, `"asset": "proton-cli_5.6.0_linux_amd64.tar.gz"`, `"asset": ""`), "asset"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l, err := Parse([]byte(c.input))
+			if err == nil {
+				t.Fatalf("expected an error, got lock %+v", l)
+			}
+			if l != nil {
+				t.Fatalf("a failed parse must not return a partial lock, got %+v", l)
+			}
+			if !strings.HasPrefix(err.Error(), "backend lock") {
+				t.Fatalf("error must identify itself as a backend lock error, got %q", err)
+			}
+			if !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error %q does not mention %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestErrorsNameThePlatformAndField(t *testing.T) {
+	_, err := Parse([]byte(edit(t, `81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4`, strings.Repeat("a", 63))))
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	for _, part := range []string{`platforms["linux/amd64"]`, "binary_sha256", "64", "63"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Fatalf("error %q should contain %q", err, part)
+		}
+	}
+}
