@@ -20,8 +20,9 @@ Adapted:
   removed.
 - `scripts/capture-help.sh` and the structure of the `gate` workflow.
 
-Written here: `internal/protoncmd`, `internal/protonerr`, `internal/fakebackend`
-and the recorder in `tools/fixturerecord`.
+Written here: `internal/protoncmd`, `internal/protonerr`, `internal/fakebackend`,
+the recorder in `tools/fixturerecord`, the server in `internal/server` and the
+program in `cmd/proton-mail-mcp`.
 
 Nothing else was brought over: no tools, scripts, configuration or documents of
 that project's integrations.
