@@ -25,6 +25,15 @@ const (
 	KindBody  Kind = "body"
 )
 
+// The kinds of number the lint reports. None is a kind of placeholder: a number is
+// recognised by its shape, never listed in a manifest.
+const (
+	KindTime   Kind = "time"
+	KindSize   Kind = "size"
+	KindTotal  Kind = "total"
+	KindNumber Kind = "number"
+)
+
 // exampleHost is the reserved host (RFC 2606) every placeholder e-mail and URL
 // uses.
 const exampleHost = "example.test"
@@ -47,14 +56,14 @@ var (
 // they say what kind of thing a record is, never who or what it is about. Every
 // other string in a JSON document is scrubbed, so a field the recorder has
 // never seen cannot carry prose into a fixture.
-var plainKeys = map[string]bool{"mimetype": true, "disposition": true, "color": true}
+var plainKeys = map[string]bool{"mimetype": true, "disposition": true, "color": true, "action": true}
 
 // keyKind says what the string under a JSON key is. Identifiers, secrets and
 // addresses are told apart; everything else that is not plain is content and
 // counts as a name. It is the one table to extend when real output shows other
 // field names.
 func keyKind(key string) Kind {
-	n := strings.NewReplacer("_", "", "-", "", ".", "").Replace(strings.ToLower(key))
+	n := normKey(key)
 	switch {
 	case strings.HasSuffix(n, "body"):
 		return KindBody
@@ -68,6 +77,12 @@ func keyKind(key string) Kind {
 		return ""
 	}
 	return KindName
+}
+
+// normKey is a key in lower case without separators, the form every table of
+// keys is written in.
+func normKey(key string) string {
+	return strings.NewReplacer("_", "", "-", "", ".", "").Replace(strings.ToLower(key))
 }
 
 // secretKey asks the redactor whether a value under this key would be masked
@@ -123,26 +138,44 @@ type span struct {
 	pri        int // lower wins an overlap
 }
 
-// jstr is one string value of a JSON document: its content (between the quotes)
-// and the nearest key above it.
+// jstr is one scalar value of a JSON document and the nearest key above it. A
+// string's span is its content (between the quotes); a number's or a bool's (lit)
+// is its literal. obj says which object holds it, so that siblings can be found.
 type jstr struct {
 	key        string
 	start, end int
+	lit        bool
+	obj        int
 }
 
 // jsonValues lists the string values of a valid JSON document in order. An
 // array's elements take the key of the array.
 func jsonValues(s string) []jstr {
+	var out []jstr
+	for _, v := range jsonScalars(s) {
+		if !v.lit {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// jsonScalars lists the strings, numbers and bools of a valid JSON document in
+// order, with the same keys as jsonValues.
+func jsonScalars(s string) []jstr {
 	type frame struct {
 		obj, wantKey bool
 		key          string
+		id           int
 	}
 	var (
 		stack []frame
 		out   []jstr
 		prev  int
 	)
+	objects := 0
 	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
 	for {
 		tok, err := dec.Token()
 		if err != nil {
@@ -167,7 +200,8 @@ func jsonValues(s string) []jstr {
 		case json.Delim:
 			switch v {
 			case '{':
-				stack = append(stack, frame{obj: true, wantKey: true})
+				objects++
+				stack = append(stack, frame{obj: true, wantKey: true, id: objects})
 			case '[':
 				k := ""
 				if top != nil {
@@ -192,6 +226,16 @@ func jsonValues(s string) []jstr {
 				out = append(out, jstr{key: k, start: start + 1, end: end - 1})
 				valueDone()
 			}
+		case json.Number, bool:
+			k, id := "", 0
+			if top != nil {
+				k = top.key
+				if top.obj {
+					id = top.id
+				}
+			}
+			out = append(out, jstr{key: k, start: start, end: end, lit: true, obj: id})
+			valueDone()
 		default:
 			valueDone()
 		}
@@ -347,6 +391,7 @@ func within(vals []jstr, a, b int) bool {
 type Scrubber struct {
 	learned      map[string]Kind   // original -> kind; never written anywhere
 	learnedPri   map[string]int    // the strongest evidence for that kind (lower is stronger)
+	clock        *clock            // the synthetic times given so far; never written anywhere
 	assigned     map[string]string // kind and original -> placeholder; never written anywhere
 	counts       map[Kind]int      // placeholders handed out per kind
 	placeholders map[string]Kind   // placeholder -> kind; listed in the manifest
@@ -354,7 +399,7 @@ type Scrubber struct {
 }
 
 func newScrubber() *Scrubber {
-	return &Scrubber{learned: map[string]Kind{}, learnedPri: map[string]int{}, assigned: map[string]string{},
+	return &Scrubber{learned: map[string]Kind{}, learnedPri: map[string]int{}, clock: newClock(), assigned: map[string]string{},
 		counts: map[Kind]int{}, placeholders: map[string]Kind{}, pending: map[string]Kind{}}
 }
 

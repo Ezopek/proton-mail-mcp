@@ -39,7 +39,11 @@ func check(file, s string, m mode, registry map[string]Kind) []Finding {
 	var out []Finding
 	line := func(off int) int { return 1 + strings.Count(neutral[:off], "\n") }
 	found := map[int]bool{}
-	for _, sp := range detect(neutral, m) {
+	spans := detect(neutral, m)
+	if m == modeJSON {
+		spans = append(spans, numberSpans(neutral)...)
+	}
+	for _, sp := range spans {
 		if neutral[sp.start:sp.end] == redact.Mask {
 			continue
 		}

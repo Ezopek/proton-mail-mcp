@@ -195,8 +195,8 @@ func TestRecordScrubsAMailboxAndKeepsOneValueOnePlaceholder(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := l.Messages[0]
-	if m["time"] != float64(1893456000) || m["unread"] != float64(1) || l.Count != 1 {
-		t.Errorf("a number changed: %v", m)
+	if tm, _ := m["time"].(float64); tm <= ClockBase || tm >= ClockBase+ClockSpan || m["unread"] != float64(1) || l.Count != 1 || m["size"] != float64(SyntheticSize) {
+		t.Errorf("the time and the size must be synthetic and the rest stay: %v", m)
 	}
 	labels := m["labels"].([]any)
 	if labels[0] != "0" || labels[1] != "5" || labels[2] == synthLabelID || labels[2] != "id-3" {
@@ -211,11 +211,14 @@ func TestRecordScrubsAMailboxAndKeepsOneValueOnePlaceholder(t *testing.T) {
 	if err := json.Unmarshal(get.Stdout, &g); err != nil {
 		t.Fatal(err)
 	}
+	if g["time"] != m["time"] {
+		t.Errorf("one message, two times: list %v, get %v", m["time"], g["time"])
+	}
 	if g["id"] != id || id != "id-1" || getArgv[6] != id {
 		t.Errorf("one value, three placeholders: list %q, get %v, argv %q", id, g["id"], getArgv[6])
 	}
 	atts := g["attachments"].([]any)[0].(map[string]any)
-	if atts["mime_type"] != "application/pdf" || atts["disposition"] != "attachment" || g["mime_type"] != "text/html" || atts["size"] != float64(2048) {
+	if atts["mime_type"] != "application/pdf" || atts["disposition"] != "attachment" || g["mime_type"] != "text/html" || atts["size"] != float64(SyntheticSize) {
 		t.Errorf("structure was changed: %v", atts)
 	}
 	if body := g["body"].(string); body != SyntheticBody {
