@@ -345,6 +345,8 @@ func TestEveryToolReturnsAToolErrorForAFailedRun(t *testing.T) {
 	get := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.Get("m-text") })
 	getHTML := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.Get("m-html") })
 	text := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.BodyText("m-html") })
+	getBlank := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.Get("m-blank") })
+	textBlank := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.BodyText("m-blank") })
 	getAtt := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.Get("m-att") })
 	download := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.Download("m-att", "a1", "/x") })
 	const att = `{"attachments":[{"id":"a1","name":"a.txt","disposition":"attachment"}]}`
@@ -356,6 +358,8 @@ func TestEveryToolReturnsAToolErrorForAFailedRun(t *testing.T) {
 		fakebackend.Run{Argv: get, Stdout: `{"mime_type":"text/plain","body":"x"}`},
 		fakebackend.Run{Argv: getHTML, Stdout: `{"mime_type":"text/html","body":"<p>x</p>"}`},
 		fakebackend.Run{Argv: text, Stderr: "Error: gone\n", Exit: 3},
+		fakebackend.Run{Argv: getBlank, Stdout: `{"mime_type":"text/html","body":"<img src=x>"}`},
+		fakebackend.Run{Argv: textBlank, Stdout: " \n"},
 		fakebackend.Run{Argv: getAtt, Stdout: att},
 		fakebackend.Run{Argv: download, Stderr: "Error: nope\n", Exit: 4},
 	)
@@ -363,7 +367,8 @@ func TestEveryToolReturnsAToolErrorForAFailedRun(t *testing.T) {
 	wantError(t, cs, "list_messages", map[string]any{"keyword": "x"}, "not signed in")
 	wantError(t, cs, "list_folders_labels", nil, "could not reach")
 	wantError(t, cs, "list_addresses", nil, "printed nothing")
-	wantError(t, cs, "get_message", map[string]any{"id": "m-html"}, "no such message") // the second read failed
+	wantError(t, cs, "get_message", map[string]any{"id": "m-html"}, "no such message")  // the second read failed
+	wantError(t, cs, "get_message", map[string]any{"id": "m-blank"}, "printed no text") // exit 0, nothing in the text read
 	wantError(t, cs, "download_attachments", map[string]any{"id": "m-att"}, "ambiguous", "nope")
 	wantError(t, cs, "download_attachments", map[string]any{"id": "unrecorded"}, "67")
 }
