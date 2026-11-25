@@ -22,7 +22,9 @@ func cli(t *testing.T, lock *backendlock.Lock, args ...string) (code int, stdout
 
 func TestListCommandsPrintsTheCommandMapOnePathPerLine(t *testing.T) {
 	code, out, _ := cli(t, nil, "--list-commands")
-	want := "mail messages attachments download\nmail messages get\nmail messages list\nmail settings addresses list\nmail settings folders list\nmail settings labels list\n"
+	want := "mail messages attachments download\nmail messages get\nmail messages label\nmail messages list\nmail messages mark read\nmail messages mark unread\n" +
+		"mail messages move\nmail messages reply\nmail messages send\nmail messages trash\nmail messages unlabel\n" +
+		"mail settings addresses list\nmail settings folders list\nmail settings labels list\n"
 	if code != 0 || out != want {
 		t.Errorf("exit %d, output %q, want %q", code, out, want)
 	}

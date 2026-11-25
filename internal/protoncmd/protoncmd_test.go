@@ -1,6 +1,7 @@
 package protoncmd
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -26,10 +27,52 @@ func every(t *testing.T, b Builder) map[Name][]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[Name][]string{
+	out := map[Name][]string{
 		MessagesList: list, MessagesGet: get, MessagesBodyText: text,
 		FoldersList: b.Folders(), LabelsList: b.Labels(), AddressesList: b.Addresses(), AttachmentDownload: dl,
 	}
+	for name, argv := range stageTwo(t, b) {
+		out[name] = argv
+	}
+	return out
+}
+
+// stageTwo builds one argument list per stage-2 command.
+func stageTwo(t *testing.T, b Builder) map[Name][]string {
+	t.Helper()
+	build := func(argv []string, err error) []string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return argv
+	}
+	command := func(c Command, err error) []string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Argv
+	}
+	return map[Name][]string{
+		MessagesMove:       build(b.Move("Archive", "ID1", "ID2")),
+		MessagesLabel:      build(b.Label("Receipts", "ID1", "ID2")),
+		MessagesUnlabel:    build(b.Unlabel("Receipts", "ID1", "ID2")),
+		MessagesMarkRead:   build(b.MarkRead("ID1", "ID2")),
+		MessagesMarkUnread: build(b.MarkUnread("ID1", "ID2")),
+		MessagesTrash:      build(b.Trash("ID1", "ID2")),
+		MessagesSend: command(b.Send(SendSpec{From: "me@example.test", To: []string{"a@example.test", "b@example.test"}, CC: []string{"c@example.test"},
+			BCC: []string{"d@example.test"}, Subject: "Hello", Body: "the body", Attach: []string{"/data/one.txt", "two.txt"}})),
+		MessagesReply: command(b.Reply("MSGREF", ReplySpec{From: "me@example.test", Body: "the body", Attach: []string{"/data/one.txt"}, Everyone: true})),
+	}
+}
+
+// withCommon is the argument list of a stage-2 command of the profile
+// "test-profile": the words, the common flags, then the rest.
+func withCommon(words string, rest ...string) []string {
+	argv := append([]string{"mail", "messages"}, strings.Fields(words)...)
+	argv = append(argv, "--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--profile=test-profile")
+	return append(argv, rest...)
 }
 
 func TestExactArgv(t *testing.T) {
@@ -46,6 +89,15 @@ func TestExactArgv(t *testing.T) {
 		AddressesList: {"mail", "settings", "addresses", "list", "--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--profile=test-profile"},
 		AttachmentDownload: {"mail", "messages", "attachments", "download", "--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--profile=test-profile",
 			"--dest-dir=/data/out", "--", "MSGREF", "ATTREF"},
+		MessagesMove:       withCommon("move", "--into=Archive", "--", "ID1", "ID2"),
+		MessagesLabel:      withCommon("label", "--label=Receipts", "--", "ID1", "ID2"),
+		MessagesUnlabel:    withCommon("unlabel", "--label=Receipts", "--", "ID1", "ID2"),
+		MessagesMarkRead:   withCommon("mark read", "--", "ID1", "ID2"),
+		MessagesMarkUnread: withCommon("mark unread", "--", "ID1", "ID2"),
+		MessagesTrash:      withCommon("trash", "--", "ID1", "ID2"),
+		MessagesSend: withCommon("send", "--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test",
+			"--subject=Hello", "--body=-", "--attach=/data/one.txt", "--attach=two.txt"),
+		MessagesReply: withCommon("reply", "--from=me@example.test", "--body=-", "--attach=/data/one.txt", "--everyone=true", "--", "MSGREF"),
 	}
 	got := every(t, b)
 	if len(got) != len(want) {
@@ -213,9 +265,10 @@ func TestCommonFlagsAreOnEveryCommand(t *testing.T) {
 	}
 }
 
-// The command map holds exactly the stage-1 commands, all in the mail app, and
-// none that changes anything.
-func TestTheCommandMapIsTheStageOneListAndNothingElse(t *testing.T) {
+// The command map holds exactly the seven read commands and the eight stage-2
+// commands, all in the mail app, and none that deletes, empties, makes a draft or
+// changes a setting.
+func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 	got := map[string]bool{}
 	for name, p := range Paths() {
 		got[string(name)+"="+strings.Join(p, " ")] = true
@@ -228,6 +281,14 @@ func TestTheCommandMapIsTheStageOneListAndNothingElse(t *testing.T) {
 		"labels-list=mail settings labels list",
 		"addresses-list=mail settings addresses list",
 		"attachment-download=mail messages attachments download",
+		"messages-move=mail messages move",
+		"messages-label=mail messages label",
+		"messages-unlabel=mail messages unlabel",
+		"messages-mark-read=mail messages mark read",
+		"messages-mark-unread=mail messages mark unread",
+		"messages-trash=mail messages trash",
+		"messages-send=mail messages send",
+		"messages-reply=mail messages reply",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("the map has %d commands, want %d: %v", len(got), len(want), got)
@@ -237,8 +298,8 @@ func TestTheCommandMapIsTheStageOneListAndNothingElse(t *testing.T) {
 			t.Errorf("missing %s", w)
 		}
 	}
-	forbidden := []string{"delete", "empty", "trash", "send", "reply", "forward", "move", "label", "unlabel", "mark", "star", "unstar", "update",
-		"create", "reorder", "set", "export", "watch", "drafts", "unsubscribe", "account", "api", "calendar", "contacts", "drive", "pass", "meet", "index", "uninstall"}
+	forbidden := []string{"delete", "empty", "forward", "star", "unstar", "update", "unschedule", "unsubscribe", "receipt", "export", "watch", "copy",
+		"legitimate", "phishing", "create", "reorder", "set", "drafts", "draft", "account", "api", "calendar", "contacts", "drive", "pass", "meet", "index", "uninstall"}
 	for name, p := range Paths() {
 		if p[0] != "mail" {
 			t.Errorf("%s: not in the mail app: %q", name, p)
@@ -251,8 +312,116 @@ func TestTheCommandMapIsTheStageOneListAndNothingElse(t *testing.T) {
 				t.Errorf("%s: %q is a forbidden command word in %q", name, word, p)
 			}
 		}
-		if p[1] == "settings" && p[len(p)-1] != "list" {
-			t.Errorf("%s: a settings command that is not a list: %q", name, p)
+		if p[1] == "settings" && (len(p) != 4 || p[3] != "list") {
+			t.Errorf("%s: a settings command that is not one of the three lists: %q", name, p)
+		}
+	}
+}
+
+// The five commands that change messages take ids and nothing else: before the
+// separator every argument after the command words is --name=value with a name on
+// the allow-list (the common flags, the profile and the one target flag), and
+// after it come the ids and nothing more, whatever the values are.
+func TestTheFiveMailboxCommandsEmitOnlyTheirOwnFlagsAndNeverAFilterOrAYes(t *testing.T) {
+	allowed := []string{"--output", "--quiet", "--no-input", "--no-log", "--profile", "--into", "--label"}
+	hostile := []string{"--yes", "-y", "--all", "--unread=true", "--from=x", "--older-than=1d", "--dry-run=true", "--", "-", "--limit=1", "--force"}
+	n := 0
+	for _, profile := range []string{"", "p", "--yes"} {
+		b := Builder{Profile: profile}
+		for _, h := range hostile {
+			ids := []string{h, "ID"}
+			for name, build := range map[Name]func() ([]string, error){
+				MessagesMove:       func() ([]string, error) { return b.Move(h, ids...) },
+				MessagesLabel:      func() ([]string, error) { return b.Label(h, ids...) },
+				MessagesUnlabel:    func() ([]string, error) { return b.Unlabel(h, ids...) },
+				MessagesMarkRead:   func() ([]string, error) { return b.MarkRead(ids...) },
+				MessagesMarkUnread: func() ([]string, error) { return b.MarkUnread(ids...) },
+				MessagesTrash:      func() ([]string, error) { return b.Trash(ids...) },
+			} {
+				argv, err := build()
+				if err != nil {
+					t.Fatalf("%s %q: %v", name, h, err)
+				}
+				n++
+				sep := slices.Index(argv, "--")
+				words := Paths()[name]
+				if sep < len(words) || !slices.Equal(argv[:len(words)], words) || !slices.Equal(argv[sep+1:], ids) {
+					t.Errorf("%s %q: not the words, the flags, one separator and exactly the ids: %q", name, h, argv)
+					continue
+				}
+				for _, a := range argv[len(words):sep] {
+					flag, _, ok := strings.Cut(a, "=")
+					if !ok || !slices.Contains(allowed, flag) {
+						t.Errorf("%s %q: %q is not an allowed flag with a value: %q", name, h, a, argv)
+					}
+				}
+			}
+		}
+	}
+	if n != 3*len(hostile)*6 {
+		t.Errorf("%d argument lists were checked", n)
+	}
+}
+
+func TestTheMailboxCommandsRefuseNoIdsAnEmptyIdAndAnEmptyTarget(t *testing.T) {
+	b := Builder{}
+	for name, got := range map[string]func() ([]string, error){
+		"move without ids":     func() ([]string, error) { return b.Move("Archive") },
+		"move an empty id":     func() ([]string, error) { return b.Move("Archive", "ID", "") },
+		"move to no folder":    func() ([]string, error) { return b.Move("", "ID") },
+		"label without ids":    func() ([]string, error) { return b.Label("L") },
+		"label an empty id":    func() ([]string, error) { return b.Label("L", "") },
+		"label no label":       func() ([]string, error) { return b.Label("", "ID") },
+		"unlabel without ids":  func() ([]string, error) { return b.Unlabel("L") },
+		"unlabel an empty id":  func() ([]string, error) { return b.Unlabel("L", "") },
+		"unlabel no label":     func() ([]string, error) { return b.Unlabel("", "ID") },
+		"mark read no ids":     func() ([]string, error) { return b.MarkRead() },
+		"mark read empty id":   func() ([]string, error) { return b.MarkRead("") },
+		"mark unread no ids":   func() ([]string, error) { return b.MarkUnread() },
+		"mark unread empty id": func() ([]string, error) { return b.MarkUnread("") },
+		"trash without ids":    func() ([]string, error) { return b.Trash() },
+		"trash an empty id":    func() ([]string, error) { return b.Trash("ID", "") },
+	} {
+		if argv, err := got(); !errors.Is(err, ErrEmpty) || argv != nil {
+			t.Errorf("%s: %q, %v", name, argv, err)
+		}
+	}
+}
+
+func TestSendAndReplyRefuseWhatTheBackendWouldRefuseOrCannotMean(t *testing.T) {
+	b := Builder{}
+	ok := SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"}
+	for name, c := range map[string]struct {
+		m   SendSpec
+		err error
+	}{
+		"no recipient":    {SendSpec{Subject: "s", Body: "b"}, ErrNoRecipient},
+		"no subject":      {SendSpec{To: ok.To, Body: "b"}, ErrEmpty},
+		"no body":         {SendSpec{To: ok.To, Subject: "s"}, ErrEmpty},
+		"an empty to":     {SendSpec{To: []string{""}, Subject: "s", Body: "b"}, ErrEmpty},
+		"an empty cc":     {SendSpec{To: ok.To, CC: []string{""}, Subject: "s", Body: "b"}, ErrEmpty},
+		"an empty bcc":    {SendSpec{To: ok.To, BCC: []string{""}, Subject: "s", Body: "b"}, ErrEmpty},
+		"an empty attach": {SendSpec{To: ok.To, Subject: "s", Body: "b", Attach: []string{""}}, ErrEmpty},
+	} {
+		got, err := b.Send(c.m)
+		if !errors.Is(err, c.err) || got.Argv != nil || got.Stdin != "" {
+			t.Errorf("send, %s: %+v, %v", name, got, err)
+		}
+	}
+	// only a Cc or only a Bcc is a recipient
+	for _, m := range []SendSpec{{CC: []string{"a@example.test"}, Subject: "s", Body: "b"}, {BCC: []string{"a@example.test"}, Subject: "s", Body: "b"}} {
+		if _, err := b.Send(m); err != nil {
+			t.Errorf("%+v: %v", m, err)
+		}
+	}
+	for name, c := range map[string]struct {
+		ref string
+		r   ReplySpec
+	}{
+		"no reference": {"", ReplySpec{Body: "b"}}, "no body": {"REF", ReplySpec{}}, "an empty attach": {"REF", ReplySpec{Body: "b", Attach: []string{""}}},
+	} {
+		if got, err := b.Reply(c.ref, c.r); !errors.Is(err, ErrEmpty) || got.Argv != nil || got.Stdin != "" {
+			t.Errorf("reply, %s: %+v, %v", name, got, err)
 		}
 	}
 }
@@ -261,7 +430,7 @@ func TestPathsReturnsACopy(t *testing.T) {
 	p := Paths()
 	p[MessagesList][0] = "calendar"
 	delete(p, MessagesGet)
-	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 7 {
+	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 15 {
 		t.Error("changing the copy changed the map")
 	}
 }

@@ -2,6 +2,7 @@ package protonerr_test
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,8 +28,8 @@ func TestTheRecordedNoSessionAnswersAreAuthenticationErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := set.Entries()
-	if len(entries) != 8 {
-		t.Fatalf("%d recorded shapes, want 8 (the six commands, the search and the text read)", len(entries))
+	if len(entries) != 16 {
+		t.Fatalf("%d recorded shapes, want 16 (the 14 commands, the search and the text read)", len(entries))
 	}
 	seen := map[string]bool{}
 	for _, argv := range entries {
@@ -41,6 +42,10 @@ func TestTheRecordedNoSessionAnswersAreAuthenticationErrors(t *testing.T) {
 		if out != nil || !errors.As(err, &e) || e.Kind != protonerr.Auth || e.Line != "You are not signed in." {
 			t.Errorf("%q: %v", argv, err)
 		}
+		// A send that was refused for want of a session is not "outcome unknown".
+		if _, err := protonerr.ParseSend(res.Exit, res.Stdout, res.Stderr); !errors.As(err, &e) || e.Kind != protonerr.Auth {
+			t.Errorf("%q: as a send: %v", argv, err)
+		}
 		if !strings.Contains(err.Error(), "proton account login") {
 			t.Errorf("%q: the message does not say how to sign in: %v", argv, err)
 		}
@@ -50,7 +55,11 @@ func TestTheRecordedNoSessionAnswersAreAuthenticationErrors(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 6 {
-		t.Errorf("the recorded shapes cover %d of the 6 commands: %v", len(seen), seen)
+	want := map[string]bool{}
+	for _, p := range protoncmd.Paths() {
+		want[strings.Join(p, " ")] = true
+	}
+	if !maps.Equal(seen, want) {
+		t.Errorf("the recorded shapes cover %v, the command map has %v", seen, want)
 	}
 }

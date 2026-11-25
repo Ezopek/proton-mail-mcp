@@ -56,7 +56,7 @@ var (
 // they say what kind of thing a record is, never who or what it is about. Every
 // other string in a JSON document is scrubbed, so a field the recorder has
 // never seen cannot carry prose into a fixture.
-var plainKeys = map[string]bool{"mimetype": true, "disposition": true, "color": true, "action": true}
+var plainKeys = map[string]bool{"mimetype": true, "disposition": true, "color": true, "action": true, "kind": true}
 
 // keyKind says what the string under a JSON key is. Identifiers, secrets and
 // addresses are told apart; everything else that is not plain is content and

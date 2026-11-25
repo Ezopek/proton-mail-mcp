@@ -56,6 +56,23 @@
       "argv": [
         "mail",
         "messages",
+        "label",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--label=OfflineLabel",
+        "--",
+        "OfflineMessage",
+        "OfflineMessageTwo"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-label-59580a66.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
         "list",
         "--output=json",
         "--quiet=true",
@@ -83,6 +100,123 @@
       ],
       "exit": 2,
       "stderr": "mail-messages-list-ad47431b.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "mark",
+        "read",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineMessage",
+        "OfflineMessageTwo"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-mark-read-e8b0b73c.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "mark",
+        "unread",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineMessage",
+        "OfflineMessageTwo"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-mark-unread-8139a68e.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "move",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--into=archive",
+        "--",
+        "OfflineMessage",
+        "OfflineMessageTwo"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-move-68ce417d.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "reply",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--body=-",
+        "--everyone=true",
+        "--",
+        "OfflineMessage"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-reply-7e387f15.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "send",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--to=user-1@example.test",
+        "--subject=Offline subject",
+        "--body=-"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-send-054fc298.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "trash",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineMessage",
+        "OfflineMessageTwo"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-trash-9f38a49c.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "unlabel",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--label=OfflineLabel",
+        "--",
+        "OfflineMessage",
+        "OfflineMessageTwo"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-unlabel-a395b35c.stderr"
     },
     {
       "argv": [
@@ -127,5 +261,9 @@
       "stderr": "mail-settings-labels-list-611cb501.stderr"
     }
   ],
-  "placeholders": {}
+  "placeholders": {
+    "email": [
+      "user-1@example.test"
+    ]
+  }
 }
