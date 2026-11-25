@@ -1,10 +1,12 @@
-// Package server is the stdio MCP server: five read-only mail tools, each of
-// which runs the pinned proton executable with an argument list built by
-// internal/protoncmd and judges the run with internal/protonerr.
+// Package server is the stdio MCP server: five read-only mail tools and seven
+// that change the mailbox or send mail, each of which runs the pinned proton
+// executable with an argument list built by internal/protoncmd and judges the
+// run with internal/protonerr.
 //
-// No tool takes a path or a command, so the model never chooses what runs or
-// where a file is written. Every failure of a run is a tool error (isError),
-// never an empty result.
+// No tool takes a command, so the model never chooses what runs, and none
+// chooses where a file is written. The one path a tool takes is a local file to
+// attach to a message that is sent. Every failure of a run is a tool error
+// (isError), never an empty result.
 package server
 
 import (
@@ -42,7 +44,7 @@ type backend struct {
 	cmd protoncmd.Builder
 }
 
-// New returns a server with the stage-1 tools.
+// New returns a server with the stage-1 tools and the stage-2 tools (see changes.go).
 func New(cfg Config) *mcp.Server {
 	b := &backend{cfg: cfg, cmd: protoncmd.Builder{Profile: cfg.Profile}}
 	s := mcp.NewServer(&mcp.Implementation{Name: "proton-mail-mcp", Version: Version}, nil)
@@ -71,6 +73,7 @@ func New(cfg Config) *mcp.Server {
 		Description: "Save the attachments of one message into the server's download directory and return the absolute paths of the files written. Without names, every attachment that is not inline is saved; with names, the attachments of those names. An existing file is never overwritten: the new file gets a numbered name.",
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: ptr(false), IdempotentHint: false, OpenWorldHint: ptr(false)},
 	}, b.downloadAttachments)
+	b.addChangeTools(s)
 	return s
 }
 
@@ -207,11 +210,20 @@ func (b *backend) json(ctx context.Context, argv []string) (json.RawMessage, err
 	return protonerr.Parse(code, stdout, stderr)
 }
 
-// run starts the executable with argv: no shell, no standard input. A run that
-// ends with a nonzero status is not an error here; the caller judges its code.
-// A run that was killed by a signal has code -1, which is an unknown code.
+// run starts the executable with argv: no shell, no standard input.
 func (b *backend) run(ctx context.Context, argv []string) (stdout, stderr []byte, code int, err error) {
+	return b.runWithStdin(ctx, argv, "")
+}
+
+// runWithStdin is run with stdin as the standard input of the executable; an empty
+// stdin is no input. A run that ends with a nonzero status is not an error here;
+// the caller judges its code. A run that was killed by a signal has code -1, which
+// is an unknown code.
+func (b *backend) runWithStdin(ctx context.Context, argv []string, stdin string) (stdout, stderr []byte, code int, err error) {
 	cmd := exec.CommandContext(ctx, b.cfg.Exe, argv...)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err = cmd.Run()

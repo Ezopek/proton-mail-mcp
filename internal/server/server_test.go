@@ -94,7 +94,7 @@ func decode(t *testing.T, text string) map[string]any {
 	return m
 }
 
-func TestTheServerExposesExactlyTheStage1ToolsWithFlatSchemas(t *testing.T) {
+func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 	cs := connect(t, fakebackend.New(t), t.TempDir())
 	list, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -108,8 +108,22 @@ func TestTheServerExposesExactlyTheStage1ToolsWithFlatSchemas(t *testing.T) {
 		"list_folders_labels":  {},
 		"list_addresses":       {},
 		"download_attachments": {"id": "string", "names": "array"},
+		"move_messages":        {"ids": "array", "into": "string"},
+		"add_label":            {"ids": "array", "label": "string"},
+		"remove_label":         {"ids": "array", "label": "string"},
+		"mark_messages":        {"ids": "array", "state": "string"},
+		"trash_messages":       {"ids": "array"},
+		"send_message": {"from": "string", "to": "array", "cc": "array", "bcc": "array", "subject": "string",
+			"body": "string", "attachments": "array"},
+		"reply_to_message": {"id": "string", "body": "string", "from": "string", "all": "boolean", "attachments": "array"},
 	}
-	required := map[string][]string{"get_message": {"id"}, "download_attachments": {"id"}}
+	required := map[string][]string{
+		"get_message": {"id"}, "download_attachments": {"id"},
+		"move_messages": {"ids", "into"}, "add_label": {"ids", "label"}, "remove_label": {"ids", "label"},
+		"mark_messages": {"ids", "state"}, "trash_messages": {"ids"},
+		"send_message": {"body", "subject"}, "reply_to_message": {"body", "id"},
+	}
+	readOnly := map[string]bool{"list_messages": true, "get_message": true, "list_folders_labels": true, "list_addresses": true}
 	got := map[string]bool{}
 	for _, tool := range list.Tools {
 		got[tool.Name] = true
@@ -146,14 +160,15 @@ func TestTheServerExposesExactlyTheStage1ToolsWithFlatSchemas(t *testing.T) {
 		if !slices.Equal(s.Required, required[tool.Name]) {
 			t.Errorf("%s: required %v, want %v", tool.Name, s.Required, required[tool.Name])
 		}
-		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint == (tool.Name == "download_attachments") {
+		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != readOnly[tool.Name] {
 			t.Errorf("%s: read-only annotation is wrong: %+v", tool.Name, tool.Annotations)
 		}
 	}
 	if len(got) != len(want) || len(list.Tools) != len(want) {
 		t.Errorf("tools are %v, want %d of %v", got, len(want), want)
 	}
-	// No tool takes a path, a command or a provider.
+	// No tool takes a command, a provider or a place to write. Only a message to send
+	// takes paths, in "attachments", and they are read, never written.
 	for name, props := range want {
 		for p := range props {
 			switch p {

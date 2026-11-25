@@ -1,0 +1,445 @@
+package server_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Ezopek/proton-mail-mcp/internal/backendlock"
+	"github.com/Ezopek/proton-mail-mcp/internal/fakebackend"
+	"github.com/Ezopek/proton-mail-mcp/internal/fixtures"
+	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
+)
+
+// fullIDs stand in for the recorded id-N placeholders, which the builders refuse:
+// 22 URL-safe characters is a full id by the backend's rule.
+func fullIDOf(n int) string { return fmt.Sprintf("syntheticMessageId%04d", n) }
+
+var idA, idB, idC = fullIDOf(3), fullIDOf(4), fullIDOf(5)
+
+// stage2Runs reads the set recorded for stage 2 and returns its runs with every
+// id-N placeholder replaced by a full synthetic id, in the argument lists and in
+// the outputs alike. Equal placeholders stay equal.
+func stage2Runs(t *testing.T) []fakebackend.Run {
+	t.Helper()
+	lock, err := backendlock.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join("..", "..", "testdata", "backend", lock.Tag, "recorded-stage2", "fixtures")
+	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m fixtures.Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	var runs []fakebackend.Run
+	for _, e := range m.Entries {
+		r := fakebackend.Run{Argv: mapIDs(e.Argv), Exit: e.Exit}
+		for _, f := range []struct {
+			file string
+			dst  *string
+		}{{e.Stdout, &r.Stdout}, {e.Stderr, &r.Stderr}} {
+			if f.file == "" {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(dir, f.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			*f.dst = string(mapIDs([]string{string(b)})[0])
+		}
+		runs = append(runs, r)
+	}
+	if len(runs) != 11 {
+		t.Fatalf("the stage-2 set has %d runs, want 11", len(runs))
+	}
+	return runs
+}
+
+// mapIDs replaces id-3, id-4 and id-5 (the ids of the messages the recording
+// changed) as a whole argument, or as a quoted JSON string. id-1 and id-2 are the
+// address and the label, which are not message ids and stay.
+func mapIDs(in []string) []string {
+	out := make([]string, len(in))
+	for i, s := range in {
+		for n := 3; n <= 5; n++ {
+			s = strings.ReplaceAll(s, fmt.Sprintf("%q", fmt.Sprintf("id-%d", n)), fmt.Sprintf("%q", fullIDOf(n)))
+			if s == fmt.Sprintf("id-%d", n) {
+				s = fullIDOf(n)
+			}
+		}
+		out[i] = s
+	}
+	return out
+}
+
+func resultOf(t *testing.T, text string) (res struct {
+	Action        string   `json:"action"`
+	Requested     int      `json:"requested"`
+	Changed       int      `json:"changed"`
+	ChangedIDs    []string `json:"changed_ids"`
+	NotChangedIDs []string `json:"not_changed_ids"`
+	Complete      bool     `json:"complete"`
+	Warning       string   `json:"warning"`
+}) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(text), &res); err != nil {
+		t.Fatalf("not a change result: %v\n%s", err, text)
+	}
+	return res
+}
+
+func sentID(t *testing.T, text string) string {
+	t.Helper()
+	m := decode(t, text)
+	if m["action"] != "sent" {
+		t.Fatalf("not a sent result: %s", text)
+	}
+	return m["id"].(string)
+}
+
+// The whole recorded sequence, through the tools: send, two replies, a move, a
+// label attached and detached, a mark read and unread, and the trash. Every
+// recorded run must be started by some call.
+func TestTheChangingToolsAnswerFromTheRecordedStage2Set(t *testing.T) {
+	runs := stage2Runs(t)
+	// The stage-2 set holds no folders list; one synthetic run lets list_folders_labels
+	// reach the recorded labels list.
+	b := protoncmd.Builder{Profile: "test"}
+	runs = append(runs, fakebackend.Run{Argv: b.Folders(), Stdout: `{"folders":[],"count":0,"total":0}`})
+	f := fakebackend.New(t, runs...)
+	cs := connect(t, f, t.TempDir())
+
+	fl := decode(t, ok(t, cs, "list_folders_labels", nil))
+	label := fl["labels"].(map[string]any)["labels"].([]any)[0].(map[string]any)["name"].(string)
+	addr := decode(t, ok(t, cs, "list_addresses", nil))["addresses"].([]any)[0].(map[string]any)["email"].(string)
+	attach := filepath.Join(t.TempDir(), "report.txt")
+
+	sent := sentID(t, ok(t, cs, "send_message", map[string]any{
+		"to": []string{addr}, "subject": "name-2", "body": "Synthetic body.\n--flag-looking line", "attachments": []string{attach},
+	}))
+	reply := sentID(t, ok(t, cs, "reply_to_message", map[string]any{"id": sent, "body": "Synthetic reply.", "attachments": []string{attach}}))
+	replyAll := sentID(t, ok(t, cs, "reply_to_message", map[string]any{"id": sent, "body": "Synthetic reply.", "all": true, "attachments": []string{attach}}))
+	if sent != idA || reply != idB || replyAll != idC {
+		t.Errorf("ids of the new messages: %s %s %s, want %s %s %s", sent, reply, replyAll, idA, idB, idC)
+	}
+
+	check := func(tool string, args map[string]any, action string, ids ...string) {
+		t.Helper()
+		r := resultOf(t, ok(t, cs, tool, args))
+		if r.Action != action || r.Requested != len(ids) || r.Changed != len(ids) || !slices.Equal(r.ChangedIDs, ids) ||
+			len(r.NotChangedIDs) != 0 || !r.Complete || r.Warning != "" {
+			t.Errorf("%s = %+v, want %s of %v, complete", tool, r, action, ids)
+		}
+	}
+	check("move_messages", map[string]any{"ids": []string{sent}, "into": "archive"}, "moved", idA)
+	check("add_label", map[string]any{"ids": []string{sent, reply}, "label": label}, "labelled", idA, idB)
+	check("remove_label", map[string]any{"ids": []string{sent, reply}, "label": label}, "unlabelled", idA, idB)
+	check("mark_messages", map[string]any{"ids": []string{sent}, "state": "read"}, "marked_read", idA)
+	check("mark_messages", map[string]any{"ids": []string{sent}, "state": "unread"}, "marked_unread", idA)
+	check("trash_messages", map[string]any{"ids": []string{sent, reply, replyAll}}, "trashed", idA, idB, idC)
+
+	// What was started: every recorded run, and for the three sends the body on
+	// stdin, never in the arguments, and the file to attach.
+	used := map[string]bool{}
+	for _, c := range f.Calls(t) {
+		used[strings.Join(fixtures.Normalize(c.Argv), "\x00")] = true
+		if !slices.Contains(c.Argv, "--body=-") {
+			if c.Stdin != "" {
+				t.Errorf("stdin %q for %v", c.Stdin, c.Argv)
+			}
+			continue
+		}
+		wantBody := "Synthetic reply."
+		if c.Argv[2] == "send" {
+			wantBody = "Synthetic body.\n--flag-looking line"
+		}
+		if c.Stdin != wantBody || !slices.Contains(c.Argv, "--attach="+attach) {
+			t.Errorf("%v: stdin %q, want %q with the attachment", c.Argv, c.Stdin, wantBody)
+		}
+		for _, a := range c.Argv {
+			if strings.Contains(a, "Synthetic") {
+				t.Errorf("the body is in an argument: %v", c.Argv)
+			}
+		}
+	}
+	for _, r := range runs[:11] {
+		if key := strings.Join(fixtures.Normalize(r.Argv), "\x00"); !used[key] {
+			t.Errorf("no call started the recorded run %q", r.Argv)
+		}
+	}
+}
+
+func TestAChangeThatReachedFewerMessagesSaysSo(t *testing.T) {
+	b := protoncmd.Builder{Profile: "test"}
+	ids := []string{idA, idB, idC}
+	trash, _ := b.Trash(ids...)
+	trashOne, _ := b.Trash(idA)
+	trashDup, _ := b.Trash(idA, idB, idA, idB)
+	mark, _ := b.MarkRead(ids...)
+	label, _ := b.Label("name-1", ids...)
+	move, _ := b.Move("archive", ids...)
+	f := fakebackend.New(t,
+		// two of three, as the backend prints a partial change
+		fakebackend.Run{Argv: trash, Stdout: fmt.Sprintf(`{"action":"trashed","count":2,"dry_run":false,"kind":"message","ids":[%q,%q]}`, idA, idC), Stderr: "Error: not found\n"},
+		// a count of two and no ids
+		fakebackend.Run{Argv: mark, Stdout: `{"action":"marked_read","count":2,"dry_run":false,"kind":"message"}`},
+		// nothing changed
+		fakebackend.Run{Argv: label, Stdout: `{"action":"labelled","count":0,"dry_run":false,"kind":"message","ids":[]}`},
+		// an id nobody asked for
+		fakebackend.Run{Argv: move, Stdout: fmt.Sprintf(`{"action":"moved","count":3,"dry_run":false,"kind":"message","ids":[%q,%q,"other"]}`, idA, idB)},
+		// the same ids twice are two messages
+		fakebackend.Run{Argv: trashDup, Stdout: fmt.Sprintf(`{"action":"trashed","count":2,"dry_run":false,"kind":"message","ids":[%q,%q]}`, idA, idB)},
+		fakebackend.Run{Argv: trashOne, Stdout: fmt.Sprintf(`{"action":"trashed","count":1,"dry_run":false,"kind":"message","ids":[%q]}`, idA)},
+	)
+	cs := connect(t, f, t.TempDir())
+
+	r := resultOf(t, ok(t, cs, "trash_messages", map[string]any{"ids": ids}))
+	if r.Complete || r.Changed != 2 || r.Requested != 3 || !slices.Equal(r.ChangedIDs, []string{idA, idC}) ||
+		!slices.Equal(r.NotChangedIDs, []string{idB}) || !strings.Contains(r.Warning, "only 2 of 3") {
+		t.Errorf("partial trash = %+v", r)
+	}
+	r = resultOf(t, ok(t, cs, "mark_messages", map[string]any{"ids": ids, "state": "read"}))
+	if r.Complete || len(r.ChangedIDs) != 0 || r.Changed != 2 || !strings.Contains(r.Warning, "did not say which") {
+		t.Errorf("no ids = %+v", r)
+	}
+	wantError(t, cs, "add_label", map[string]any{"ids": ids, "label": "name-1"}, "none of the 3 messages", "nothing was changed")
+	r = resultOf(t, ok(t, cs, "move_messages", map[string]any{"ids": ids, "into": "archive"}))
+	if r.Complete || !slices.Equal(r.ChangedIDs, []string{idA, idB}) || !slices.Equal(r.NotChangedIDs, []string{idC}) || !strings.Contains(r.Warning, "other") {
+		t.Errorf("an id nobody asked for = %+v", r)
+	}
+	r = resultOf(t, ok(t, cs, "trash_messages", map[string]any{"ids": []string{idA, idB, idA, idB}}))
+	if !r.Complete || r.Requested != 2 || r.Warning != "" {
+		t.Errorf("duplicate ids = %+v", r)
+	}
+	r = resultOf(t, ok(t, cs, "trash_messages", map[string]any{"ids": []string{idA}}))
+	if !r.Complete || r.Requested != 1 {
+		t.Errorf("one of one = %+v", r)
+	}
+}
+
+func TestEveryFailureOfAChangeIsAToolError(t *testing.T) {
+	b := protoncmd.Builder{Profile: "test"}
+	argvs := map[string][]string{}
+	args := map[string]map[string]any{}
+	add := func(tool string, argv []string, err error, a map[string]any) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		argvs[tool], args[tool] = argv, a
+	}
+	a, err := b.Move("archive", idA)
+	add("move_messages", a, err, map[string]any{"ids": []string{idA}, "into": "archive"})
+	a, err = b.Label("name-1", idA)
+	add("add_label", a, err, map[string]any{"ids": []string{idA}, "label": "name-1"})
+	a, err = b.Unlabel("name-1", idA)
+	add("remove_label", a, err, map[string]any{"ids": []string{idA}, "label": "name-1"})
+	a, err = b.MarkUnread(idA)
+	add("mark_messages", a, err, map[string]any{"ids": []string{idA}, "state": "unread"})
+	a, err = b.Trash(idA)
+	add("trash_messages", a, err, map[string]any{"ids": []string{idA}})
+	send, err := b.Send(protoncmd.SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"})
+	add("send_message", send.Argv, err, map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": "b"})
+	reply, err := b.Reply(idA, protoncmd.ReplySpec{Body: "b"})
+	add("reply_to_message", reply.Argv, err, map[string]any{"id": idA, "body": "b"})
+
+	cases := map[int]string{
+		1: "invalid use", 2: "not signed in", 3: "no such message", 4: "ambiguous", 6: "confirmation policy", 8: "unsupported",
+	}
+	for tool, argv := range argvs {
+		for code, want := range cases {
+			f := fakebackend.New(t, fakebackend.Run{Argv: argv, Stderr: "Error: boom\n", Exit: code})
+			cs := connect(t, f, t.TempDir())
+			wantError(t, cs, tool, args[tool], want, "boom")
+		}
+		// An exit 5 is a network error for a change, and for a send it may be too late to tell.
+		f := fakebackend.New(t, fakebackend.Run{Argv: argv, Stderr: "Error: late\n", Exit: 5})
+		want := "could not reach"
+		if tool == "send_message" || tool == "reply_to_message" {
+			want = "may have been sent"
+		}
+		wantError(t, connect(t, f, t.TempDir()), tool, args[tool], want, "late")
+
+		// Exit 0 with something that is not the result of this command.
+		for name, out := range map[string]string{
+			"empty":       "",
+			"text":        "done\n",
+			"another":     `{"action":"other","count":1,"dry_run":false,"kind":"message","ids":["x"]}`,
+			"a dry run":   `{"action":"x","count":1,"dry_run":true,"kind":"message","ids":["x"]}`,
+			"no dry_run":  `{"action":"x","count":1,"ids":["x"]}`,
+			"a list":      `[]`,
+			"a bad count": `{"action":"x","count":-1,"dry_run":false,"ids":[]}`,
+		} {
+			f := fakebackend.New(t, fakebackend.Run{Argv: argv, Stdout: out})
+			text, isErr := call(t, connect(t, f, t.TempDir()), tool, args[tool])
+			if !isErr {
+				t.Errorf("%s with %s: not a tool error: %s", tool, name, text)
+			}
+		}
+	}
+}
+
+func TestTheUnknownOutcomeOfASendReachesTheClient(t *testing.T) {
+	b := protoncmd.Builder{Profile: "test"}
+	send, _ := b.Send(protoncmd.SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"})
+	reply, _ := b.Reply(idA, protoncmd.ReplySpec{Body: "b"})
+	for _, c := range []struct {
+		name string
+		run  fakebackend.Run
+	}{
+		{"exit 5", fakebackend.Run{Stderr: "Error: timeout\n", Exit: 5}},
+		{"exit 7", fakebackend.Run{Stderr: "Error: odd\n", Exit: 7}},
+		{"interrupted", fakebackend.Run{Exit: 130}},
+		{"unlisted code", fakebackend.Run{Exit: 99}},
+		{"unreadable success", fakebackend.Run{Stdout: "sent\n"}},
+		{"not one message", fakebackend.Run{Stdout: `{"action":"sent","count":2,"dry_run":false,"ids":["a","b"]}`}},
+		{"no id", fakebackend.Run{Stdout: `{"action":"sent","count":1,"dry_run":false,"ids":[]}`}},
+	} {
+		for tool, argv := range map[string][]string{"send_message": send.Argv, "reply_to_message": reply.Argv} {
+			c.run.Argv = argv
+			f := fakebackend.New(t, c.run)
+			args := map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": "b"}
+			if tool == "reply_to_message" {
+				args = map[string]any{"id": idA, "body": "b"}
+			}
+			wantError(t, connect(t, f, t.TempDir()), tool, args, "may have been sent", "check the Sent folder before trying again")
+			if n := len(f.Calls(t)); n != 1 {
+				t.Errorf("%s %s: %d runs, a failed send must not be retried", tool, c.name, n)
+			}
+		}
+	}
+	// A failure that happened before the request is a plain error.
+	f := fakebackend.New(t, fakebackend.Run{Argv: send.Argv, Stderr: "Error: attachment missing\n", Exit: 1})
+	text, _ := call(t, connect(t, f, t.TempDir()), "send_message", map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": "b"})
+	if strings.Contains(text, "may have been sent") || !strings.Contains(text, "attachment missing") {
+		t.Errorf("exit 1: %s", text)
+	}
+}
+
+func TestSendAndReplyPassWhatTheyAreGiven(t *testing.T) {
+	b := protoncmd.Builder{Profile: "test"}
+	spec := protoncmd.SendSpec{From: "me@example.test", To: []string{"a@example.test", "b@example.test"}, CC: []string{"c@example.test"},
+		BCC: []string{"d@example.test"}, Subject: "Hello", Body: "Line one\nLine two", Attach: []string{"/data/one.pdf", "/data/two.txt"}}
+	send, _ := b.Send(spec)
+	reply, _ := b.Reply(idA, protoncmd.ReplySpec{From: "me@example.test", Body: "Answer", Attach: []string{"/data/one.pdf"}, Everyone: true})
+	f := fakebackend.New(t,
+		fakebackend.Run{Argv: send.Argv, Stdout: `{"action":"sent","count":1,"dry_run":false,"kind":"message","ids":["new-1"],"name":"Hello"}`},
+		fakebackend.Run{Argv: reply.Argv, Stdout: `{"action":"sent","count":1,"dry_run":false,"kind":"message","ids":["new-2"]}`},
+	)
+	cs := connect(t, f, t.TempDir())
+	if id := sentID(t, ok(t, cs, "send_message", map[string]any{"from": spec.From, "to": spec.To, "cc": spec.CC, "bcc": spec.BCC,
+		"subject": spec.Subject, "body": spec.Body, "attachments": spec.Attach})); id != "new-1" {
+		t.Errorf("send id = %q", id)
+	}
+	if id := sentID(t, ok(t, cs, "reply_to_message", map[string]any{"id": idA, "from": "me@example.test", "body": "Answer", "all": true,
+		"attachments": []string{"/data/one.pdf"}})); id != "new-2" {
+		t.Errorf("reply id = %q", id)
+	}
+	calls := f.Calls(t)
+	if len(calls) != 2 || calls[0].Stdin != spec.Body || calls[1].Stdin != "Answer" {
+		t.Fatalf("calls = %+v", calls)
+	}
+	for _, want := range []string{"--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test", "--subject=Hello", "--attach=/data/one.pdf", "--attach=/data/two.txt"} {
+		if !slices.Contains(calls[0].Argv, want) {
+			t.Errorf("send argv lacks %s: %v", want, calls[0].Argv)
+		}
+	}
+	for _, want := range []string{"--from=me@example.test", "--everyone=true", "--attach=/data/one.pdf"} {
+		if !slices.Contains(calls[1].Argv, want) {
+			t.Errorf("reply argv lacks %s: %v", want, calls[1].Argv)
+		}
+	}
+}
+
+// What the builders refuse never starts the backend.
+func TestWhatTheBuildersRefuseNeverStartsTheBackend(t *testing.T) {
+	f := fakebackend.New(t)
+	cs := connect(t, f, t.TempDir())
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"trash_messages", map[string]any{"ids": []string{"a subject line"}}, "full message id"},
+		{"trash_messages", map[string]any{"ids": []string{idA, "id-3"}}, "full message id"},
+		{"trash_messages", map[string]any{"ids": []string{}}, "empty"},
+		{"trash_messages", map[string]any{"ids": []string{""}}, "empty"},
+		{"trash_messages", map[string]any{}, "ids"},
+		{"move_messages", map[string]any{"ids": []string{idA}, "into": ""}, "empty"},
+		{"move_messages", map[string]any{"ids": []string{idA}}, "into"},
+		{"add_label", map[string]any{"ids": []string{idA}, "label": ""}, "empty"},
+		{"remove_label", map[string]any{"ids": []string{"x"}, "label": "l"}, "full message id"},
+		{"mark_messages", map[string]any{"ids": []string{idA}, "state": "starred"}, "read"},
+		{"mark_messages", map[string]any{"ids": []string{idA}}, "state"},
+		{"mark_messages", map[string]any{"ids": []string{"x"}, "state": "read"}, "full message id"},
+		{"send_message", map[string]any{"subject": "s", "body": "b"}, "no recipient"},
+		{"send_message", map[string]any{"to": []string{"a@example.test"}, "subject": "", "body": "b"}, "empty"},
+		{"send_message", map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": ""}, "empty"},
+		{"send_message", map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": "b", "attachments": []string{""}}, "empty"},
+		{"reply_to_message", map[string]any{"id": "re: my subject", "body": "b"}, "full message id"},
+		{"reply_to_message", map[string]any{"id": idA, "body": ""}, "empty"},
+		// a filter is not a property of any of them
+		{"trash_messages", map[string]any{"ids": []string{idA}, "from": "a@example.test"}, ""},
+		{"trash_messages", map[string]any{"ids": []string{idA}, "all": true}, ""},
+		{"move_messages", map[string]any{"ids": []string{idA}, "into": "archive", "unread": true}, ""},
+		{"mark_messages", map[string]any{"ids": []string{idA}, "state": "read", "yes": true}, ""},
+	} {
+		wantError(t, cs, c.tool, c.args, c.want)
+	}
+	if calls := f.Calls(t); len(calls) != 0 {
+		t.Errorf("the backend was started: %v", calls)
+	}
+}
+
+// There is no tool that deletes, empties, makes a draft or changes a setting, and
+// the five that change messages take ids and the one value they apply, nothing that
+// could choose messages by a rule.
+func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
+	cs := connect(t, fakebackend.New(t), t.TempDir())
+	list, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	five := map[string][]string{
+		"move_messages": {"ids", "into"}, "add_label": {"ids", "label"}, "remove_label": {"ids", "label"},
+		"mark_messages": {"ids", "state"}, "trash_messages": {"ids"},
+	}
+	seen := 0
+	for _, tool := range list.Tools {
+		for _, word := range []string{"delete", "remove_message", "purge", "empty", "draft", "setting", "settings", "folder_create", "create", "spam", "unsubscribe"} {
+			if strings.Contains(tool.Name, word) {
+				t.Errorf("tool %q is about %q", tool.Name, word)
+			}
+		}
+		props, ok := five[tool.Name]
+		if !ok {
+			continue
+		}
+		seen++
+		raw, _ := json.Marshal(tool.InputSchema)
+		var s struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &s); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for name := range s.Properties {
+			got = append(got, name)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, props) {
+			t.Errorf("%s takes %v, want only %v", tool.Name, got, props)
+		}
+	}
+	if seen != len(five) {
+		t.Errorf("%d of the five changing tools are there", seen)
+	}
+}
