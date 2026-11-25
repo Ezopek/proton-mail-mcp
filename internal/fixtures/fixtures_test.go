@@ -497,3 +497,33 @@ func TestAPunctuationOnlyBodyIsReplaced(t *testing.T) {
 		t.Errorf("the body is %q", res.Stdout)
 	}
 }
+
+// A body equal to a subject (in either order) is still the synthetic body, and the
+// subject is still a name.
+func TestABodyEqualToASubjectIsStillTheSyntheticBody(t *testing.T) {
+	for _, doc := range []string{
+		`{"subject":"Meeting tomorrow","body":"Meeting tomorrow"}`,
+		`{"body":"Meeting tomorrow","subject":"Meeting tomorrow"}`,
+	} {
+		r := NewRecorder()
+		if err := r.Record(synthGetArgv, []byte(doc), nil, 0); err != nil {
+			t.Fatal(err)
+		}
+		dir := writeSet(t, r)
+		set, err := Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, _ := set.Lookup(set.Entries()[0])
+		var g map[string]string
+		if err := json.Unmarshal(res.Stdout, &g); err != nil {
+			t.Fatal(err)
+		}
+		if g["body"] != SyntheticBody || g["subject"] != "name-1" {
+			t.Errorf("%s -> %v", doc, g)
+		}
+		if fs, err := LintSet(dir); err != nil || len(fs) != 0 {
+			t.Fatalf("lint: %v %v", fs, err)
+		}
+	}
+}
