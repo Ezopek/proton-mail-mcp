@@ -184,6 +184,8 @@ type Result struct {
 	Count int
 	IDs   []string
 	Name  string
+	// Kind is what the backend says the result is about: "message", "draft".
+	Kind string
 }
 
 // ParseResult judges one finished run of a command that changes things and
@@ -210,11 +212,12 @@ func parseResult(code int, stdout, stderr []byte, action string) (Result, *Error
 		DryRun *bool    `json:"dry_run"`
 		IDs    []string `json:"ids"`
 		Name   string   `json:"name"`
+		Kind   string   `json:"kind"`
 	}
 	if v[0] != '{' || json.Unmarshal(v, &r) != nil || r.Action != action || r.Count == nil || *r.Count < 0 || r.DryRun == nil || *r.DryRun {
 		return Result{}, &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
 	}
-	return Result{Action: r.Action, Count: *r.Count, IDs: r.IDs, Name: r.Name}, nil
+	return Result{Action: r.Action, Count: *r.Count, IDs: r.IDs, Name: r.Name, Kind: r.Kind}, nil
 }
 
 // notSubmitted are the exit codes of a send that failed before Proton accepted
@@ -255,7 +258,7 @@ func ParseSendDraft(code int, stdout, stderr []byte, draftID string) (Result, er
 // one id want (an empty want then matches nothing, as no result has an empty id).
 func parseSend(code int, stdout, stderr []byte, anyID bool, want string) (Result, error) {
 	r, e := parseResult(code, stdout, stderr, "sent")
-	if e == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "" || (!anyID && r.IDs[0] != want)) {
+	if e == nil && (r.Kind != "message" || r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "" || (!anyID && r.IDs[0] != want)) {
 		e = &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
 	}
 	if e == nil {
@@ -285,7 +288,7 @@ func ParseDraftSaved(code int, stdout, stderr []byte) (Result, error) {
 
 func parseDraft(code int, stdout, stderr []byte, action string) (Result, error) {
 	r, e := parseResult(code, stdout, stderr, action)
-	if e == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
+	if e == nil && (r.Kind != "draft" || r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
 		e = &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
 	}
 	if e != nil {
