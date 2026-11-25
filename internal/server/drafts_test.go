@@ -105,9 +105,10 @@ func TestTheDraftToolsAnswerFromTheRecordedStage3Set(t *testing.T) {
 	}
 }
 
-// The thread, as the recording shows it: the message that was answered, the reply
-// draft, the reply-all draft and the reply once it was sent report the same
-// conversation placeholder. The plain draft is not part of it.
+// The thread, as the recording shows it: the message that was answered, the reply-all
+// draft saved to it and the reply that was sent from the other reply draft report the
+// same conversation placeholder. (The recorded set keeps one read per argument list:
+// the read of the first reply draft is replaced by the read of it after the send.)
 func TestAReplyDraftAndTheSentReplyKeepTheConversationOfTheMessage(t *testing.T) {
 	f := fakebackend.New(t, stage3Runs(t)...)
 	cs := connect(t, f, t.TempDir())
@@ -123,15 +124,12 @@ func TestAReplyDraftAndTheSentReplyKeepTheConversationOfTheMessage(t *testing.T)
 	if orig != "id-6" {
 		t.Fatalf("the conversation of the message is %q, want the recorded id-6", orig)
 	}
-	saved := ok(t, cs, "save_reply_draft", map[string]any{"id": fullIDOf(3), "body": "Synthetic reply."})
-	draft := savedID(t, saved, "saved")
-	if c := conversation(draft); c != orig {
-		t.Errorf("the reply draft is in conversation %s, the message in %s", c, orig)
-	}
-	if c := conversation(fullIDOf(5)); c != orig {
+	reply := savedID(t, ok(t, cs, "save_reply_draft", map[string]any{"id": fullIDOf(3), "body": "Synthetic reply."}), "saved")
+	replyAll := savedID(t, ok(t, cs, "save_reply_draft", map[string]any{"id": fullIDOf(3), "body": "Synthetic reply.", "all": true}), "saved")
+	if c := conversation(replyAll); c != orig {
 		t.Errorf("the reply-all draft is in conversation %s, the message in %s", c, orig)
 	}
-	sent := sentID(t, ok(t, cs, "send_draft", map[string]any{"id": draft}))
+	sent := sentID(t, ok(t, cs, "send_draft", map[string]any{"id": reply}))
 	if c := conversation(sent); c != orig {
 		t.Errorf("the sent reply is in conversation %s, the message in %s", c, orig)
 	}
