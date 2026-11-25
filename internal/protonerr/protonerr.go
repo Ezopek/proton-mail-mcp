@@ -7,7 +7,6 @@ package protonerr
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -64,11 +63,11 @@ func (e *Error) what() string {
 
 // how says, for an unknown outcome, what the run did.
 func (e *Error) how() string {
-	switch {
-	case e.Code == 0:
-		return "proton exited 0 but its output could not be read"
-	case e.Code < 0:
+	if e.Code < 0 {
 		return "proton was stopped before it finished"
+	}
+	if e.Code == 0 {
+		return "proton exited 0 but its output could not be read"
 	}
 	return fmt.Sprintf("proton exited with code %d", e.Code)
 }
@@ -98,6 +97,14 @@ func codeName(code int) string {
 // prints a second object). For any other exit, or an exit 0 without such a
 // value, it returns an *Error.
 func Parse(code int, stdout, stderr []byte) (json.RawMessage, error) {
+	v, e := parse(code, stdout, stderr)
+	if e != nil {
+		return nil, e
+	}
+	return v, nil
+}
+
+func parse(code int, stdout, stderr []byte) (json.RawMessage, *Error) {
 	line := firstErrorLine(stderr)
 	if code != 0 {
 		return nil, failure(code, line)
@@ -184,9 +191,17 @@ type Result struct {
 // not a result of the given action, and a result of a dry run, which changed
 // nothing.
 func ParseResult(code int, stdout, stderr []byte, action string) (Result, error) {
-	v, err := Parse(code, stdout, stderr)
-	if err != nil {
-		return Result{}, err
+	r, e := parseResult(code, stdout, stderr, action)
+	if e != nil {
+		return Result{}, e
+	}
+	return r, nil
+}
+
+func parseResult(code int, stdout, stderr []byte, action string) (Result, *Error) {
+	v, e := parse(code, stdout, stderr)
+	if e != nil {
+		return Result{}, e
 	}
 	var r struct {
 		Action string   `json:"action"`
@@ -222,19 +237,15 @@ var notSubmitted = []int{1, 2, 3, 4, 6, 8}
 // again. Only a failure of a kind that happens before the request, or that is a
 // refusal by Proton, is a plain error.
 func ParseSend(code int, stdout, stderr []byte) (Result, error) {
-	r, err := ParseResult(code, stdout, stderr, "sent")
-	if err == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
-		err = &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
+	r, e := parseResult(code, stdout, stderr, "sent")
+	if e == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
+		e = &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
 	}
-	if err == nil {
+	if e == nil {
 		return r, nil
 	}
 	if slices.Contains(notSubmitted, code) {
-		return Result{}, err
+		return Result{}, e
 	}
-	var e *Error
-	if errors.As(err, &e) {
-		return Result{}, &Error{Kind: OutcomeUnknown, Code: code, Line: e.Line}
-	}
-	return Result{}, err
+	return Result{}, &Error{Kind: OutcomeUnknown, Code: code, Line: e.Line}
 }
