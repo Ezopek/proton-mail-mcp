@@ -1,0 +1,162 @@
+# Decisions
+
+Decisions made for stage 1 (the read-only mail tools), with the reasons and what
+was given up. Findings F1 to F5 come from reading the source of the pinned
+backend; they are facts the later tools must respect.
+
+## Language and tools
+
+- **Go 1.27.3** (`go.mod`), the same language as the backend, so that its source
+  can be read at every pin bump, and one executable to install.
+- **MCP SDK:** `github.com/modelcontextprotocol/go-sdk` v1.8.0, with its
+  in-memory transport for tests. It is added with the MCP server, in the next
+  change; this one has no dependencies.
+- **Tests and checks:** `go test`, `go vet`, `gofmt -l`. No golangci-lint and no
+  govulncheck in the gate: the first adds little at this size, the second reads a
+  vulnerability database over the network on every run.
+- **Gate:** one job named `gate` on Linux: `go build ./...`, `go vet ./...`,
+  `gofmt -l .` (must print nothing) and `go test ./...` with
+  `GOFLAGS=-mod=readonly`. It downloads nothing but Go modules; it never fetches
+  or runs `proton`. Windows and macOS are not in the gate.
+- **Mutation testing:** gremlins v0.6.0, run by hand (workflow `mutation`,
+  `workflow_dispatch` only, not a required check, no score threshold) on the two
+  packages that decide what is asked of the backend and how a failure is
+  reported: `internal/protoncmd` and `internal/protonerr`. Fallback if gremlins
+  had failed: go-mutesting on a pinned commit. Gremlins did not fail, see below.
+- **Backend:** `roman-16/proton-cli` v5.6.0, pinned by `backend.lock.json` for
+  `linux/amd64` (archive and executable SHA-256, taken from the release's
+  `checksums.txt`). How the signature of `checksums.txt` was checked is in
+  [backend.md](backend.md).
+
+## Download directory
+
+`download_attachments` writes into one fixed directory, given by the server's
+`--download-dir` flag in the MCP client's configuration, default
+`~/Downloads/proton-mail-mcp` (from `os.UserHomeDir()`).
+
+- The path must be absolute; the server does not expand `~`. Symlinks in it are
+  resolved at start and the real path is used.
+- Missing directories are created with mode 0700 at the first download; an
+  existing directory is not changed.
+- The tool has no path parameter, so the model never chooses where to write.
+- The backend always gets `--dest-dir=<that directory>`; without it the backend
+  writes into the process's working directory (F5).
+
+The flag and the tool are built in the next change; this change only fixes that
+the argument builder always passes `--dest-dir=` and never `--force` or `--dest`.
+
+## Fixtures
+
+- Recorded, sanitised responses and live tests are made on dedicated test
+  accounts, never on a maintainer's personal account. Recorded fixtures must not
+  contain real addresses or content: they are sanitised before they are committed
+  (see `AGENTS.md`). Synthetic fixtures for error cases are fine.
+- Nobody but the person who owns a test account logs in to it. The recorder
+  (`tools/fixturerecord`, [recording.md](recording.md)) is what that person runs.
+- What is committed now needs no account: the `--help` text of every command of
+  the map, the answers of the backend with no session, recorded from the real
+  pinned binary in an empty home with no network. They hold no mailbox data. All
+  other test input is written inline in the tests as synthetic text.
+- The leak lint runs over every committed fixture set and recorded text as part of
+  `go test` (`internal/fixtures/committed_test.go`); it fails if it finds no set.
+
+## Findings about the backend (v5.6.0, commit `d1de5377`)
+
+- **F1. `--render` does not change the JSON.** In machine mode `messages get`
+  prints the full object with the body in its original MIME type; turning HTML
+  into text happens only in text mode
+  (`internal/cli/mail/messages.go:113-117`, `:157-159`;
+  `internal/ui/document.go:51-54`). So `get_message(render="text")` makes a second
+  call only when the JSON says `mime_type` is `text/html`:
+  `--output=text --render=text --body-only --quiet=true --dry-run`
+  (`protoncmd.Builder.BodyText`), and the result is the JSON's metadata with the
+  text in place of `body`. `text/plain` mail needs one call. In text mode notes go
+  to stderr and `--quiet` drops them (`internal/ui/ui.go:281-286`). That a hint
+  line goes to stderr too is an assumption (pending check 3); if it does not, the
+  tool returns the HTML with its `mime_type` rather than a guessed text.
+- **F2. `attachments download` returns no paths.** For one attachment the JSON
+  holds only the saved file's `name`; for all of them only a count
+  (`internal/cli/mail/attachments.go:98-143`). So attachments are downloaded one
+  at a time by the id `get_message` shows, with `--dest-dir=<directory>`, and the
+  path is the directory plus the returned name, which the server checks. A file or
+  symlink of the same name counts as taken (`Lstat`, `internal/localfile/file.go:180-186`);
+  the backend replaces `/ \ : * ? " < > |` with spaces and appends " (2)" on a
+  collision (`:128-178`), and the check happens before the write, so it is not
+  atomic. With one attachment `--dry-run` still writes the file
+  (`attachments.go:103-110`): the download is never run with `--dry-run`.
+- **F3. Two JSON objects on stdout.** `messages get --dry-run` for a reply to an
+  invitation prints a second object describing the change it did not make
+  (`internal/cli/mail/answers.go:45-52`, `internal/ui/result.go:137-141`).
+  `protonerr.Parse` reads the first value with a streaming decoder and ignores the
+  rest; the recorder scrubs every value of such a stream.
+- **F4. Shapes.** `unread` is a number, not a boolean, unlike the example in
+  `docs/using/output.md:129`. `from`, `to` and `cc` of a full message are the raw
+  Proton maps with `Name` and `Address`. Lists look like
+  `{"messages": [...], "count", "total", "page", "page_size", "has_more"}`
+  (`internal/service/mail/mail.go:106-131`, `:160-196`, `:252-259`;
+  `labels.go:19-27`; `addresses.go:35-58`).
+- **F5. Destination.** Without `--dest-dir` the backend writes into the current
+  directory (`internal/cli/kit/destination.go:72`, `:97`), so the server always
+  passes `--dest-dir` and creates the directory itself.
+
+## Command map
+
+`internal/protoncmd` is the only place an argument list is built. The map has
+seven entries, all in the `mail` app: `messages list` (also the search, with
+`--keyword`), `messages get` (JSON), `messages get` (text body), `settings folders
+list`, `settings labels list`, `settings addresses list` and `messages attachments
+download`. There is no way to name any other command. Every flag value is
+`--flag=value`, every positional value follows `--`, and there is no shell. Every
+`messages get` has `--dry-run=true` (it would otherwise record an answer to an
+invitation in the user's calendar); `--dry-run` is added in one function and is
+absent from every other command. The common flags are `--output=json` (`text`
+only for the second read in F1), `--quiet=true`, `--no-input=true`,
+`--no-log=true` and, when set, `--profile=`.
+
+## Error mapping
+
+`internal/protonerr` maps exit 2 to an authentication error, 3 to not found and
+5 to a network or limit error; 1, 4, 6, 7, 8, 130 and any other code are "other"
+and carry the code. Each carries the first `Error:` line of stderr (the first
+non-empty line when there is none, capped at 500 characters). Exit 0 with empty
+stdout, or with stdout that does not begin with a JSON object or array, is an
+error of its own, never an empty result.
+
+## Facts found while building this
+
+- The pinned binary, run with no session in an empty home, exits 2 with
+  `Error: You are not signed in.` and does not need the network. The argument
+  shapes the server builds (`--flag=true`, `--flag=value`, positional values
+  after `--`) all parse: with no session the exit is 2, not 1.
+- `settings folders list` has `--limit` and `--page` with no default shown in its
+  help; the builder does not pass them. Whether the list is paginated by default
+  is for the live check (pending check 1).
+- gremlins v0.6.0 works with this module on Go 1.27.3.
+
+## Mutation testing result
+
+Run locally on 2026-11-25 with gremlins v0.6.0 (`gremlins unleash ./internal/protoncmd`
+and `./internal/protonerr`):
+
+- `internal/protoncmd`: 24 killed, 0 lived, 0 not covered.
+- `internal/protonerr`: 11 killed, 1 lived, 0 not covered. The surviving mutant is
+  `CONDITIONALS_BOUNDARY` on `len(r) > maxLine` in `capLine`, turning `>` into
+  `>=`. It is equivalent: for a line of exactly `maxLine` runes the original
+  returns the line itself and the mutant returns `r[:maxLine]`, which is the same
+  string.
+
+## Tests waiting for a test account
+
+1. Record every argument list of stage 1 and compare the shapes with what the
+   parsers expect.
+2. Reading a message that answers an invitation does not change the calendar with
+   `--dry-run`, and does without it (needs a second address).
+3. Whether `get` marks a message as read, and whether a hint line goes to stderr
+   in text mode (F1).
+4. Whether `--keyword` searches bodies without a separate index build.
+5. Downloads: a real " (2)" collision, a name with a slash, a directory that is a
+   symlink.
+6. Exit 2 after a revoked session and exit 3 for a message id that does not exist,
+   on the real API.
+7. The checks of the switch-over from the previous way of reading mail, on the
+   maintainer's own account, by the maintainer.
