@@ -81,7 +81,11 @@ done < <("$recorder" --list-commands)
 unshare -rn "$recorder" --offline --backend "$backend" --out "$work/new/nosession" >/dev/null ||
 	{ echo "capture-help: recording the no-session answers failed" >&2; exit 1; }
 
-rm -rf "$out"
-mkdir -p "$(dirname "$out")"
-mv "$work/new" "$out"
+# Replace only what this script owns: the help texts and the no-session set. Anything
+# else under "$out" (the recorded/ set, an uncommitted recording) stays where it is.
+mkdir -p "$out"
+rm -rf "$out/nosession"
+rm -f "$out"/*.txt
+mv "$work/new/nosession" "$out/nosession"
+mv "$work/new"/*.txt "$out"/
 echo "capture-help: $(find "$out" -name '*.txt' | wc -l) texts and the no-session set recorded in $out"
