@@ -39,16 +39,37 @@ type Fake struct {
 // not scrubbed, so a test may use any text.
 func New(t *testing.T, runs ...Run) *Fake {
 	t.Helper()
-	dir := t.TempDir()
-	exe := filepath.Join(dir, "proton")
-	build := exec.Command("go", "build", "-o", exe, "github.com/Ezopek/proton-mail-mcp/internal/fakebackend/fakeproton")
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building the fake backend: %v\n%s", err, out)
-	}
-	set := filepath.Join(dir, "set")
+	exe := build(t)
+	set := filepath.Join(filepath.Dir(exe), "set")
 	if err := writeSet(set, runs); err != nil {
 		t.Fatal(err)
 	}
+	return point(t, exe, set)
+}
+
+// NewFromSet builds the fake and makes it answer from the committed fixture
+// set in dir (a directory with a manifest.json), for example a recording.
+func NewFromSet(t *testing.T, dir string) *Fake {
+	t.Helper()
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return point(t, build(t), abs)
+}
+
+func build(t *testing.T) string {
+	t.Helper()
+	exe := filepath.Join(t.TempDir(), "proton")
+	cmd := exec.Command("go", "build", "-o", exe, "github.com/Ezopek/proton-mail-mcp/internal/fakebackend/fakeproton")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building the fake backend: %v\n%s", err, out)
+	}
+	return exe
+}
+
+func point(t *testing.T, exe, set string) *Fake {
+	t.Helper()
 	if err := os.WriteFile(exe+".fixtures", []byte(set), 0o644); err != nil {
 		t.Fatal(err)
 	}
