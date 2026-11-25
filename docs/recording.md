@@ -15,9 +15,11 @@ owns a **dedicated test account**, never on a personal account.
   `backend/proton account login --profile NAME` (you type the password; the tool
   never asks for it, reads it or stores it).
 - A mailbox whose **five newest inbox messages** (the ones the list returns) include
-  one HTML message and one with a non-inline attachment. The attachment may be on the fourth or fifth message; a
-  message past the first three is read only if the list says it has an attachment,
-  and the download is of the first non-inline one found. For a non-empty search it
+  an HTML message among the **first three** and a message with a non-inline
+  attachment. The attachment may be on the fourth or fifth message: a message past
+  the first three is read only while no attachment has been found and the list says
+  it has one, so an HTML message there may be skipped and its text read not
+  recorded. The download is of the first non-inline attachment found. For a non-empty search it
   needs an unread message matching `invoice`. A reply to an invitation makes the
   recording more complete.
 
@@ -54,9 +56,40 @@ file names and tokens become numbered placeholders (`id-1`, `name-2`,
 `user-1@example.test`) that do not depend on the original value, so nobody can
 compute the placeholder of a guessed value; the same value keeps the same number
 within one recording, and a second recording may number things differently. Every
-message body, in JSON or read as text, becomes one fixed synthetic text. The leak lint then runs over what was written; if it finds anything, the
-directory is deleted. The program prints which commands ran and how many runs
-were kept, never what was read.
+message body, in JSON or read as text, becomes one fixed synthetic text. The leak
+lint then runs over what was written; if it finds anything, the directory is
+deleted. The program prints which commands ran and how many runs were kept, never
+what was read.
+
+Numbers are replaced by key, and the lint recognises the replacements by their
+shape:
+
+| field | becomes |
+|---|---|
+| `time`, `expires` | a time inside a fixed window (more than 1,000,000,000 and less than 1,033,554,432, in the year 2001), in the real order, and the same for the same real time everywhere in one recording |
+| `size` (messages and attachments) | `1024` |
+| `total` | the `count` of the same object |
+| `has_more` | `false` |
+
+Everything else that comes from the mailbox is kept, for these reasons:
+
+| field | why it stays |
+|---|---|
+| `count`, `page`, `page_size`, `limited` | the request or its direct effect (a page of at most five) |
+| `skipped` | how many rows the backend could not show; a small count that names nothing |
+| `unread` | one read-flag of one message |
+| `num_attachments` | a small count; the recorder needs it to find the download |
+| `type`, `status`, `order`, `send`, `receive`, `has_keys`, `end_to_end`, `notify` | Proton's constants and switches of the account's own addresses and folders; they identify nothing |
+| `dmarc_failed`, `marked_legitimate`, `phishing`, `suspicious`, `receipt_requested`, `receipt_sent`, `receipt_due`, `links_cleaned` | verdicts and flags, a bit each (`links_cleaned` a small count) |
+| `dry_run`, `action` | what the run did, fixed words of the backend |
+| `mime_type`, `disposition`, `color` | the sort of a part, a label colour from Proton's palette |
+| label ids shorter than three characters (`"0"`, `"5"`, `"15"`) | Proton's fixed system labels; every longer id is a placeholder |
+
+`signature` of a message is one of four words (`verified`, `unsigned`,
+`unverified`, `invalid`); it is scrubbed like any other value under its key, as a
+token. A number under any key not in these tables stops the recording (naming the
+key, which is a field name of the backend and never mailbox data) and nothing is
+kept.
 
 ## Handing it over
 
