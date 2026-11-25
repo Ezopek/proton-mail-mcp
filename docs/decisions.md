@@ -65,11 +65,35 @@ server never passes `--force`. There is no lock and no numbering in the server
 
 ## The server
 
-- **Tools** (flat schemas, closed objects, no path, no provider, no command):
-  `list_messages` (folder, from, keyword, unread, after, before, limit, page),
-  `get_message` (id, render `text` by default or `html`), `list_folders_labels`,
-  `list_addresses` and `download_attachments` (id, names). The first four are
-  marked read-only; the last one writes files and says so.
+- **Tools** (flat schemas, closed objects, no provider, no command, no place to
+  write): `list_messages` (folder, from, keyword, unread, after, before, limit,
+  page), `get_message` (id, render `text` by default or `html`),
+  `list_folders_labels`, `list_addresses` and `download_attachments` (id, names).
+  The first four are marked read-only; the last one writes files and says so.
+  Stage 2 adds seven (EZO-536, in `internal/server/changes.go`): `move_messages`
+  (ids, into), `add_label` and `remove_label` (ids, label), `mark_messages` (ids,
+  state `read` or `unread`: one tool with a required value, so a missing value is
+  an error and never "unread"), `trash_messages` (ids), `send_message` (from, to,
+  cc, bcc, subject, body, attachments) and `reply_to_message` (id, body, from, all,
+  attachments). The five that change messages take ids and the one value they
+  apply, and a test fails if any other property appears; the name of the folder is
+  `into` so that it cannot be taken for the filter of `list_messages`. There is no
+  tool for delete, empty, drafts or settings, and a test fails if a name suggests
+  one. The change tools are annotated not destructive; send and reply are open-world.
+  Operator decisions of 2026-11-24: mailbox changes happen without asking, there is
+  no permanent delete, and the confirmation before a send is a soft rule of the
+  client's skill, not a gate of the server: no approval step, preview token,
+  permission file or cap.
+- **What a change tool returns.** `{"action","requested","changed","changed_ids",
+  "not_changed_ids","complete","warning"}`: `changed` is the backend's own count,
+  `changed_ids` the ids it named that were asked for, `not_changed_ids` the asked
+  ones it did not name, `complete` true only when the two agree exactly. A count
+  below the number asked, no ids at all, or an id nobody asked for gives
+  `complete: false` and a warning, and the result is not an error because the
+  messages it did reach have changed. A run that confirms no asked id (count 0, or
+  ids that are all unasked) is an error. Send and reply return `{"action":"sent",
+  "id"}`; their errors are those of `ParseSend`, the unknown outcome included. A
+  failed send is never repeated by the server.
 - **Answers are the backend's JSON**, passed through as the first JSON value of
   stdout, with two exceptions: `list_folders_labels` is
   `{"folders": <folders list>, "labels": <labels list>}` (two runs), and
@@ -243,9 +267,10 @@ cache of what it has shown (`internal/service/mail/mail.go:410-428`), and would 
 on the message that matches; `reply` is held to the same rule, for the same reason.
 A message therefore changes only because a caller named its id. A consequence for
 tests: the recorded fixtures hold placeholder ids (`id-3`), which these builders
-refuse, so a test of the later tools that replays a recorded change has to answer
-the argument list its own full synthetic ids give (`fakebackend.New` with an inline
-run) rather than look it up in the recording.
+refuse, so the tests of the tools read the recorded set, replace the placeholder
+ids of the changed messages by full synthetic ids in the argument lists and in the
+outputs, and answer from those runs (`fakebackend.New` with inline runs); a test
+checks that every recorded run was started.
 
 **The body is on stdin.** `Send` and `Reply` return a `Command`: the argument list
 with `--body=-` and the text for standard input, together. No body is in an argument
@@ -379,18 +404,26 @@ exit 0) settled what it could. What is left:
 7. The checks of the switch-over from the previous way of reading mail, on the
    maintainer's own account, by the maintainer.
 
-Waiting for the stage-2 recording (`fixturerecord --stage2`, see
-[recording.md](recording.md)); the code is written from the source and the offline
-runs, and these are what only the account can settle:
+Recorded on the test account (`testdata/backend/v5.6.0/recorded-stage2/`, 11 runs,
+all exit 0, leak lint clean, by `fixturerecord --stage2`). Checks 8 and 9 below are
+settled as far as the fixtures prove it; what they do not prove is in check 10.
 
-8. That the body written to stdin is read with `--no-input=true` (F6), that `send`,
-   `reply` and `trash` do not ask in the person's own configuration (F7), and that
-   the output of each is the object of F8 (the scrubbed fixture is the proof).
-9. That a message in Sent can be moved to `archive`, labelled, unlabelled, marked
-   read and unread and trashed; that a reply and a reply-all to it go out; that the
-   ids stay the same after a move.
+8. **Settled:** all eleven argument lists, with `--no-input=true`, were accepted
+   and exited 0, among them `send` and `reply` with `--body=-` and `trash` of three
+   ids, with no `--yes`: none asked (F7). The output of each is the object of F8:
+   `action`, `count`, `dry_run` (false), `kind`, `ids` and, for a send, `name`.
+   Not shown by the fixtures: that the text on stdin arrived as the body (check 10).
+9. **Settled:** a message in Sent was moved to `archive`, labelled and unlabelled
+   (two messages), marked read and unread and trashed together with the two replies;
+   a reply and a reply to everyone to it went out (each printed one new id). The
+   ids stayed the same after the move: the commands after it, which name the same
+   id, reached that message and printed that id back.
 10. Not covered by the recorder: moving to a folder of the account's own (only
     `archive` is used), a change that reaches some of the ids (the shape of F8 with a
-    lower `count` comes from the source), the exit codes after a revoked session or
-    a rate limit, a label name with a space or a slash, and an attachment above the
-    size limit.
+    lower `count` comes from the source and is tested on synthetic answers), the exit
+    codes after a revoked session or a rate limit, a label name with a space or a
+    slash, an attachment above the size limit, a send with `--from` (the recorder
+    passes none), a send that is cut off after the request went out (the unknown
+    outcome comes from the source, F9), and that the text given on stdin is the
+    body of the message that arrives (F6 is from the source; the recording does not
+    keep what was delivered).

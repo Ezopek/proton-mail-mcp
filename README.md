@@ -1,15 +1,18 @@
 # proton-mail-mcp
 
 A stdio [MCP](https://modelcontextprotocol.io) server that lets an MCP client
-read a Proton Mail account. It is a thin layer over the official
+read a Proton Mail account, change its messages and send mail from it. It is a thin layer over the official
 [`proton-cli`](https://github.com/roman-16/proton-cli) command line, which does
 the talking to Proton: the server starts that executable for each tool call and
 returns what it printed.
 
-Stage 1, the current one, is **read only**. Writing mail (moving, labelling,
-sending, replying) and drafts are not there yet.
+Stage 2, the current one, reads, moves, labels, marks and trashes messages, and
+sends and replies with attachments. **A send goes out at once**; read "What it
+will not do" below. Drafts are not there yet.
 
 ## Tools
+
+Reading:
 
 | tool | what it does |
 |---|---|
@@ -19,7 +22,30 @@ sending, replying) and drafts are not there yet.
 | `list_addresses` | the account's sender addresses |
 | `download_attachments` | save the attachments of one message (`id`) into the download directory: every one that is not inline, or those named in `names`; returns the absolute paths |
 
-No tool takes a path, a command or a provider.
+Changing and sending. A message is always named by its **full id**, exactly as
+`list_messages` or `get_message` returned it; a subject, a sender or a shortened
+id is refused before anything runs.
+
+| tool | what it does |
+|---|---|
+| `move_messages` | move the messages `ids` into the folder `into` (`inbox`, `archive`, `spam`, `trash` or a folder of the account's own) |
+| `add_label` | attach the label `label` to the messages `ids` |
+| `remove_label` | detach the label `label` from the messages `ids` |
+| `mark_messages` | mark the messages `ids` as `state` `read` or `unread` |
+| `trash_messages` | move the messages `ids` to the trash |
+| `send_message` | send a new message: `to`, `cc`, `bcc` (at least one address in all), `subject`, `body`, optional `from` and `attachments` (paths of local files) |
+| `reply_to_message` | reply to the message `id` in its thread: `body`, optional `from`, `attachments` and `all` (reply to everyone who was on it) |
+
+Each of the five tools that change messages reports which ids the backend
+changed. If it changed fewer than were asked, or did not say which, the result has
+`"complete": false`, lists `not_changed_ids` and says so in `warning`; if it
+confirmed none, the tool returns an error. `send_message` and `reply_to_message`
+return the id of the new message. If a send fails after the request may have gone
+out, the error says the message may have been sent, and to look in the Sent folder
+before trying again.
+
+No tool takes a command or a provider, and none chooses where a file is written.
+The one path a tool takes is a file to attach.
 
 ## Install
 
@@ -89,25 +115,39 @@ directory is left as it is.
 
 ## What it will not do
 
-- **It only reads.** The backend commands the server can start are fixed in
-  `internal/protoncmd`: list and search messages, read a message, list folders,
-  labels and addresses, and download an attachment. There is no way to name
-  another command, so no tool can move, label, mark, send, reply or draft, and none
-  can delete or empty anything, change a setting, or touch Calendar, Contacts or
-  Drive.
+- **It never deletes for good, empties anything or changes a setting.** The
+  backend commands the server can start are fixed in `internal/protoncmd`: the
+  reads above, move, label, unlabel, mark read and unread, trash, send and reply.
+  There is no way to name another command, so there is no permanent delete, no
+  emptying of the trash or of spam, no draft, and no change of a setting, a
+  folder, a label or the account, and nothing touches Calendar, Contacts or Drive.
+  Trash moves messages to the account's trash, where Proton keeps them for a time.
+- **A send goes out at once.** When `send_message` or `reply_to_message` is
+  called, the message is sent: the server has no confirmation step and no limit on how
+  many messages it sends. Whether to ask first is for the
+  client, or for you. Mailbox changes are made the same way, without asking.
+- **Trash, move, label and mark name messages by id only.** There is no filter,
+  no "all messages" and no rule that chooses messages: the five tools take a list
+  of full ids and the one value they apply. A message changes only because its id
+  was named.
+- **Attachments to send can be any file the server's user can read.** The path is
+  passed to the backend as given, with no restriction on the directory, so a
+  client that can call `send_message` can send any such file to any address. A
+  file that is missing or unreadable is an error and nothing is sent.
 - **Reading a message does not act on it.** Every `messages get` runs with
   `--dry-run`, because the backend would otherwise answer a calendar invitation
   found in the message by changing your calendar.
-- **Attachments go to one directory and an existing file is not replaced.** The model
-  cannot choose where to write. The backend gives a clashing name a number
-  ("name (2).pdf"). That check is not atomic, so two download calls running at the
-  same time into one directory can overwrite each other's file; make such calls
-  one after the other, the server does not guard against it. The server refuses any file the backend reports that is not
-  inside the download directory, a symlink out of it included, and returns an
-  error that names it.
+- **Downloaded attachments go to one directory and an existing file is not
+  replaced.** The model cannot choose where to write. The backend gives a clashing
+  name a number ("name (2).pdf"). That check is not atomic, so two download calls
+  running at the same time into one directory can overwrite each other's file;
+  make such calls one after the other, the server does not guard against it. The
+  server refuses any file the backend reports that is not inside the download
+  directory, a symlink out of it included, and returns an error that names it.
 - **A failure is an error, never an empty answer.** A failed or unreadable run of
   the backend (not signed in, not found, network, anything else) comes back as a
-  tool error.
+  tool error. A change that reached only some of the messages is the one answer
+  that is not an error, and it says which were left.
 
 ## Development
 

@@ -164,7 +164,9 @@ personal account.
 - Everything in "What you need" above, except the messages: this run reads none
   of the mailbox's messages.
 - **One label of the account's own.** The run attaches a label and detaches it
-  again. It never creates one (that command is not in the command map). It takes the
+  again. It never creates one (that command is not in the command map), so a
+  label has to be created in the mail app before the run: the test account that
+  the stage-2 set was recorded on had none. It takes the
   first label of `settings labels list`, or the one named by `--label NAME` (a name
   or an id); if the account has none, or not that one, it stops before it sends
   anything.
@@ -210,13 +212,12 @@ printed.
 
 ### What it leaves on the account
 
-- Three messages in the trash (the copies in Sent; Proton empties its trash on its
-  own schedule).
-- **Three messages in the inbox**, received by the account from its own sends: one
-  `fixturerecord …` and two `Re: fixturerecord …`, with one small attachment each.
-  The run does not touch them (finding them would need a search and a wait), so they
-  stay there, unread. You may delete them in the mail app.
-- The label and the folder Archive are unchanged.
+- **Three messages in the trash.** Proton keeps a message that an account sends
+  to itself as one copy, in Sent, so nothing arrives in the inbox. The run's
+  three messages (the send and the two replies) all end in the trash, where Proton
+  empties them on its own schedule.
+- The label and the folder Archive are unchanged. The label is the one that had
+  to be created before the run.
 
 ### If a step fails
 
@@ -241,6 +242,14 @@ is a placeholder. A number under any key not in the tables above still stops the
 recording. The path of the attachment is not recorded: `--attach` is, like
 `--profile` and `--dest-dir`, a flag that is left out of the key of a fixture, and
 the bodies are never in an argument list.
+
+So the argument list of `send` and of `reply` in `manifest.json` shows no
+`--attach` and no `--from`, for two different reasons. `--attach` was passed (the
+run attaches its one-line file to all three messages) and is left out of the key
+because it is volatile. `--from` was never passed: the run gives no sender, so
+the backend sends from the account's primary address, the same address the
+messages are sent to. A test that passes `from` to the tools therefore cannot look
+its argument list up in this set and answers it with a synthetic run.
 
 Hand it over as the default run is: copy `recorded-stage2/` to
 `testdata/backend/v5.6.0/recorded-stage2/`, commit it on a branch named
