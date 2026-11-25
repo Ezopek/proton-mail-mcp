@@ -9,8 +9,7 @@ backend; they are facts the later tools must respect.
 - **Go 1.27.3** (`go.mod`), the same language as the backend, so that its source
   can be read at every pin bump, and one executable to install.
 - **MCP SDK:** `github.com/modelcontextprotocol/go-sdk` v1.8.0, with its
-  in-memory transport for tests. It is added with the MCP server, in the next
-  change; this one has no dependencies.
+  in-memory transport for tests. It is the module's only direct dependency.
 - **Tests and checks:** `go test`, `go vet`, `gofmt -l`. No golangci-lint and no
   govulncheck in the gate: the first adds little at this size, the second reads a
   vulnerability database over the network on every run.
@@ -42,8 +41,46 @@ backend; they are facts the later tools must respect.
 - The backend always gets `--dest-dir=<that directory>`; without it the backend
   writes into the process's working directory (F5).
 
-The flag and the tool are built in the next change; this change only fixes that
-the argument builder always passes `--dest-dir=` and never `--force` or `--dest`.
+The flag and the tool are built (`cmd/proton-mail-mcp`, `internal/server`). The
+argument builder always passes `--dest-dir=` and never `--force` or `--dest`, and
+the server downloads one attachment at a time: it reads the message (with
+`--dry-run`), picks the attachments (every one that is not inline, or those whose
+file names were given), runs the download for each, and checks the name the
+backend reports before it returns a path. A name that is not local (`../x`, an
+absolute path, `.`), a file that is not there, or a file whose resolved path (a
+symlink included) is not inside the download directory is an error that names the
+file; no path is returned for it. A failure after some files were written names
+those files. The backend writes the file before the check, so the check keeps a path outside
+the directory from being handed to the model; it does not undo a write (the
+backend replaces `/` in names, F2).
+
+## The server
+
+- **Tools** (flat schemas, closed objects, no path, no provider, no command):
+  `list_messages` (folder, from, keyword, unread, after, before, limit, page),
+  `get_message` (id, render `text` by default or `html`), `list_folders_labels`,
+  `list_addresses` and `download_attachments` (id, names). The first four are
+  marked read-only; the last one writes files and says so.
+- **Answers are the backend's JSON**, passed through as the first JSON value of
+  stdout, with two exceptions: `list_folders_labels` is
+  `{"folders": <folders list>, "labels": <labels list>}` (two runs), and
+  `get_message` with the default render of an HTML message is the JSON with
+  `body` replaced by the text of the second read (F1). `mime_type` still says
+  `text/html`, as it is the type of the original.
+- **Failure is a tool error.** A run is judged by `internal/protonerr`: every
+  nonzero exit (1 to 8, 130, any other), exit 0 with no output and exit 0 with
+  output that is not JSON are errors, never an empty result. So are a run that
+  cannot start and a message with nothing to download.
+- **Flags:** `--profile` (passed as `--profile=`) and `--download-dir`. Nothing
+  else, no environment variable.
+- **The backend** is `backend/proton` next to the server's own executable, where
+  `go run ./tools/backendfetch --target <that directory>` puts it. The server
+  compares its SHA-256 with `backend.lock.json` at every start and does not start
+  on a mismatch. There is no flag to name another executable.
+- **Test seams:** the in-memory MCP transport and the fake backend, started from
+  the recorded set (`fakebackend.NewFromSet`) for answers and from inline
+  synthetic runs for errors. The fake writes no file, so a test that needs the
+  downloaded file creates it.
 
 ## Fixtures
 
@@ -171,16 +208,29 @@ reports every mutant as timed out with its default timeout.
 
 ## Tests waiting for a test account
 
-1. Record every argument list of stage 1 and compare the shapes with what the
-   parsers expect.
+The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
+exit 0) settled what it could. What is left:
+
+1. **Mostly done.** Every argument list of stage 1 was run on the real backend
+   and answered with exit 0, so the flags are accepted and the shapes are the ones
+   the tools expect. Not run: a list with `--from`, `--after`, `--before` or
+   `--page`, and a list of a folder other than the inbox and `all`. The recorded
+   folders list is empty, so whether that list is paginated by default is still
+   unknown.
 2. Reading a message that answers an invitation does not change the calendar with
-   `--dry-run`, and does without it (needs a second address).
-3. Whether `get` marks a message as read, and whether a hint line goes to stderr
-   in text mode (F1).
-4. Whether `--keyword` searches bodies without a separate index build.
-5. Downloads: a real " (2)" collision, a name with a slash, a directory that is a
-   symlink.
+   `--dry-run`, and does without it (needs a second address). Not covered.
+3. Whether `get` marks a message as read: not covered (every recorded message was
+   unread when listed, but the list was not read again after a `get`). Whether a
+   hint line goes to stderr in text mode (F1): not covered, because the recorder
+   replaces the whole text output with the synthetic body.
+4. Whether `--keyword` searches bodies without a separate index build: not
+   covered. The one search recorded (`invoice`, unread, all folders) found
+   nothing.
+5. Downloads: one plain download of one attachment is recorded (exit 0, the file
+   name). Not covered: a real " (2)" collision, a name with a slash, a directory
+   that is a symlink. The server's own check of the returned name is tested on
+   synthetic answers.
 6. Exit 2 after a revoked session and exit 3 for a message id that does not exist,
-   on the real API.
+   on the real API. Not covered; exit 2 with no session was recorded earlier.
 7. The checks of the switch-over from the previous way of reading mail, on the
    maintainer's own account, by the maintainer.
