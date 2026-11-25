@@ -135,15 +135,29 @@ error of its own, never an empty result.
 
 ## Mutation testing result
 
-Run locally on 2026-11-25 with gremlins v0.6.0 (`gremlins unleash ./internal/protoncmd`
-and `./internal/protonerr`):
+The `mutation` workflow can only be started by hand from `main`, so the run
+documented here was made locally on 2026-11-25 with gremlins v0.6.0 (the
+`linux_amd64` release archive, SHA-256
+`b02a42e47935f891c9a411d68c07e211c7082609e79c2435b67c85ee9658c538`) on Go 1.27.3,
+from the repository root, with the default settings:
 
-- `internal/protoncmd`: 24 killed, 0 lived, 0 not covered.
-- `internal/protonerr`: 11 killed, 1 lived, 0 not covered. The surviving mutant is
-  `CONDITIONALS_BOUNDARY` on `len(r) > maxLine` in `capLine`, turning `>` into
-  `>=`. It is equivalent: for a line of exactly `maxLine` runes the original
-  returns the line itself and the mutant returns `r[:maxLine]`, which is the same
-  string.
+```sh
+gremlins unleash ./internal/protoncmd
+gremlins unleash ./internal/protonerr
+```
+
+| package | killed | lived | not covered | timed out | efficacy | mutant coverage |
+|---|---|---|---|---|---|---|
+| `internal/protoncmd` | 24 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 11 | 1 | 0 | 0 | 91.67% | 100.00% |
+
+The surviving mutant is `CONDITIONALS_BOUNDARY` at `protonerr.go:157:28`, `len(r) > maxLine`
+in `capLine` turned into `>=`. It is equivalent: for a line of exactly `maxLine`
+runes the original returns the line itself and the mutant returns `r[:maxLine]`,
+which is the same string. No other mutant survived.
+
+On a machine that is heavily loaded gremlins reports every mutant as timed out;
+`--timeout-coefficient 30 --workers 2` gave the same counts as above.
 
 ## Tests waiting for a test account
 
