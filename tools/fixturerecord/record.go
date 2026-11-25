@@ -166,7 +166,7 @@ func (r *recorder) offline(ctx context.Context) error {
 	if err := os.WriteFile(attach, []byte(attachmentText), 0o600); err != nil {
 		return err
 	}
-	for _, c := range offlineStageTwo(r.b, attach) {
+	for _, c := range append(offlineStageTwo(r.b, attach), offlineStageThree(r.b, attach)...) {
 		if _, err := r.runWith(ctx, c.Argv, c.Stdin, false, false); err != nil {
 			return err
 		}
@@ -188,6 +188,14 @@ func offlineStageTwo(b protoncmd.Builder, attach string) []protoncmd.Command {
 	send, _ := b.Send(protoncmd.SendSpec{To: []string{"offline@example.test"}, Subject: "Offline subject", Body: "Offline body.", Attach: []string{attach}})
 	reply, _ := b.Reply(offlineID("OfflineMessage"), protoncmd.ReplySpec{Body: "Offline body.", Attach: []string{attach}, Everyone: true})
 	return append(out, send, reply)
+}
+
+// offlineStageThree is the same for the three commands of stage 3.
+func offlineStageThree(b protoncmd.Builder, attach string) []protoncmd.Command {
+	create, _ := b.DraftCreate(protoncmd.SendSpec{To: []string{"offline@example.test"}, Subject: "Offline subject", Body: "Offline body.", Attach: []string{attach}})
+	reply, _ := b.ReplyDraft(offlineID("OfflineMessage"), protoncmd.ReplySpec{Body: "Offline body.", Attach: []string{attach}, Everyone: true})
+	send := must(b.DraftSend(offlineID("OfflineDraft")))
+	return []protoncmd.Command{create, reply, {Argv: send}}
 }
 
 // offlineID is a made-up message id of the form the commands that change messages

@@ -2,6 +2,7 @@ package protoncmd
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -40,7 +41,29 @@ func every(t *testing.T, b Builder) map[Name][]string {
 	for name, argv := range stageTwo(t, b) {
 		out[name] = argv
 	}
+	for name, argv := range stageThree(t, b) {
+		out[name] = argv
+	}
 	return out
+}
+
+// stageThree builds one argument list per stage-3 command.
+func stageThree(t *testing.T, b Builder) map[Name][]string {
+	t.Helper()
+	create, err := b.DraftCreate(SendSpec{From: "me@example.test", To: []string{"a@example.test", "b@example.test"}, CC: []string{"c@example.test"},
+		BCC: []string{"d@example.test"}, Subject: "Hello", Body: "the body", Attach: []string{"/data/one.txt", "two.txt"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := b.ReplyDraft(refID, ReplySpec{From: "me@example.test", Body: "the body", Attach: []string{"/data/one.txt"}, Everyone: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send, err := b.DraftSend(id1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[Name][]string{DraftsCreate: create.Argv, MessagesReplyDraft: reply.Argv, DraftsSend: send}
 }
 
 // stageTwo builds one argument list per stage-2 command.
@@ -76,7 +99,12 @@ func stageTwo(t *testing.T, b Builder) map[Name][]string {
 // withCommon is the argument list of a stage-2 command of the profile
 // "test-profile": the words, the common flags, then the rest.
 func withCommon(words string, rest ...string) []string {
-	argv := append([]string{"mail", "messages"}, strings.Fields(words)...)
+	return withApp("messages", words, rest...)
+}
+
+// withApp is withCommon for a command of another group of the mail app.
+func withApp(group, words string, rest ...string) []string {
+	argv := append([]string{"mail", group}, strings.Fields(words)...)
 	argv = append(argv, "--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--profile=test-profile")
 	return append(argv, rest...)
 }
@@ -104,6 +132,10 @@ func TestExactArgv(t *testing.T) {
 		MessagesSend: withCommon("send", "--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test",
 			"--subject=Hello", "--body=-", "--attach=/data/one.txt", "--attach=two.txt"),
 		MessagesReply: withCommon("reply", "--from=me@example.test", "--body=-", "--attach=/data/one.txt", "--everyone=true", "--", refID),
+		DraftsCreate: withApp("drafts", "create", "--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test",
+			"--subject=Hello", "--body=-", "--attach=/data/one.txt", "--attach=two.txt"),
+		MessagesReplyDraft: withCommon("reply", "--from=me@example.test", "--body=-", "--attach=/data/one.txt", "--everyone=true", "--draft=true", "--", refID),
+		DraftsSend:         withApp("drafts", "send", "--", id1),
 	}
 	got := every(t, b)
 	if len(got) != len(want) {
@@ -271,9 +303,8 @@ func TestCommonFlagsAreOnEveryCommand(t *testing.T) {
 	}
 }
 
-// The command map holds exactly the seven read commands and the eight stage-2
-// commands, all in the mail app, and none that deletes, empties, makes a draft or
-// changes a setting.
+// The command map holds exactly the seven read commands, the eight stage-2
+// commands and the three of stage 3, all in the mail app.
 func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 	got := map[string]bool{}
 	for name, p := range Paths() {
@@ -295,6 +326,9 @@ func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 		"messages-trash=mail messages trash",
 		"messages-send=mail messages send",
 		"messages-reply=mail messages reply",
+		"drafts-create=mail drafts create",
+		"messages-reply-draft=mail messages reply",
+		"drafts-send=mail drafts send",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("the map has %d commands, want %d: %v", len(got), len(want), got)
@@ -304,22 +338,60 @@ func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 			t.Errorf("missing %s", w)
 		}
 	}
+	for _, problem := range mapProblems(Paths()) {
+		t.Error(problem)
+	}
+}
+
+// mapProblems lists what is wrong with a command map: a command that is not in
+// the mail app, a forbidden command word, a settings command that is not one of
+// the three lists, or a drafts command other than create and send.
+func mapProblems(paths map[Name][]string) []string {
 	forbidden := []string{"delete", "empty", "forward", "star", "unstar", "update", "unschedule", "unsubscribe", "receipt", "export", "watch", "copy",
-		"legitimate", "phishing", "create", "reorder", "set", "drafts", "draft", "account", "api", "calendar", "contacts", "drive", "pass", "meet", "index", "uninstall"}
-	for name, p := range Paths() {
+		"legitimate", "phishing", "reorder", "set", "account", "api", "calendar", "contacts", "drive", "pass", "meet", "index", "uninstall"}
+	var out []string
+	for name, p := range paths {
 		if p[0] != "mail" {
-			t.Errorf("%s: not in the mail app: %q", name, p)
+			out = append(out, fmt.Sprintf("%s: not in the mail app: %q", name, p))
 		}
 		for i, word := range p {
-			if i == 0 {
-				continue
-			}
-			if slices.Contains(forbidden, word) {
-				t.Errorf("%s: %q is a forbidden command word in %q", name, word, p)
+			if i > 0 && slices.Contains(forbidden, word) {
+				out = append(out, fmt.Sprintf("%s: %q is a forbidden command word in %q", name, word, p))
 			}
 		}
-		if p[1] == "settings" && (len(p) != 4 || p[3] != "list") {
-			t.Errorf("%s: a settings command that is not one of the three lists: %q", name, p)
+		if len(p) > 1 && p[1] == "settings" && (len(p) != 4 || p[3] != "list") {
+			out = append(out, fmt.Sprintf("%s: a settings command that is not one of the three lists: %q", name, p))
+		}
+		// "create" is allowed only as drafts create, and "drafts" only with create and send.
+		if len(p) > 1 && p[1] == "drafts" && (len(p) != 3 || (p[2] != "create" && p[2] != "send")) {
+			out = append(out, fmt.Sprintf("%s: a drafts command other than create and send: %q", name, p))
+		}
+		if slices.Contains(p, "create") && !slices.Equal(p, []string{"mail", "drafts", "create"}) {
+			out = append(out, fmt.Sprintf("%s: a create that is not drafts create: %q", name, p))
+		}
+		if slices.Contains(p, "draft") {
+			out = append(out, fmt.Sprintf("%s: the word draft is not a command word: %q", name, p))
+		}
+	}
+	return out
+}
+
+// The check of the map is not a formality: it finds every command the operator
+// ruled out, in any place of the map.
+func TestTheMapCheckFailsForADeleteAnyOtherDraftsCommandOrASettingThatIsNotAList(t *testing.T) {
+	for _, bad := range [][]string{
+		{"mail", "drafts", "delete"}, {"mail", "drafts", "update"}, {"mail", "drafts", "list"}, {"mail", "drafts"}, {"mail", "drafts", "send", "now"},
+		{"mail", "drafts", "create", "x"}, {"mail", "messages", "delete"}, {"mail", "messages", "empty"}, {"mail", "messages", "forward"},
+		{"mail", "settings", "labels", "create"}, {"mail", "settings", "labels", "delete"}, {"mail", "settings", "folders", "set"}, {"mail", "settings"},
+		{"mail", "settings", "labels"}, {"mail", "labels", "create"}, {"mail", "messages", "draft"}, {"calendar", "events", "list"},
+	} {
+		if got := mapProblems(map[Name][]string{"x": bad}); len(got) == 0 {
+			t.Errorf("%q passed the check of the map", bad)
+		}
+	}
+	for _, ok := range [][]string{{"mail", "drafts", "create"}, {"mail", "drafts", "send"}, {"mail", "messages", "reply"}, {"mail", "settings", "labels", "list"}} {
+		if got := mapProblems(map[Name][]string{"x": ok}); len(got) != 0 {
+			t.Errorf("%q: %v", ok, got)
 		}
 	}
 }
@@ -471,7 +543,7 @@ func TestPathsReturnsACopy(t *testing.T) {
 	p := Paths()
 	p[MessagesList][0] = "calendar"
 	delete(p, MessagesGet)
-	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 15 {
+	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 18 {
 		t.Error("changing the copy changed the map")
 	}
 }
