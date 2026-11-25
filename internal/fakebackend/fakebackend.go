@@ -85,8 +85,11 @@ func writeSet(dir string, runs []Run) error {
 
 // Call is one start of the fake, as it logged it.
 type Call struct {
-	Argv []string `json:"argv"`
-	Cwd  string   `json:"cwd"`
+	Argv         []string `json:"argv"`
+	Cwd          string   `json:"cwd"`
+	EnvNames     []string `json:"env_names"`
+	Home         string   `json:"home"`
+	ProtonAPIURL string   `json:"proton_api_url"`
 }
 
 // Calls returns every start of the fake so far, oldest first.

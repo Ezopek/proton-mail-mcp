@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"io"
 	"regexp"
 	"sort"
 	"strconv"
@@ -96,10 +98,29 @@ func modeOf(s string, argv bool) mode {
 	switch {
 	case argv:
 		return modeArgv
-	case json.Valid([]byte(s)):
+	case isJSON(s):
 		return modeJSON
 	}
 	return modeText
+}
+
+// isJSON reports whether s is one JSON value or several, one after the other:
+// a read of a message that answers an invitation prints a second object. Every
+// value is scrubbed by its keys.
+func isJSON(s string) bool {
+	dec := json.NewDecoder(strings.NewReader(s))
+	any := false
+	for {
+		var v json.RawMessage
+		err := dec.Decode(&v)
+		if errors.Is(err, io.EOF) {
+			return any
+		}
+		if err != nil {
+			return false
+		}
+		any = true
+	}
 }
 
 type span struct {

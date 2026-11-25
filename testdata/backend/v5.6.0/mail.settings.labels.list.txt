@@ -1,0 +1,15 @@
+List your labels
+
+Usage:
+  proton mail settings labels list [flags]
+
+Examples:
+  proton mail settings labels list
+
+Flags:
+  -h, --help        help for list
+      --limit int   How many labels per page; 0 for all of them
+      --page int    Which page of results, counting from zero
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#labels-list

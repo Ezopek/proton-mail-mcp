@@ -1,0 +1,96 @@
+// Command fixturerecord records sanitised responses of the pinned proton
+// executable for the tests. It runs only the stage-1 commands of the server's
+// command map, always with --dry-run when it reads a message, scrubs every
+// response, runs the leak lint and writes one directory that is ready to commit.
+// docs/recording.md says who runs it, with what and how to hand the result over.
+//
+//	fixturerecord [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord --offline [--backend PATH] --out DIR
+//	fixturerecord --list-commands
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/Ezopek/proton-mail-mcp/internal/backendlock"
+	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
+)
+
+const usage = `usage: fixturerecord [--backend PATH] [--out DIR] PROFILE
+       fixturerecord --offline [--backend PATH] --out DIR
+       fixturerecord --list-commands
+`
+
+func main() {
+	lock, err := backendlock.Embedded()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fixturerecord: %v\n", err)
+		os.Exit(1)
+	}
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, lock))
+}
+
+// run executes one invocation and returns the exit code: 0 on success, 1 when
+// the recording failed, 2 for a usage error.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *backendlock.Lock) int {
+	fs := flag.NewFlagSet("fixturerecord", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	backend := fs.String("backend", "backend/proton", "the pinned proton executable (installed by tools/backendfetch)")
+	out := fs.String("out", "recorded", "the directory to write the fixture set into")
+	offline := fs.Bool("offline", false, "record what the backend says with no session, in an empty home and with no API")
+	list := fs.Bool("list-commands", false, "print the command words of the stage-1 command map and exit")
+	// The profile may stand before or after the flags.
+	profile, rest := "", args
+	if err := fs.Parse(args); err != nil {
+		return usageError(stderr, err.Error())
+	}
+	if fs.NArg() > 0 {
+		profile, rest = fs.Arg(0), fs.Args()[1:]
+		if err := fs.Parse(rest); err != nil {
+			return usageError(stderr, err.Error())
+		}
+	}
+	switch {
+	case fs.NArg() != 0:
+		return usageError(stderr, fmt.Sprintf("unexpected argument %q", fs.Arg(0)))
+	case *list:
+		printCommands(stdout)
+		return 0
+	case *offline && profile != "":
+		return usageError(stderr, "--offline takes no profile")
+	case !*offline && profile == "":
+		return usageError(stderr, "a profile is required")
+	}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Out: *out, Progress: stdout}
+	if err := Run(ctx, cfg); err != nil {
+		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func printCommands(w io.Writer) {
+	seen := map[string]bool{}
+	var lines []string
+	for _, p := range protoncmd.Paths() {
+		if line := strings.Join(p, " "); !seen[line] {
+			seen[line] = true
+			lines = append(lines, line)
+		}
+	}
+	sort.Strings(lines)
+	for _, l := range lines {
+		_, _ = fmt.Fprintln(w, l)
+	}
+}
+
+func usageError(stderr io.Writer, msg string) int {
+	_, _ = fmt.Fprintf(stderr, "fixturerecord: %s\n%s", msg, usage)
+	return 2
+}

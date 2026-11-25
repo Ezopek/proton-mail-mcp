@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "attachments",
+        "download",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineMessage",
+        "OfflineAttachment"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-attachments-download-101e5d5f.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "get",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--dry-run=true",
+        "--",
+        "OfflineMessage"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-get-00829a73.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "get",
+        "--output=text",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--render=text",
+        "--body-only=true",
+        "--dry-run=true",
+        "--",
+        "OfflineMessage"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-get-993dafaa.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--folder=all",
+        "--keyword=invoice",
+        "--unread=true",
+        "--limit=5"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-list-9e81b8cd.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--folder=inbox",
+        "--limit=5"
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-list-ad47431b.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "addresses",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-addresses-list-d22fa533.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "folders",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-folders-list-094f413f.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "labels",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-labels-list-611cb501.stderr"
+    }
+  ],
+  "placeholders": {}
+}

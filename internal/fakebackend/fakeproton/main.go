@@ -13,14 +13,17 @@
 //	                for it.
 //	<exe>.version   the version "version" reports (default 5.6.0).
 //
-// Every start appends one JSON line to <exe>.log with the argument list and
-// the working directory, so a test can assert exactly what it was asked.
+// Every start appends one JSON line to <exe>.log with the argument list, the
+// working directory, the names of the environment variables and the values of
+// HOME and PROTON_API_URL, so a test can assert exactly what it was asked and
+// where.
 package main
 
 import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/Ezopek/proton-mail-mcp/internal/fixtures"
@@ -37,7 +40,13 @@ func main() {
 	exe, _ := os.Executable()
 	cwd, _ := os.Getwd()
 	args := os.Args[1:]
-	record(exe, map[string]any{"argv": args, "cwd": cwd})
+	var names []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	record(exe, map[string]any{"argv": args, "cwd": cwd, "env_names": names, "home": os.Getenv("HOME"), "proton_api_url": os.Getenv("PROTON_API_URL")})
 	if len(args) == 1 && args[0] == "version" {
 		fmt.Printf("Version:   %s\nGo:        go1.27.4\nPlatform:  test/fake\nRevision:  000000000000\n", read(exe+".version", "5.6.0"))
 		return
