@@ -1,0 +1,223 @@
+// Package server is the stdio MCP server: five read-only mail tools, each of
+// which runs the pinned proton executable with an argument list built by
+// internal/protoncmd and judges the run with internal/protonerr.
+//
+// No tool takes a path or a command, so the model never chooses what runs or
+// where a file is written. Every failure of a run is a tool error (isError),
+// never an empty result.
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
+	"github.com/Ezopek/proton-mail-mcp/internal/protonerr"
+)
+
+// Version is the version the server reports to the client.
+const Version = "0.1.0"
+
+// Config says what the server runs and where it writes.
+type Config struct {
+	// Exe is the path of the proton executable; the caller has verified it.
+	Exe string
+	// Profile is passed to every run as --profile=; empty leaves the choice to
+	// the backend.
+	Profile string
+	// DownloadDir is the one directory attachments are written to: absolute and
+	// free of symlinks (see ResolveDir). It is created at the first download.
+	DownloadDir string
+}
+
+type backend struct {
+	cfg Config
+	cmd protoncmd.Builder
+}
+
+// New returns a server with the stage-1 tools.
+func New(cfg Config) *mcp.Server {
+	b := &backend{cfg: cfg, cmd: protoncmd.Builder{Profile: cfg.Profile}}
+	s := mcp.NewServer(&mcp.Implementation{Name: "proton-mail-mcp", Version: Version}, nil)
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_messages",
+		Description: "List or search messages, newest first. Every filter is optional; with none it lists the inbox. A page holds the backend's default number of messages unless limit is given; has_more says whether another page exists.",
+		Annotations: readOnly(),
+	}, b.listMessages)
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "get_message",
+		Description: "Read one message by the id that list_messages shows. The body is plain text unless render is html, in which case it is the original HTML. Reading never changes the mailbox or a calendar.",
+		Annotations: readOnly(),
+	}, b.getMessage)
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_folders_labels",
+		Description: "List the account's folders and labels.",
+		Annotations: readOnly(),
+	}, b.listFoldersLabels)
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_addresses",
+		Description: "List the account's sender addresses.",
+		Annotations: readOnly(),
+	}, b.listAddresses)
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "download_attachments",
+		Description: "Save the attachments of one message into the server's download directory and return the absolute paths of the files written. Without names, every attachment that is not inline is saved; with names, the attachments of those names. An existing file is never overwritten: the new file gets a numbered name.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: ptr(false), IdempotentHint: false, OpenWorldHint: ptr(false)},
+	}, b.downloadAttachments)
+	return s
+}
+
+func readOnly() *mcp.ToolAnnotations {
+	return &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+type listInput struct {
+	Folder  string `json:"folder,omitempty" jsonschema:"folder name or id, for example inbox, archive, or all for every folder"`
+	From    string `json:"from,omitempty" jsonschema:"sender address or part of it"`
+	Keyword string `json:"keyword,omitempty" jsonschema:"text to look for in the subject, the sender and the recipients"`
+	Unread  bool   `json:"unread,omitempty" jsonschema:"only unread messages"`
+	After   string `json:"after,omitempty" jsonschema:"only messages on or after this date, YYYY-MM-DD"`
+	Before  string `json:"before,omitempty" jsonschema:"only messages before this date, YYYY-MM-DD"`
+	Limit   uint   `json:"limit,omitempty" jsonschema:"messages per page; 0 or absent is the backend's default"`
+	Page    uint   `json:"page,omitempty" jsonschema:"page number, from 0"`
+}
+
+type getInput struct {
+	ID     string `json:"id" jsonschema:"message id"`
+	Render string `json:"render,omitempty" jsonschema:"text (the default) or html"`
+}
+
+type noInput struct{}
+
+type downloadInput struct {
+	ID    string   `json:"id" jsonschema:"message id"`
+	Names []string `json:"names,omitempty" jsonschema:"file names of the attachments to save, as get_message shows them; absent saves every attachment that is not inline"`
+}
+
+func (b *backend) listMessages(ctx context.Context, _ *mcp.CallToolRequest, in listInput) (*mcp.CallToolResult, any, error) {
+	argv, err := b.cmd.List(protoncmd.ListFilter{
+		Folder: in.Folder, From: in.From, Keyword: in.Keyword, After: in.After, Before: in.Before,
+		Unread: in.Unread, Limit: int(in.Limit), Page: int(in.Page),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return b.passThrough(ctx, argv)
+}
+
+func (b *backend) listAddresses(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+	return b.passThrough(ctx, b.cmd.Addresses())
+}
+
+func (b *backend) listFoldersLabels(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+	folders, err := b.json(ctx, b.cmd.Folders())
+	if err != nil {
+		return nil, nil, err
+	}
+	labels, err := b.json(ctx, b.cmd.Labels())
+	if err != nil {
+		return nil, nil, err
+	}
+	out, err := json.Marshal(map[string]json.RawMessage{"folders": folders, "labels": labels})
+	if err != nil {
+		return nil, nil, err
+	}
+	return textResult(out), nil, nil
+}
+
+// getMessage reads one message. The JSON of "messages get" holds the body in
+// its original MIME type, so for text a second read is made only when that type
+// is text/html; the result is then the JSON with the text in place of the body.
+func (b *backend) getMessage(ctx context.Context, _ *mcp.CallToolRequest, in getInput) (*mcp.CallToolResult, any, error) {
+	if in.Render != "" && in.Render != "text" && in.Render != "html" {
+		return nil, nil, fmt.Errorf("render must be \"text\" or \"html\", not %q", in.Render)
+	}
+	argv, err := b.cmd.Get(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err := b.json(ctx, argv)
+	if err != nil {
+		return nil, nil, err
+	}
+	if in.Render == "html" {
+		return textResult(raw), nil, nil
+	}
+	var msg map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		return nil, nil, errors.New("proton returned a message that is not a JSON object")
+	}
+	var mime string
+	_ = json.Unmarshal(msg["mime_type"], &mime) // a missing or odd type is read as text/plain
+	if kind, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(mime)), ";"); kind != "text/html" {
+		return textResult(raw), nil, nil
+	}
+	argv, err = b.cmd.BodyText(in.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	stdout, stderr, code, err := b.run(ctx, argv)
+	if err != nil {
+		return nil, nil, err
+	}
+	text, err := protonerr.Text(code, stdout, stderr)
+	if err != nil {
+		return nil, nil, err
+	}
+	if msg["body"], err = json.Marshal(text); err != nil {
+		return nil, nil, err
+	}
+	out, err := json.Marshal(msg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return textResult(out), nil, nil
+}
+
+func (b *backend) passThrough(ctx context.Context, argv []string) (*mcp.CallToolResult, any, error) {
+	raw, err := b.json(ctx, argv)
+	if err != nil {
+		return nil, nil, err
+	}
+	return textResult(raw), nil, nil
+}
+
+func textResult(text []byte) *mcp.CallToolResult {
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}
+}
+
+// json runs argv and returns the first JSON value the run printed.
+func (b *backend) json(ctx context.Context, argv []string) (json.RawMessage, error) {
+	stdout, stderr, code, err := b.run(ctx, argv)
+	if err != nil {
+		return nil, err
+	}
+	return protonerr.Parse(code, stdout, stderr)
+}
+
+// run starts the executable with argv: no shell, no standard input. A run that
+// ends with a nonzero status is not an error here; the caller judges its code.
+// A run that was killed by a signal has code -1, which is an unknown code.
+func (b *backend) run(ctx context.Context, argv []string) (stdout, stderr []byte, code int, err error) {
+	cmd := exec.CommandContext(ctx, b.cfg.Exe, argv...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err = cmd.Run()
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		return out.Bytes(), errOut.Bytes(), ee.ExitCode(), nil
+	}
+	if err != nil {
+		return nil, nil, 0, fmt.Errorf("cannot run proton: %w", err)
+	}
+	return out.Bytes(), errOut.Bytes(), 0, nil
+}
