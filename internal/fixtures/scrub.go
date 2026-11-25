@@ -1,8 +1,6 @@
 package fixtures
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,7 +8,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/Ezopek/proton-mail-mcp/internal/redact"
 )
@@ -25,6 +22,7 @@ const (
 	KindName  Kind = "name"
 	KindToken Kind = "token"
 	KindURL   Kind = "url"
+	KindBody  Kind = "body"
 )
 
 // exampleHost is the reserved host (RFC 2606) every placeholder e-mail and URL
@@ -34,12 +32,6 @@ const exampleHost = "example.test"
 // minLearned is the shortest value that is also replaced where no key or shape
 // marks it: shorter ones would mask ordinary words.
 const minLearned = 3
-
-// keep is what a placeholder copies from the original unchanged (line ends
-// included, so a body keeps its lines). Everything else that is not a letter or
-// a digit becomes "_", so a placeholder is always safe inside a JSON string
-// without escaping.
-const keep = " \n\r\t-_.@:/?&=#+%~,;!()[]"
 
 const emailPattern = `[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`
 
@@ -64,6 +56,8 @@ var plainKeys = map[string]bool{"mimetype": true, "disposition": true, "color": 
 func keyKind(key string) Kind {
 	n := strings.NewReplacer("_", "", "-", "", ".", "").Replace(strings.ToLower(key))
 	switch {
+	case strings.HasSuffix(n, "body"):
+		return KindBody
 	case strings.HasSuffix(n, "uid"):
 		return KindUID
 	case n == "labels", n == "parent", strings.HasSuffix(n, "id"), strings.HasSuffix(n, "ids"):
@@ -351,14 +345,17 @@ func within(vals []jstr, a, b int) bool {
 // value it has seen, so that a value found by its key in one place is replaced
 // everywhere it appears afterwards or before in the same recording.
 type Scrubber struct {
-	learned      map[string]Kind // original -> kind; never written anywhere
-	learnedPri   map[string]int  // the strongest evidence for that kind (lower is stronger)
-	placeholders map[string]Kind // placeholder -> kind; listed in the manifest
-	pending      map[string]Kind // placeholders of the record in progress
+	learned      map[string]Kind   // original -> kind; never written anywhere
+	learnedPri   map[string]int    // the strongest evidence for that kind (lower is stronger)
+	assigned     map[string]string // kind and original -> placeholder; never written anywhere
+	counts       map[Kind]int      // placeholders handed out per kind
+	placeholders map[string]Kind   // placeholder -> kind; listed in the manifest
+	pending      map[string]Kind   // placeholders of the record in progress
 }
 
 func newScrubber() *Scrubber {
-	return &Scrubber{learned: map[string]Kind{}, learnedPri: map[string]int{}, placeholders: map[string]Kind{}, pending: map[string]Kind{}}
+	return &Scrubber{learned: map[string]Kind{}, learnedPri: map[string]int{}, assigned: map[string]string{},
+		counts: map[Kind]int{}, placeholders: map[string]Kind{}, pending: map[string]Kind{}}
 }
 
 type text struct {
@@ -397,77 +394,34 @@ func (sc *Scrubber) scrubAll(texts []text) []string {
 	return out
 }
 
-// placeholder is a pure function of kind and value (plus a salt in the rare case
-// the result would equal the value).
+// SyntheticBody stands for every message body, whatever it said.
+const SyntheticBody = "Synthetic message body."
+
+// placeholder is the next number of its kind, given to a value the first time it
+// is seen and kept for it for the rest of the recording. It depends on the order
+// in which values were seen and never on the value itself, so a placeholder tells
+// nothing about the original, not even to someone who can guess it.
 func (sc *Scrubber) placeholder(kind Kind, v string) string {
-	var p string
-	for salt := 0; ; salt++ {
-		p = build(kind, v, salt)
-		if p != v || salt > 8 {
-			break
-		}
+	key := string(kind) + "\x00" + v
+	p, ok := sc.assigned[key]
+	if !ok {
+		sc.counts[kind]++
+		p = build(kind, sc.counts[kind])
+		sc.assigned[key] = p
 	}
 	sc.pending[p] = kind
 	return p
 }
 
-func build(kind Kind, v string, salt int) string {
+func build(kind Kind, n int) string {
+	i := strconv.Itoa(n)
 	switch kind {
 	case KindEmail:
-		i := strings.LastIndex(v, "@")
-		return shape(kind, v[:i], v, salt) + "@" + exampleHost
+		return "user-" + i + "@" + exampleHost
 	case KindURL:
-		scheme := 0
-		if i := strings.Index(v, "://"); i >= 0 {
-			scheme = i + 3
-		}
-		rest := v[scheme:]
-		hostEnd := len(rest)
-		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
-			hostEnd = i
-		}
-		return v[:scheme] + exampleHost + shape(kind, rest[hostEnd:], v, salt)
+		return "https://" + exampleHost + "/url-" + i
+	case KindBody:
+		return SyntheticBody
 	}
-	return shape(kind, v, v, salt)
-}
-
-// shape replaces part, rune by rune, with pseudo-random runes of the same class.
-// The random stream is SHA-256 over kind, the whole value and the salt, so the
-// result is the same on every run and every machine.
-func shape(kind Kind, part, whole string, salt int) string {
-	seed := sha256.Sum256([]byte("fixtures/v1\x00" + string(kind) + "\x00" + whole + "\x00" + strconv.Itoa(salt)))
-	var (
-		ctr uint32
-		buf []byte
-	)
-	next := func() byte {
-		if len(buf) == 0 {
-			var c [4]byte
-			binary.BigEndian.PutUint32(c[:], ctr)
-			ctr++
-			h := sha256.Sum256(append(seed[:], c[:]...))
-			buf = h[:]
-		}
-		b := buf[0]
-		buf = buf[1:]
-		return b
-	}
-	var b strings.Builder
-	for _, r := range part {
-		switch {
-		case r == '@' && kind == KindName:
-			b.WriteByte('_') // a name or body may hold an address; its placeholder never looks like one
-		case strings.ContainsRune(keep, r):
-			b.WriteRune(r)
-		case unicode.IsUpper(r):
-			b.WriteByte('A' + next()%26)
-		case unicode.IsLetter(r):
-			b.WriteByte('a' + next()%26)
-		case unicode.IsDigit(r):
-			b.WriteByte('0' + next()%10)
-		default:
-			b.WriteByte('_')
-		}
-	}
-	return b.String()
+	return string(kind) + "-" + i
 }

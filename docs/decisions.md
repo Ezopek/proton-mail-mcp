@@ -51,6 +51,10 @@ the argument builder always passes `--dest-dir=` and never `--force` or `--dest`
   accounts, never on a maintainer's personal account. Recorded fixtures must not
   contain real addresses or content: they are sanitised before they are committed
   (see `AGENTS.md`). Synthetic fixtures for error cases are fine.
+- Placeholders do not depend on the original value (criterion changed after
+  review round 3): a hash of an address would let a reader of this public
+  repository confirm a guessed address. They are per-kind counters, stable within
+  one recording, and every body is replaced by one fixed synthetic text.
 - Nobody but the person who owns a test account logs in to it. The recorder
   (`tools/fixturerecord`, [recording.md](recording.md)) is what that person runs.
 - What is committed now needs no account: the `--help` text of every command of

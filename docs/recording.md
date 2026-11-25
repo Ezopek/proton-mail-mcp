@@ -46,9 +46,11 @@ nothing is written.
 
 `recorded/fixtures/`: `manifest.json` and one file per output. Every response is
 scrubbed in memory before it is kept: identifiers, addresses, names, subjects,
-bodies, file names and tokens become deterministic placeholders on `example.test`
-that keep the shape of the original; a message body read as text is replaced
-whole. The leak lint then runs over what was written; if it finds anything, the
+file names and tokens become numbered placeholders (`id-1`, `name-2`,
+`user-1@example.test`) that do not depend on the original value, so nobody can
+compute the placeholder of a guessed value; the same value keeps the same number
+within one recording, and a second recording may number things differently. Every
+message body, in JSON or read as text, becomes one fixed synthetic text. The leak lint then runs over what was written; if it finds anything, the
 directory is deleted. The program prints which commands ran and how many runs
 were kept, never what was read.
 

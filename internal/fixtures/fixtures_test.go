@@ -112,35 +112,35 @@ func shapeOf(s string) string {
 	}, s)
 }
 
-func TestPlaceholdersKeepTheFormatAndAreDeterministic(t *testing.T) {
+// A placeholder is a counter of its kind. It must not depend on the value, so that
+// nobody can compute the placeholder of a guessed value and compare.
+func TestPlaceholdersAreCountersThatDoNotDependOnTheValue(t *testing.T) {
 	a, b := NewRecorder().sc, NewRecorder().sc
-	for _, c := range []struct {
-		kind Kind
-		in   string
-	}{{KindID, synthMsgID}, {KindName, synthSubject}, {KindToken, synthTok}, {KindID, "12345678"}, {KindName, "Zażółć gęślą"}} {
-		p := a.placeholder(c.kind, c.in)
-		ascii := !strings.ContainsFunc(c.in, func(r rune) bool { return r > unicode.MaxASCII })
-		if p == c.in || len([]rune(p)) != len([]rune(c.in)) || ascii && shapeOf(p) != shapeOf(c.in) {
-			t.Errorf("%s: %q -> %q does not keep its format", c.kind, c.in, p)
+	if p1, p2 := a.placeholder(KindID, synthMsgID), b.placeholder(KindID, synthAttID); p1 != "id-1" || p2 != "id-1" {
+		t.Errorf("the first ID of a recording is %q and %q, not id-1 for both", p1, p2)
+	}
+	if again := a.placeholder(KindID, synthMsgID); again != "id-1" {
+		t.Errorf("one value got two placeholders: %q", again)
+	}
+	if next := a.placeholder(KindID, synthAttID); next != "id-2" {
+		t.Errorf("the second ID is %q", next)
+	}
+	if n := a.placeholder(KindName, synthSubject); n != "name-1" {
+		t.Errorf("counters are per kind: %q", n)
+	}
+	for _, p := range []string{a.placeholder(KindID, "12345678"), a.placeholder(KindToken, synthTok)} {
+		if !regexp.MustCompile(`^[a-z]+-[0-9]+$`).MatchString(p) {
+			t.Errorf("a placeholder left the plain charset: %q", p)
 		}
-		if again := b.placeholder(c.kind, c.in); again != p {
-			t.Errorf("%s: %q is not deterministic: %q vs %q", c.kind, c.in, p, again)
-		}
 	}
-	if a.placeholder(KindID, synthMsgID) == a.placeholder(KindID, synthAttID) {
-		t.Error("two different values share a placeholder")
-	}
-	if !regexp.MustCompile(`^[A-Za-z0-9_=-]+$`).MatchString(a.placeholder(KindID, synthMsgID)) {
-		t.Error("an ID placeholder left the base64url charset")
-	}
-	e := a.placeholder(KindEmail, synthMail)
-	local, host, _ := strings.Cut(e, "@")
-	if host != "example.test" || shapeOf(local) != shapeOf("carol.synthetic") || e == synthMail {
+	if e := a.placeholder(KindEmail, synthMail); e != "user-1@example.test" {
 		t.Errorf("e-mail placeholder %q", e)
 	}
-	u := a.placeholder(KindURL, "https://pay.synthetic.test/x?token=abc")
-	if !strings.HasPrefix(u, "https://example.test/") || u == "https://example.test/x?token=abc" {
+	if u := a.placeholder(KindURL, "https://pay.synthetic.test/x?token=abc"); u != "https://example.test/url-1" {
 		t.Errorf("URL placeholder %q", u)
+	}
+	if bd := a.placeholder(KindBody, "anything at all"); bd != SyntheticBody || a.placeholder(KindBody, "else") != SyntheticBody {
+		t.Errorf("every body is the synthetic body: %q", bd)
 	}
 }
 
@@ -199,7 +199,7 @@ func TestRecordScrubsAMailboxAndKeepsOneValueOnePlaceholder(t *testing.T) {
 		t.Errorf("a number changed: %v", m)
 	}
 	labels := m["labels"].([]any)
-	if labels[0] != "0" || labels[1] != "5" || labels[2] == synthLabelID || len(labels[2].(string)) != len(synthLabelID) {
+	if labels[0] != "0" || labels[1] != "5" || labels[2] == synthLabelID || labels[2] != "id-3" {
 		t.Errorf("system labels must stay and custom ones change: %v", labels)
 	}
 	if n := m["note_to_self"].(string); n == "" || strings.Contains(n, "nobody") {
@@ -211,14 +211,14 @@ func TestRecordScrubsAMailboxAndKeepsOneValueOnePlaceholder(t *testing.T) {
 	if err := json.Unmarshal(get.Stdout, &g); err != nil {
 		t.Fatal(err)
 	}
-	if g["id"] != id || id == synthMsgID || len(id) != len(synthMsgID) || getArgv[6] != id {
+	if g["id"] != id || id != "id-1" || getArgv[6] != id {
 		t.Errorf("one value, three placeholders: list %q, get %v, argv %q", id, g["id"], getArgv[6])
 	}
 	atts := g["attachments"].([]any)[0].(map[string]any)
 	if atts["mime_type"] != "application/pdf" || atts["disposition"] != "attachment" || g["mime_type"] != "text/html" || atts["size"] != float64(2048) {
 		t.Errorf("structure was changed: %v", atts)
 	}
-	if body := g["body"].(string); strings.Contains(body, "Dear") || strings.Contains(body, "pay.synthetic") || len(body) != len(`<p>Dear Carol, pay 0042 at https://pay.synthetic.test/x?token=synth1234</p>`) {
+	if body := g["body"].(string); body != SyntheticBody {
 		t.Errorf("body: %q", body)
 	}
 	from := g["from"].(map[string]any)
@@ -255,8 +255,8 @@ func TestABodyIsReplacedWhole(t *testing.T) {
 		t.Fatal("not found")
 	}
 	got := string(res.Stdout)
-	if got == synthProse || shapeOf(got) != shapeOf(synthProse) || strings.Count(got, "\n") != 2 {
-		t.Errorf("the body placeholder %q does not keep the shape of the body", got)
+	if got != SyntheticBody {
+		t.Errorf("the body is %q, not the synthetic body", got)
 	}
 	for _, word := range strings.Fields(synthProse) {
 		if len(word) > 4 && strings.Contains(got, word) {
@@ -478,5 +478,22 @@ func TestABodyWithAnAddressIsRecordedAndLeavesNoAddress(t *testing.T) {
 		if f != manifestName && strings.Contains(string(b), "@") {
 			t.Errorf("%s holds an @: %q", f, b)
 		}
+	}
+}
+
+// A body of punctuation only is replaced like any other.
+func TestAPunctuationOnlyBodyIsReplaced(t *testing.T) {
+	r := NewRecorder()
+	if err := r.Record(synthBodyArgv, []byte(":-)\n"), nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	dir := writeSet(t, r)
+	set, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _ := set.Lookup(set.Entries()[0])
+	if string(res.Stdout) != SyntheticBody {
+		t.Errorf("the body is %q", res.Stdout)
 	}
 }
