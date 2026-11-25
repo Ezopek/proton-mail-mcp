@@ -1,0 +1,10 @@
+{
+  "action": "labelled",
+  "count": 2,
+  "dry_run": false,
+  "ids": [
+    "id-3",
+    "id-4"
+  ],
+  "kind": "message"
+}

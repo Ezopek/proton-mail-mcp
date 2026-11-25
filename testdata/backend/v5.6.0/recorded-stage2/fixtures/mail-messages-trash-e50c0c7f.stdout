@@ -1,0 +1,11 @@
+{
+  "action": "trashed",
+  "count": 3,
+  "dry_run": false,
+  "ids": [
+    "id-3",
+    "id-4",
+    "id-5"
+  ],
+  "kind": "message"
+}

@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "label",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--label=name-1",
+        "--",
+        "id-3",
+        "id-4"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-label-1467ab34.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "mark",
+        "read",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "id-3"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-mark-read-33bc7414.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "mark",
+        "unread",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "id-3"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-mark-unread-a8398ebf.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "move",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--into=archive",
+        "--",
+        "id-3"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-move-2c5550ab.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "reply",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--body=-",
+        "--",
+        "id-3"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-reply-d089f630.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "reply",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--body=-",
+        "--everyone=true",
+        "--",
+        "id-3"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-reply-6dcb9efd.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "send",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--to=user-1@example.test",
+        "--subject=name-2",
+        "--body=-"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-send-ffc9a385.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "trash",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "id-3",
+        "id-4",
+        "id-5"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-trash-e50c0c7f.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "unlabel",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--label=name-1",
+        "--",
+        "id-3",
+        "id-4"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-unlabel-e99701a5.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "addresses",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-addresses-list-d22fa533.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "labels",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-labels-list-611cb501.stdout"
+    }
+  ],
+  "placeholders": {
+    "email": [
+      "user-1@example.test"
+    ],
+    "id": [
+      "id-1",
+      "id-2",
+      "id-3",
+      "id-4",
+      "id-5"
+    ],
+    "name": [
+      "name-1",
+      "name-2",
+      "name-3"
+    ]
+  }
+}
