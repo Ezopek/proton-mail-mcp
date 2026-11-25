@@ -7,6 +7,12 @@ import (
 	"testing"
 )
 
+// id returns a full message id (88 characters, the form of a Proton id) that
+// starts with s.
+func id(s string) string { return s + strings.Repeat("A", 86-len(s)) + "==" }
+
+var id1, id2, refID = id("ID1"), id("ID2"), id("MSGREF")
+
 // every builds one argument list per command, with awkward values where a
 // value is accepted.
 func every(t *testing.T, b Builder) map[Name][]string {
@@ -55,15 +61,15 @@ func stageTwo(t *testing.T, b Builder) map[Name][]string {
 		return c.Argv
 	}
 	return map[Name][]string{
-		MessagesMove:       build(b.Move("Archive", "ID1", "ID2")),
-		MessagesLabel:      build(b.Label("Receipts", "ID1", "ID2")),
-		MessagesUnlabel:    build(b.Unlabel("Receipts", "ID1", "ID2")),
-		MessagesMarkRead:   build(b.MarkRead("ID1", "ID2")),
-		MessagesMarkUnread: build(b.MarkUnread("ID1", "ID2")),
-		MessagesTrash:      build(b.Trash("ID1", "ID2")),
+		MessagesMove:       build(b.Move("Archive", id1, id2)),
+		MessagesLabel:      build(b.Label("Receipts", id1, id2)),
+		MessagesUnlabel:    build(b.Unlabel("Receipts", id1, id2)),
+		MessagesMarkRead:   build(b.MarkRead(id1, id2)),
+		MessagesMarkUnread: build(b.MarkUnread(id1, id2)),
+		MessagesTrash:      build(b.Trash(id1, id2)),
 		MessagesSend: command(b.Send(SendSpec{From: "me@example.test", To: []string{"a@example.test", "b@example.test"}, CC: []string{"c@example.test"},
 			BCC: []string{"d@example.test"}, Subject: "Hello", Body: "the body", Attach: []string{"/data/one.txt", "two.txt"}})),
-		MessagesReply: command(b.Reply("MSGREF", ReplySpec{From: "me@example.test", Body: "the body", Attach: []string{"/data/one.txt"}, Everyone: true})),
+		MessagesReply: command(b.Reply(refID, ReplySpec{From: "me@example.test", Body: "the body", Attach: []string{"/data/one.txt"}, Everyone: true})),
 	}
 }
 
@@ -89,15 +95,15 @@ func TestExactArgv(t *testing.T) {
 		AddressesList: {"mail", "settings", "addresses", "list", "--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--profile=test-profile"},
 		AttachmentDownload: {"mail", "messages", "attachments", "download", "--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--profile=test-profile",
 			"--dest-dir=/data/out", "--", "MSGREF", "ATTREF"},
-		MessagesMove:       withCommon("move", "--into=Archive", "--", "ID1", "ID2"),
-		MessagesLabel:      withCommon("label", "--label=Receipts", "--", "ID1", "ID2"),
-		MessagesUnlabel:    withCommon("unlabel", "--label=Receipts", "--", "ID1", "ID2"),
-		MessagesMarkRead:   withCommon("mark read", "--", "ID1", "ID2"),
-		MessagesMarkUnread: withCommon("mark unread", "--", "ID1", "ID2"),
-		MessagesTrash:      withCommon("trash", "--", "ID1", "ID2"),
+		MessagesMove:       withCommon("move", "--into=Archive", "--", id1, id2),
+		MessagesLabel:      withCommon("label", "--label=Receipts", "--", id1, id2),
+		MessagesUnlabel:    withCommon("unlabel", "--label=Receipts", "--", id1, id2),
+		MessagesMarkRead:   withCommon("mark read", "--", id1, id2),
+		MessagesMarkUnread: withCommon("mark unread", "--", id1, id2),
+		MessagesTrash:      withCommon("trash", "--", id1, id2),
 		MessagesSend: withCommon("send", "--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test",
 			"--subject=Hello", "--body=-", "--attach=/data/one.txt", "--attach=two.txt"),
-		MessagesReply: withCommon("reply", "--from=me@example.test", "--body=-", "--attach=/data/one.txt", "--everyone=true", "--", "MSGREF"),
+		MessagesReply: withCommon("reply", "--from=me@example.test", "--body=-", "--attach=/data/one.txt", "--everyone=true", "--", refID),
 	}
 	got := every(t, b)
 	if len(got) != len(want) {
@@ -325,11 +331,13 @@ func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 func TestTheFiveMailboxCommandsEmitOnlyTheirOwnFlagsAndNeverAFilterOrAYes(t *testing.T) {
 	allowed := []string{"--output", "--quiet", "--no-input", "--no-log", "--profile", "--into", "--label"}
 	hostile := []string{"--yes", "-y", "--all", "--unread=true", "--from=x", "--older-than=1d", "--dry-run=true", "--", "-", "--limit=1", "--force"}
+	// A flag-like value as a folder or a label is one argument after its flag, and as an
+	// id (it must be a full id) it is one argument after the separator.
 	n := 0
 	for _, profile := range []string{"", "p", "--yes"} {
 		b := Builder{Profile: profile}
 		for _, h := range hostile {
-			ids := []string{h, "ID"}
+			ids := []string{id(h), id1}
 			for name, build := range map[Name]func() ([]string, error){
 				MessagesMove:       func() ([]string, error) { return b.Move(h, ids...) },
 				MessagesLabel:      func() ([]string, error) { return b.Label(h, ids...) },
@@ -367,23 +375,56 @@ func TestTheMailboxCommandsRefuseNoIdsAnEmptyIdAndAnEmptyTarget(t *testing.T) {
 	b := Builder{}
 	for name, got := range map[string]func() ([]string, error){
 		"move without ids":     func() ([]string, error) { return b.Move("Archive") },
-		"move an empty id":     func() ([]string, error) { return b.Move("Archive", "ID", "") },
-		"move to no folder":    func() ([]string, error) { return b.Move("", "ID") },
+		"move an empty id":     func() ([]string, error) { return b.Move("Archive", id1, "") },
+		"move to no folder":    func() ([]string, error) { return b.Move("", id1) },
 		"label without ids":    func() ([]string, error) { return b.Label("L") },
 		"label an empty id":    func() ([]string, error) { return b.Label("L", "") },
-		"label no label":       func() ([]string, error) { return b.Label("", "ID") },
+		"label no label":       func() ([]string, error) { return b.Label("", id1) },
 		"unlabel without ids":  func() ([]string, error) { return b.Unlabel("L") },
 		"unlabel an empty id":  func() ([]string, error) { return b.Unlabel("L", "") },
-		"unlabel no label":     func() ([]string, error) { return b.Unlabel("", "ID") },
+		"unlabel no label":     func() ([]string, error) { return b.Unlabel("", id1) },
 		"mark read no ids":     func() ([]string, error) { return b.MarkRead() },
 		"mark read empty id":   func() ([]string, error) { return b.MarkRead("") },
 		"mark unread no ids":   func() ([]string, error) { return b.MarkUnread() },
 		"mark unread empty id": func() ([]string, error) { return b.MarkUnread("") },
 		"trash without ids":    func() ([]string, error) { return b.Trash() },
-		"trash an empty id":    func() ([]string, error) { return b.Trash("ID", "") },
+		"trash an empty id":    func() ([]string, error) { return b.Trash(id1, "") },
 	} {
 		if argv, err := got(); !errors.Is(err, ErrEmpty) || argv != nil {
 			t.Errorf("%s: %q, %v", name, argv, err)
+		}
+	}
+}
+
+func TestTheMailboxCommandsAndReplyTakeOnlyFullIdsNeverTextTheBackendWouldSearchFor(t *testing.T) {
+	b := Builder{}
+	for _, ref := range []string{
+		"Invoice", "invoice-2024", "a subject with spaces", "ID1", id1[:60], id1[:87], id1 + "A", strings.ToUpper(strings.Repeat("a", 32)), strings.Repeat("a", 21), strings.Repeat("a", 23),
+		strings.Repeat("a", 33), strings.Repeat("a", 22) + "!", id1[:87] + "!=", "AAAAAAAA", "--yes", "-", "--",
+	} {
+		for name, got := range map[string]func() ([]string, error){
+			"move":    func() ([]string, error) { return b.Move("Archive", id1, ref) },
+			"label":   func() ([]string, error) { return b.Label("L", ref, id1) },
+			"unlabel": func() ([]string, error) { return b.Unlabel("L", ref) },
+			"read":    func() ([]string, error) { return b.MarkRead(ref) },
+			"unread":  func() ([]string, error) { return b.MarkUnread(ref) },
+			"trash":   func() ([]string, error) { return b.Trash(ref) },
+		} {
+			if argv, err := got(); !errors.Is(err, ErrNotID) || argv != nil {
+				t.Errorf("%s %q: %q, %v", name, ref, argv, err)
+			}
+		}
+		if c, err := b.Reply(ref, ReplySpec{Body: "b"}); !errors.Is(err, ErrNotID) || c.Argv != nil {
+			t.Errorf("reply to %q: %+v, %v", ref, c, err)
+		}
+	}
+	// The three forms of a full id the backend knows.
+	for _, ref := range []string{id1, strings.Repeat("a", 22), strings.Repeat("A-_", 7) + "A", strings.Repeat("a1", 16), "-" + strings.Repeat("A", 85) + "=="} {
+		if _, err := b.Trash(ref); err != nil {
+			t.Errorf("%q: %v", ref, err)
+		}
+		if _, err := b.Reply(ref, ReplySpec{Body: "b"}); err != nil {
+			t.Errorf("reply to %q: %v", ref, err)
 		}
 	}
 }
@@ -418,7 +459,7 @@ func TestSendAndReplyRefuseWhatTheBackendWouldRefuseOrCannotMean(t *testing.T) {
 		ref string
 		r   ReplySpec
 	}{
-		"no reference": {"", ReplySpec{Body: "b"}}, "no body": {"REF", ReplySpec{}}, "an empty attach": {"REF", ReplySpec{Body: "b", Attach: []string{""}}},
+		"no reference": {"", ReplySpec{Body: "b"}}, "no body": {refID, ReplySpec{}}, "an empty attach": {refID, ReplySpec{Body: "b", Attach: []string{""}}},
 	} {
 		if got, err := b.Reply(c.ref, c.r); !errors.Is(err, ErrEmpty) || got.Argv != nil || got.Stdin != "" {
 			t.Errorf("reply, %s: %+v, %v", name, got, err)
@@ -440,5 +481,54 @@ func TestFlagsListsTheFlagsBeforeTheSeparator(t *testing.T) {
 	want := []string{"--output", "--dry-run"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// The edges of each character class and of each length, so that the rule is the
+// backend's and not a looser or a stricter one.
+func TestTheFullIdRuleHasTheBackendsEdges(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		id   string
+		want bool
+	}{
+		{"60 with padding", strings.Repeat("A", 58) + "==", true},
+		{"59 with padding", strings.Repeat("A", 57) + "==", false},
+		{"60 without padding", strings.Repeat("A", 60), false},
+		{"60 with one =", strings.Repeat("A", 59) + "=", false},
+		{"22", strings.Repeat("A", 22), true},
+		{"21", strings.Repeat("A", 21), false},
+		{"23", strings.Repeat("A", 23), false},
+		{"32 lower", strings.Repeat("a", 32), true},
+		{"31 lower", strings.Repeat("a", 31), false},
+		{"33 lower", strings.Repeat("a", 33), false},
+		{"32 with a capital", strings.Repeat("a", 31) + "A", false},
+		{"32 with a dash", strings.Repeat("a", 31) + "-", false},
+	} {
+		if got := fullID(c.id); got != c.want {
+			t.Errorf("%s: fullID = %v", c.name, got)
+		}
+	}
+	// Every character of the URL-safe alphabet is accepted at the 22 and 88 lengths; the
+	// characters next to its ranges in ASCII are not.
+	for _, ch := range "AZaz09-_" {
+		if !fullID(strings.Repeat(string(ch), 22)) || !fullID(strings.Repeat(string(ch), 86)+"==") {
+			t.Errorf("%q was refused in an id", ch)
+		}
+	}
+	for _, ch := range "@[`{/:+ \n" {
+		if fullID(strings.Repeat("A", 21)+string(ch)) || fullID(strings.Repeat("A", 85)+string(ch)+"==") {
+			t.Errorf("%q was accepted in an id", ch)
+		}
+	}
+	for _, ch := range "az09" {
+		if !fullID(strings.Repeat("a", 31) + string(ch)) {
+			t.Errorf("%q was refused in a 32-character id", ch)
+		}
+	}
+	for _, ch := range "`{/:@[-_" {
+		if fullID(strings.Repeat("a", 31) + string(ch)) {
+			t.Errorf("%q was accepted in a 32-character id", ch)
+		}
 	}
 }

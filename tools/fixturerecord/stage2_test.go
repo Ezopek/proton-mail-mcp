@@ -17,11 +17,13 @@ import (
 
 // Synthetic: made-up identifiers, an invented person, an invented label.
 const (
-	sent1, reply1, reply2 = "c3ludGgtc2VudC0wMDAxLWFiY2RlZmdoaWpr", "c3ludGgtcmVwbHktMDAwMS1hYmNkZWZnaGlq", "c3ludGgtcmVwbHktMDAwMi1hYmNkZWZnaGlq"
-	labelID, labelName    = "c3ludGgtbGFiZWwtMDAwMS1hYmNkZWZnaGlq", "Synthetic Private Label"
-	nonceBytes            = "\x01\x23\x45\x67\x89\xab"
-	subject               = "fixturerecord 0123456789ab"
+	labelID, labelName = "c3ludGgtbGFiZWwtMDAwMS1hYmNkZWZnaGlq", "Synthetic Private Label"
+	nonceBytes         = "\x01\x23\x45\x67\x89\xab"
+	subject            = "fixturerecord 0123456789ab"
 )
+
+// The ids of the three messages of a run: full message ids (88 characters).
+var sent1, reply1, reply2 = offlineID("c3ludGgtc2VudC0wMDAxLWFiY2RlZmdoaWpr"), offlineID("c3ludGgtcmVwbHktMDAwMS1hYmNkZWZnaGlq"), offlineID("c3ludGgtcmVwbHktMDAwMi1hYmNkZWZnaGlq")
 
 const addressList = `{"addresses":[{"id":"` + m2 + `","email":"` + person + `","display_name":"Dana Synthetic","type":1,"status":1,"order":1,"send":1,"receive":1,"has_keys":true,"end_to_end":true}],"count":1,"total":1}`
 const labelList = `{"labels":[{"id":"` + labelID + `","name":"` + labelName + `","color":"#ff0000","type":1}],"count":1,"total":1}`

@@ -21,6 +21,9 @@ const (
 	errLine   = "Error: something the backend said\n"
 )
 
+// full is a full message id (88 characters) that starts with s.
+func full(s string) string { return s + strings.Repeat("A", 86-len(s)) + "==" }
+
 // mailbox is every command that changes messages, built for two ids, with the
 // action each one prints.
 func mailbox(t *testing.T) map[string]struct {
@@ -41,12 +44,12 @@ func mailbox(t *testing.T) map[string]struct {
 		action string
 	}
 	return map[string]c{
-		"move":        {must(b.Move("Archive", "id-1", "id-2")), "moved"},
-		"label":       {must(b.Label("L", "id-1", "id-2")), "labelled"},
-		"unlabel":     {must(b.Unlabel("L", "id-1", "id-2")), "unlabelled"},
-		"mark read":   {must(b.MarkRead("id-1", "id-2")), "marked_read"},
-		"mark unread": {must(b.MarkUnread("id-1", "id-2")), "marked_unread"},
-		"trash":       {must(b.Trash("id-1", "id-2")), "trashed"},
+		"move":        {must(b.Move("Archive", full("id-1"), full("id-2"))), "moved"},
+		"label":       {must(b.Label("L", full("id-1"), full("id-2"))), "labelled"},
+		"unlabel":     {must(b.Unlabel("L", full("id-1"), full("id-2"))), "unlabelled"},
+		"mark read":   {must(b.MarkRead(full("id-1"), full("id-2"))), "marked_read"},
+		"mark unread": {must(b.MarkUnread(full("id-1"), full("id-2"))), "marked_unread"},
+		"trash":       {must(b.Trash(full("id-1"), full("id-2"))), "trashed"},
 	}
 }
 
@@ -135,7 +138,7 @@ func sendAndReply(t *testing.T) map[string]protoncmd.Command {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply, err := b.Reply("id-1", protoncmd.ReplySpec{Body: "the body"})
+	reply, err := b.Reply(full("id-1"), protoncmd.ReplySpec{Body: "the body"})
 	if err != nil {
 		t.Fatal(err)
 	}
