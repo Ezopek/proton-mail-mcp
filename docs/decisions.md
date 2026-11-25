@@ -234,8 +234,18 @@ are `--output=json` (`text` only for the second read in F1), `--quiet=true`,
 `unlabel`, `mark` and `trash` also take filters, `--all`, `--limit` and `--yes`;
 the builders of the five have none of them (a test allows only the common flags,
 `--profile`, `--into` and `--label`, whatever the values are) and refuse no ids, an
-empty id, an empty folder and an empty label. A message therefore changes only
-because a caller named its id.
+empty id, an empty folder and an empty label. **An id must be a full message id**
+(`ErrNotID` otherwise), by the rule the backend itself uses to tell an id from text
+(`internal/ref/id.go`, `Full`: 60 or more URL-safe base64 characters ending in `==`,
+or exactly 22 of them, or exactly 32 lower-case letters and digits). Anything else
+the backend takes as words to search for, or as a short form to complete from a
+cache of what it has shown (`internal/service/mail/mail.go:410-428`), and would act
+on the message that matches; `reply` is held to the same rule, for the same reason.
+A message therefore changes only because a caller named its id. A consequence for
+tests: the recorded fixtures hold placeholder ids (`id-3`), which these builders
+refuse, so a test of the later tools that replays a recorded change has to answer
+the argument list its own full synthetic ids give (`fakebackend.New` with an inline
+run) rather than look it up in the recording.
 
 **The body is on stdin.** `Send` and `Reply` return a `Command`: the argument list
 with `--body=-` and the text for standard input, together. No body is in an argument
@@ -266,7 +276,8 @@ Stage 2 adds two judgements, both stricter:
 
 - `ParseResult` (move, label, unlabel, mark, trash) accepts only the result object
   of that very command (F8): the right `action`, a `count` that is a number of at
-  least 0 and `dry_run` false (a dry run changed nothing). Any other exit 0 output,
+  least 0 and a `dry_run` that is present and false (a dry run changed nothing; the
+  backend always prints the field, so its absence is an unexpected shape). Any other exit 0 output,
   also valid JSON of another shape, is an error. A result that reached fewer
   messages than were named (`count` below the number of ids) is a success with the
   smaller `count` and `ids`, as the backend prints it; the tool that calls it
@@ -327,10 +338,11 @@ the changed code:
 
 | package | killed | lived | not covered | timed out | efficacy | mutant coverage |
 |---|---|---|---|---|---|---|
-| `internal/protoncmd` | 51 | 0 | 0 | 0 | 100.00% | 100.00% |
-| `internal/protonerr` | 27 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protoncmd` | 79 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 28 | 0 | 0 | 0 | 100.00% | 100.00% |
 
-None survived. A first run of `internal/protonerr` left three mutants not covered
+(Measured again after review round 1 added the full-id rule and the required
+`dry_run`.) None survived. A first run of `internal/protonerr` left three mutants not covered
 (the conditions of `case` lines of a `switch`, which gremlins does not see as
 covered lines); the two functions were written with `if` instead, which says the
 same and is measured. The recorder (`tools/fixturerecord`) is neither command-building nor error-mapping
