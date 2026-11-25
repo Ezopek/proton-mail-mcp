@@ -370,4 +370,5 @@ same conversation (the check before the send was made in memory).
 
 Hand it over as the other runs are: copy `recorded-stage3/` to
 `testdata/backend/v5.6.0/recorded-stage3/`, commit it on a branch named
-`<ISSUE-ID>-recorded-stage3-fixtures` and open a pull request.
+`<ISSUE-ID>-recorded-stage3-fixtures` and push the branch. Do not open a pull
+request: the next pull request takes the commit in.

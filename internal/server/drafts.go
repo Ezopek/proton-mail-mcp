@@ -29,7 +29,7 @@ func (b *backend) addDraftTools(s *mcp.Server) {
 	}, b.saveReplyDraft)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "send_draft",
-		Description: "Send an existing draft, named by its full id as save_draft or save_reply_draft returned it, exactly as it is saved: if it was edited in a Proton app, the edited version goes. It goes out at once when the tool is called: the server does not ask for a confirmation, so check the draft first. Returns the id of the sent message. If the outcome is unknown the error says so: the message may have been sent, so check the Sent folder before trying again.",
+		Description: "Send an existing draft, named by its full id as save_draft or save_reply_draft returned it, exactly as it is stored in Drafts. It goes out at once when the tool is called: the server does not ask for a confirmation, so check the draft first. Returns the id of the sent message. If the outcome is unknown the error says so: the message may have been sent, so check the Sent folder before trying again.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 	}, b.sendDraft)
 }

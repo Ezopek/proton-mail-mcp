@@ -1,8 +1,7 @@
 # Decisions
 
 Decisions made for stage 1 (the read-only mail tools), stage 2 (mailbox
-changes, send and reply) and the first part of stage 3 (the commands for drafts,
-no tools yet), with the reasons and what was given up. Findings F1 to F13 come
+changes, send and reply) and stage 3 (drafts, also as replies in the thread), with the reasons and what was given up. Findings F1 to F13 come
 from reading the source of the pinned backend; they are facts the tools must
 respect.
 
@@ -79,12 +78,23 @@ server never passes `--force`. There is no lock and no numbering in the server
   attachments). The five that change messages take ids and the one value they
   apply, and a test fails if any other property appears; the name of the folder is
   `into` so that it cannot be taken for the filter of `list_messages`. There is no
-  tool for delete, empty, drafts or settings, and a test fails if a name suggests
-  one. The change tools are annotated not destructive; send and reply are open-world.
+  tool for delete, empty or settings, and a test fails if a name suggests one. The
+  change tools are annotated not destructive; send and reply are open-world.
   Operator decisions of 2026-11-24: mailbox changes happen without asking, there is
   no permanent delete, and the confirmation before a send is a soft rule of the
   client's skill, not a gate of the server: no approval step, preview token,
   permission file or cap.
+  Stage 3 adds three (EZO-543, in `internal/server/drafts.go`): `save_draft` (the
+  properties of `send_message`), `save_reply_draft` (the properties of
+  `reply_to_message`) and `send_draft` (id). A test lists exactly these three as the
+  tools whose names contain "draft", and still fails on any name for delete (a draft
+  included), empty or settings. There is no tool to list, edit or delete a draft: a
+  draft the server saves stays until it is sent or deleted in a mail app; editing an
+  existing draft is out of scope. The save tools are annotated not destructive and
+  not open-world (nothing leaves the account); `send_draft` is open-world, as send
+  is. Sending a draft has no gate of the server either, by the same decision.
+  Message and draft ids are the full ids earlier tools returned: the builders refuse
+  anything else (F4) before the backend is started.
 - **What a change tool returns.** `{"action","requested","changed","changed_ids",
   "not_changed_ids","complete","warning"}`: `changed` is the backend's own count,
   `changed_ids` the ids it named that were asked for, `not_changed_ids` the asked
@@ -94,7 +104,12 @@ server never passes `--force`. There is no lock and no numbering in the server
   messages it did reach have changed. A run that confirms no asked id (count 0, or
   ids that are all unasked) is an error. Send and reply return `{"action":"sent",
   "id"}`; their errors are those of `ParseSend`, the unknown outcome included. A
-  failed send is never repeated by the server.
+  failed send is never repeated by the server. The save tools return `{"action":
+  "created" or "saved", "id"}` with the id of the draft (errors of `ParseDraftCreated`
+  and `ParseDraftSaved`, never the unknown outcome); `send_draft` returns `{"action":
+  "sent", "id"}` with the id of the sent message, which is the draft's own id
+  (F12, F13), and its errors are those of `ParseSendDraft`, the unknown outcome
+  included.
 - **Answers are the backend's JSON**, passed through as the first JSON value of
   stdout, with two exceptions: `list_folders_labels` is
   `{"folders": <folders list>, "labels": <labels list>}` (two runs), and
@@ -244,8 +259,9 @@ server never passes `--force`. There is no lock and no numbering in the server
   So a draft made by the pinned binary does carry the parent that an IMAP draft
   lacks (EZO-467). The source only proves that `ParentID` is sent; that Proton puts
   the draft in the conversation of its parent is the server's behaviour, which the
-  stage-3 recording shows (the same `conversation_id` on the message and on its reply
-  draft, before and after the send). `messages get` and `messages list` print
+  stage-3 recording shows by `conversation_id` (pending check 12: the sent message,
+  the reply sent from a reply draft and the reply-all draft report one; the first
+  reply draft was read the same way before the send). `messages get` and `messages list` print
   `conversation_id` (`internal/service/mail/mail.go:108`, `:165`), so no command
   has to be added to read the thread.
 - **F12. `drafts send` keeps the thread, and a failed draft can be left behind.**
@@ -535,16 +551,28 @@ settled as far as the fixtures prove it; what they do not prove is in check 10.
     body of the message that arrives (F6 is from the source; the recording does not
     keep what was delivered).
 
-Stage 3, part 1 (nothing recorded yet; `fixturerecord --stage3`, see
-[recording.md](recording.md)). The recording has to settle:
+Recorded on the test account (`testdata/backend/v5.6.0/recorded-stage3/`, ten runs,
+nine entries, since the read of the first reply draft after it was sent has the
+argument list of the read before it; all exit 0, leak lint clean, the recorder's own
+check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`, see
+[recording.md](recording.md)). Used by the tool tests in `internal/server/drafts_test.go`.
 
-11. That the argument lists of `drafts create`, `reply --draft` (also with
+11. **Settled:** the argument lists of `drafts create`, `reply --draft` (also with
     `--everyone`) and `drafts send` are accepted with `--no-input=true` and no
-    `--yes`, and exit 0: only the offline recording, which shows that they parse
-    (exit 2, "not signed in"), exists.
-12. **That the reply draft is in the thread** (F11): `conversation_id` of the sent
-    message, of both reply drafts and, after `drafts send`, of the sent reply are
-    the same. The recorder checks this before it sends the draft and stops if it
-    does not hold; the person also looks at it in the app.
-13. That the text on stdin is the body of the draft that is made, and that the
-    attachment is on it: not shown by the fixtures (as for check 10).
+    `--yes`, and exit 0: none asked. The output of each is the object of F8 with
+    `kind` `draft` (`action` `created` or `saved`) or, for `drafts send`, `kind`
+    `message` and the id of the draft.
+12. **Settled by `conversation_id`, not by eye in the app** (F11): the sent message,
+    the reply sent from the first reply draft and the reply-all draft report one
+    `conversation_id`; the plain draft is a separate conversation. The recorder
+    checked this before it sent the draft, and it was checked again, independently,
+    with the pinned CLI on the account. What the Proton apps show (a thread of three
+    entries with the draft inside it) was **not** looked at: it was not possible from
+    where the recording ran. The fixtures hold the same placeholder for the message,
+    the reply-all draft and the sent reply (one read of the first reply draft is kept,
+    the one after the send).
+13. **Partly settled:** the message, both reply drafts and the plain draft carry the
+    attachment (checked with the pinned CLI on the account, not by the fixtures,
+    which keep no attachment path). Not shown by the fixtures: that the text on stdin
+    is the body of the draft that is made (as for check 10). Not covered: a draft with
+    `--from`, with Cc or Bcc, or edited in an app before `drafts send`.

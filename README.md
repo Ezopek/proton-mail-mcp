@@ -1,14 +1,15 @@
 # proton-mail-mcp
 
 A stdio [MCP](https://modelcontextprotocol.io) server that lets an MCP client
-read a Proton Mail account, change its messages and send mail from it. It is a thin layer over the official
+read a Proton Mail account, change its messages, save drafts in it and send mail from it. It is a thin layer over the official
 [`proton-cli`](https://github.com/roman-16/proton-cli) command line, which does
 the talking to Proton: the server starts that executable for each tool call and
 returns what it printed.
 
-Stage 2, the current one, reads, moves, labels, marks and trashes messages, and
-sends and replies with attachments. **A send goes out at once**; read "What it
-will not do" below. Drafts are not there yet.
+It reads, moves, labels, marks and trashes messages, sends and replies with
+attachments, and saves drafts, also as replies that sit in the thread of the
+message they answer, so that they can be finished in the Proton apps. **A send,
+and the send of a draft, go out at once**; read "What it will not do" below.
 
 ## Tools
 
@@ -22,7 +23,7 @@ Reading:
 | `list_addresses` | the account's sender addresses |
 | `download_attachments` | save the attachments of one message (`id`) into the download directory: every one that is not inline, or those named in `names`; returns the absolute paths |
 
-Changing and sending. A message is always named by its **full id**, exactly as
+Changing, drafting and sending. A message or a draft is always named by its **full id**, exactly as
 `list_messages` or `get_message` returned it; a subject, a sender or a shortened
 id is refused before anything runs.
 
@@ -35,14 +36,18 @@ id is refused before anything runs.
 | `trash_messages` | move the messages `ids` to the trash |
 | `send_message` | send a new message: `to`, `cc`, `bcc` (at least one address in all), `subject`, `body`, optional `from` and `attachments` (paths of local files) |
 | `reply_to_message` | reply to the message `id` in its thread: `body`, optional `from`, `attachments` and `all` (reply to everyone who was on it) |
+| `save_draft` | save a new message as a draft, without sending it: the properties of `send_message`; returns the id of the draft |
+| `save_reply_draft` | save a reply to the message `id` as a draft in the thread of that message, without sending it: `body`, optional `from`, `attachments` and `all`; returns the id of the draft |
+| `send_draft` | send the draft `id`, as it is stored in Drafts; returns the id of the sent message |
 
 Each of the five tools that change messages reports which ids the backend
 changed. If it changed fewer than were asked, or did not say which, the result has
 `"complete": false`, lists `not_changed_ids` and says so in `warning`; if it
-confirmed none, the tool returns an error. `send_message` and `reply_to_message`
-return the id of the new message. If a send fails after the request may have gone
-out, the error says the message may have been sent, and to look in the Sent folder
-before trying again.
+confirmed none, the tool returns an error. `send_message`, `reply_to_message`
+and `send_draft` return the id of the new message, and the two save tools the id of
+the draft, which is what `send_draft` takes. A saved draft can be opened and edited in the
+Proton apps. If a send fails after the request may have gone out, the error says
+the message may have been sent, and to look in the Sent folder before trying again.
 
 No tool takes a command or a provider, and none chooses where a file is written.
 The one path a tool takes is a file to attach.
@@ -117,23 +122,32 @@ directory is left as it is.
 
 - **It never deletes for good, empties anything or changes a setting.** The
   backend commands the server can start are fixed in `internal/protoncmd`: the
-  reads above, move, label, unlabel, mark read and unread, trash, send and reply.
-  There is no way to name another command, so there is no permanent delete, no
-  emptying of the trash or of spam, no draft, and no change of a setting, a
-  folder, a label or the account, and nothing touches Calendar, Contacts or Drive.
-  Trash moves messages to the account's trash, where Proton keeps them for a time.
-- **A send goes out at once.** When `send_message` or `reply_to_message` is
-  called, the message is sent: the server has no confirmation step and no limit on how
+  reads above, move, label, unlabel, mark read and unread, trash, send, reply, and
+  for drafts the save of a draft, the save of a reply draft and the send of a draft.
+  There is no way to name another command, so there is no permanent delete (a draft
+  included), no emptying of the trash or of spam, no listing or editing of a draft,
+  and no change of a setting, a folder, a label or the account, and nothing touches
+  Calendar, Contacts or Drive. **A draft the server saves stays in Drafts until it
+  is sent or deleted in the mail app.** Trash moves messages to the account's
+  trash, where Proton keeps them for a time.
+- **A send goes out at once.** When `send_message`, `reply_to_message` or
+  `send_draft` is called, the message is sent: the server has no confirmation step and no limit on how
   many messages it sends. Whether to ask first is for the
   client, or for you. Mailbox changes are made the same way, without asking.
+- **A reply draft is saved inside the thread of the message it answers.** The
+  backend gives the draft the message as its parent, which is what keeps it in the
+  conversation, and `send_draft` sends that very draft, so the reply keeps the
+  thread. The thread was confirmed by the conversation id the backend reports, not
+  by looking at it in the Proton app.
 - **Trash, move, label and mark name messages by id only.** There is no filter,
   no "all messages" and no rule that chooses messages: the five tools take a list
   of full ids and the one value they apply. A message changes only because its id
   was named.
-- **Attachments to send can be any file the server's user can read.** The path is
+- **Attachments can be any file the server's user can read.** The path is
   passed to the backend as given, with no restriction on the directory, so a
-  client that can call `send_message` can send any such file to any address. A
-  file that is missing or unreadable is an error and nothing is sent.
+  client that can call `send_message` or `save_draft` can put any such file on a
+  message to any address. A file that is missing or unreadable is an error and
+  nothing is saved or sent.
 - **Reading a message does not act on it.** Every `messages get` runs with
   `--dry-run`, because the backend would otherwise answer a calendar invitation
   found in the message by changing your calendar.
