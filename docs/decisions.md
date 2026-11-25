@@ -1,9 +1,10 @@
 # Decisions
 
-Decisions made for stage 1 (the read-only mail tools) and stage 2 (mailbox
-changes, send and reply), with the reasons and what was given up. Findings F1 to
-F10 come from reading the source of the pinned backend; they are facts the tools
-must respect.
+Decisions made for stage 1 (the read-only mail tools), stage 2 (mailbox
+changes, send and reply) and the first part of stage 3 (the commands for drafts,
+no tools yet), with the reasons and what was given up. Findings F1 to F13 come
+from reading the source of the pinned backend; they are facts the tools must
+respect.
 
 ## Language and tools
 
@@ -231,10 +232,54 @@ server never passes `--force`. There is no lock and no numbering in the server
   `answer.go:63-64`). `--everyone` adds the original's Cc and Bcc. Both work on a
   message in the Sent folder, which is what the recorder replies to.
 
+- **F11. A reply draft is in the thread of the message it answers.** `messages
+  reply --draft` is `answerCmd` (`internal/cli/mail/compose.go:416-458`, the
+  `--draft` flag is at `:451`): it builds the answer with `Answer`, which sets
+  `ParentID: raw.ID` and `Action` (reply or reply-all) on the content
+  (`internal/service/mail/answer.go:111-112`), and then `saveDraft` (`compose.go:
+  342-352`) calls `DraftCreate`, which sends them in the body of
+  `POST /mail/v4/messages` (`drafts.go:161-166`). The comment at
+  `internal/service/mail/compose.go:23-24` says that this is what makes the
+  server write `In-Reply-To` and `References` and flag the parent as replied to.
+  So a draft made by the pinned binary does carry the parent that an IMAP draft
+  lacks (EZO-467). The source only proves that `ParentID` is sent; that Proton puts
+  the draft in the conversation of its parent is the server's behaviour, which the
+  stage-3 recording shows (the same `conversation_id` on the message and on its reply
+  draft, before and after the send). `messages get` and `messages list` print
+  `conversation_id` (`internal/service/mail/mail.go:108`, `:165`), so no command
+  has to be added to read the thread.
+- **F12. `drafts send` keeps the thread, and a failed draft can be left behind.**
+  `drafts send` is `draftsSendCmd` (`internal/cli/mail/drafts.go:160-203`): it
+  loads the stored draft (`DraftLoad`) and `SendDraft` posts the packages to
+  `POST /mail/v4/messages/<the draft's own id>` (`send.go:68`) with only
+  `Packages`, `ExpirationTime`, `DeliveryTime` and `ExpiresIn`. It makes no new
+  message and does not touch `ParentID`; the draft, with the conversation it was
+  given, is what is sent. (`messages send` and `reply` instead make a new draft and
+  send that one, `send.go:13-26`.) A failure of `drafts send` leaves the draft in
+  Drafts. **What a failed `drafts create` or `reply --draft` can leave:** `DraftCreate`
+  posts the draft first and uploads each attachment after it (`internal/service/mail/drafts.go:147-202`).
+  If an upload fails it asks Proton to delete the new draft and ignores the answer
+  (`discard`, `:284-289`), so a failed delete leaves a draft with some of its
+  attachments, or none. A draft is also left when the process is killed between the
+  post and the upload, and when the connection fails after the post went out and the
+  draft was made (the post is not repeated, F9). A run that exited 0 and printed
+  nothing usable was a run that made the draft. None of these sends anything.
+- **F13. What the three commands print, and that none asks.** In JSON each prints the
+  object of F8: `drafts create` `{"action":"created","kind":"draft"}` with the id
+  of the new draft, `reply --draft` `{"action":"saved","kind":"draft"}` with the id of
+  the new draft (both end in `kit.Create`, `internal/cli/kit/invoke.go:420-435`, which
+  asks nothing) and `drafts send` `{"action":"sent","kind":"message"}` with the id of the
+  draft it sent, which is the same id (`drafts.go:193`, `EmitIDs`). `drafts
+  send` ends in `kit.Mutate` (`invoke.go:337-358`), which asks only when the action
+  cannot be undone or the user's own confirmation policy says so; `sent` is
+  `Ordinary` (`internal/ui/result.go:56`), so with no such policy there is no question
+  and the builders have no `--yes`. A policy that asks makes the backend exit 1
+  (`--no-input`), one that refuses exit 6, both before anything is sent.
+
 ## Command map
 
 `internal/protoncmd` is the only place an argument list is built. The map has
-fifteen entries, all in the `mail` app. Seven read: `messages list` (also the
+eighteen entries, all in the `mail` app. Seven read: `messages list` (also the
 search, with `--keyword`), `messages get` (JSON), `messages get` (text body),
 `settings folders list`, `settings labels list`, `settings addresses list` and
 `messages attachments download`. Eight are stage 2 (added by EZO-533):
@@ -242,12 +287,20 @@ search, with `--keyword`), `messages get` (JSON), `messages get` (text body),
 (`--label=`), `messages mark read` and `messages mark unread`, `messages trash`,
 `messages send` (`--from`, `--to`, `--cc`, `--bcc`, `--subject`, `--body=-`,
 `--attach`) and `messages reply` (`--from`, `--body=-`, `--attach`, `--everyone=true`,
-the message after `--`). The flag names are the ones in the recorded help of the
+the message after `--`). Three are stage 3 (EZO-539): `drafts create` (the flags of
+`messages send`; `DraftCreate`), `messages reply --draft=true` (the flags of
+`messages reply` and `--draft=true`; `ReplyDraft`, a name of its own with the path of
+`reply`, as the text read of a message has the path of `get`) and `drafts send` (the
+draft after `--` and no flag of its own; `DraftSend`). The flag names are the ones in the recorded help of the
 pinned binary, and a test checks every flag a builder emits against it. There is
-no way to name any other command: nothing in the map deletes, empties, makes a
-draft, forwards, stars, answers an invitation, marks a message phishing or
-legitimate, or changes a setting other than by the three lists (the tests fail if
-one appears). Every flag value is `--flag=value`, every positional value follows
+no way to name any other command: nothing in the map deletes, empties, lists or
+changes a draft (`drafts delete`, `list` and `update` are not in it), forwards,
+stars, answers an invitation, marks a message phishing or legitimate, or changes a
+setting other than by the three lists. The map-exclusion test allows exactly `drafts
+create` and `drafts send` among the `drafts` commands and `create` nowhere else, and
+fails for `drafts delete`, any other `drafts` command, a `delete` or `empty`, or a
+`settings` command other than the three lists; a second test runs the same check on
+synthetic maps that hold each of them and needs it to fail. Every flag value is `--flag=value`, every positional value follows
 `--`, and there is no shell. Every `messages get` has `--dry-run=true` (it would
 otherwise record an answer to an invitation in the user's calendar); `--dry-run`
 is added in one function and is absent from every other command. The common flags
@@ -272,14 +325,30 @@ ids of the changed messages by full synthetic ids in the argument lists and in t
 outputs, and answer from those runs (`fakebackend.New` with inline runs); a test
 checks that every recorded run was started.
 
-**The body is on stdin.** `Send` and `Reply` return a `Command`: the argument list
+**The body is on stdin.** `Send`, `DraftCreate`, `Reply` and `ReplyDraft` return a `Command`: the argument list
 with `--body=-` and the text for standard input, together. No body is in an argument
 list, whatever it holds (a test with a body that looks like a flag, and the fake
 backend's log of argv and stdin). A send needs a subject, a body and one address in
 To, Cc or Bcc; a reply needs a message and a body; an empty value anywhere is
-refused. Recipients of a reply are the backend's to derive (F10). Not offered: `--eml`,
+refused. `DraftCreate` refuses exactly what `Send` refuses, so a draft always has a
+subject, a body and an address: the backend would make a draft with none of them
+(`compose.go`), but `drafts send` refuses one with no recipient, and a draft the
+server's own tool makes should be sendable as it stands (the rule can be loosened
+later, in one place). Recipients of a reply are the backend's to derive (F10).
+**A reply draft has a builder of its own.** `ReplyDraft` always has `--draft=true` and
+`Reply` never has it; `ReplySpec` has no field for it, so that no value can turn a
+draft into a sent message or back, and the error mapping below refuses the result
+of one for the other. **A draft is named by a full id** for `drafts send` and for the
+message a reply draft answers (`ErrNotID` otherwise): the backend takes anything
+else as words to search for in the Drafts folder (`ResolveDraft`,
+`drafts.go:93-103`) and would send the draft that matches. None of the three has
+`--yes`, a filter flag or `--all`, and none has `--send-at`, `--expires`, a password
+for recipients outside Proton or `--dry-run`; a test checks the flags of every
+argument list built from hostile values. Not offered: `--eml`,
 `--html`, `--attach-inline`, `--send-at`, `--expires`, any password for recipients,
-`--request-receipt`, `--no-quote`, `--no-signature` and `--draft`.
+`--request-receipt`, `--no-quote`, `--no-signature`, `--draft` on send and on reply
+that sends, and, for drafts, `drafts update` (editing is for the phone), `drafts
+delete` (there is no permanent delete) and `drafts list`.
 
 **Attachments are any local file.** Each `--attach=` is passed exactly as given,
 with no restriction on the directory and no check that the file exists (EZO-467 D4);
@@ -324,6 +393,28 @@ Stage 2 adds two judgements, both stricter:
   place to look, not the only one (see the note about the draft in F9). The cost of the choice: a failure
   that happened before the request (the connection was down from the start) is also
   reported as unknown, and the person checks Sent for nothing.
+
+Stage 3 (EZO-539) adds two more:
+
+- `ParseDraftCreated` (`drafts create`, `action` `created`) and `ParseDraftSaved`
+  (`messages reply --draft`, `saved`) accept the result of that very command, with
+  `count` 1 and one non-empty id, and nothing else: not `sent` (what a reply prints
+  when `--draft` was lost), not the other one of the two, not a dry run, not two ids.
+  Every failure of either is a plain error of the usual kinds (2 authentication, 3 not
+  found, 5 network, the rest other with the code), **never** "outcome unknown": nothing
+  was sent, and the worst a failure leaves is a draft in Drafts (F12). The source gives
+  a reason to say so but not a reason to treat it as unknown, because a retry makes
+  a second draft, which does no harm and is deleted in the mail app; an unknown outcome
+  would suggest a message may have gone. The message is the plain one, with the
+  `Error:` line of the backend.
+- `ParseSendDraft` (`drafts send`) is `ParseSend` with one more check: the one id
+  in the result must be the id of the draft that was asked to be sent (F13). Every
+  failure that may come after the request to send went out (exit 5, 7, 130, any other
+  code, a killed run, an exit 0 that cannot be read, **a result for another id**) is
+  the unknown outcome, whose message says the message may have been sent and to check
+  the Sent folder before trying again (the draft stays in Drafts if it was not sent,
+  F12); 1, 2, 3, 4, 6 and 8 are plain errors, for the reasons in F9. Nothing is
+  repeated by the server. Given no id to check against it accepts no result.
 
 ## Facts found while building this
 
@@ -374,6 +465,21 @@ same and is measured. The recorder (`tools/fixturerecord`) is neither command-bu
 code and is not part of this measure; its stage-2 steps are covered by
 `tools/fixturerecord/stage2_test.go` (the exact command sequence, ids, stdin and a
 failure at every step).
+
+Stage 3, part 1 (EZO-539, 2026-11-25, the same gremlins v0.6.0 and flags, Go 1.27.3,
+installed from the release archive, SHA-256 checked as above) on the changed code:
+
+| package | killed | lived | not covered | timed out | efficacy | mutant coverage |
+|---|---|---|---|---|---|---|
+| `internal/protoncmd` | 80 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 34 | 0 | 0 | 0 | 100.00% | 100.00% |
+
+None survived and none was left uncovered. The recorder's stage-3 run is not part of
+this measure (as for stage 2); its steps are covered by
+`tools/fixturerecord/stage3_test.go`: the exact command sequence, the ids, the
+input, a failure at every step, an answer that is not the result of its command, a
+reply draft that is not in the thread, a sent reply that left it, and what survives
+the scrubber.
 
 ## Tests waiting for a test account
 
@@ -427,3 +533,17 @@ settled as far as the fixtures prove it; what they do not prove is in check 10.
     outcome comes from the source, F9), and that the text given on stdin is the
     body of the message that arrives (F6 is from the source; the recording does not
     keep what was delivered).
+
+Stage 3, part 1 (nothing recorded yet; `fixturerecord --stage3`, see
+[recording.md](recording.md)). The recording has to settle:
+
+11. That the argument lists of `drafts create`, `reply --draft` (also with
+    `--everyone`) and `drafts send` are accepted with `--no-input=true` and no
+    `--yes`, and exit 0: only the offline recording, which shows that they parse
+    (exit 2, "not signed in"), exists.
+12. **That the reply draft is in the thread** (F11): `conversation_id` of the sent
+    message, of both reply drafts and, after `drafts send`, of the sent reply are
+    the same. The recorder checks this before it sends the draft and stops if it
+    does not hold; the person also looks at it in the app.
+13. That the text on stdin is the body of the draft that is made, and that the
+    attachment is on it: not shown by the fixtures (as for check 10).

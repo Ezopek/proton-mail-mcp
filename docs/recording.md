@@ -34,7 +34,7 @@ go run ./tools/fixturerecord --out recorded NAME
 
 It first checks that the executable is the locked one, then runs only commands of
 the command map, built by `internal/protoncmd`. This default run uses the read
-commands (stage 1); `--stage2` is a different run, described [below](#stage-2-sending-and-changing-messages):
+commands (stage 1); `--stage2` and `--stage3` are different runs, described [below](#stage-2-sending-and-changing-messages) and [further on](#stage-3-drafts-and-threaded-replies):
 
 - the three settings lists (folders, labels, addresses);
 - a list of the inbox (5 messages) and a search (`--keyword=invoice` in all folders,
@@ -254,3 +254,120 @@ its argument list up in this set and answers it with a synthetic run.
 Hand it over as the default run is: copy `recorded-stage2/` to
 `testdata/backend/v5.6.0/recorded-stage2/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage2-fixtures` and open a pull request.
+
+## Stage 3: drafts and threaded replies
+
+`--stage3` records the commands for drafts. **It sends two messages and leaves
+drafts in the account's Drafts folder that nothing here can delete**, so read this
+before you run it. Run it only on a dedicated test account, signed in to a profile,
+never on a personal account.
+
+### What it needs
+
+- Everything in "What you need" above, except the messages: this run reads only
+  the messages it makes.
+- An address that can send: the first enabled address of `settings addresses list`
+  that can send (normally the primary one). The run sends to that same address and
+  to nobody else.
+- No confirmation policy of your own that makes the backend ask or refuse (a
+  `PROTON_CONFIRM` or a `confirm:` entry in the config file that covers mutations or
+  `mail`): the run never answers a question for you.
+- A label is not needed; this run does not use one.
+
+### The command
+
+```sh
+go run ./tools/fixturerecord --stage3 --out recorded-stage3 NAME
+```
+
+It prints the subject of its messages first, `fixturerecord ` and twelve random
+hexadecimal digits, new for every run; search for them to find what it made.
+`--stage3` cannot be combined with `--stage2`, `--offline` or `--label`.
+
+### What it does to the account, in order
+
+Ten runs of the backend, each built by `internal/protoncmd`, and every id it acts on
+is one its own runs printed:
+
+1. Reads the account's addresses. Nothing is changed.
+2. **Saves a draft** (`drafts create`) to the account's own address, with the
+   subject followed by ` draft`, one fixed line as its body (given on standard
+   input) and one attachment, `fixturerecord-attachment.txt`, a file of one line
+   that the run creates in a temporary directory of its own and deletes at the end.
+3. **Sends** one message from the account to its own address (`messages send`):
+   the subject, a fixed line and the same attachment.
+4. **Saves a reply to it as a draft** (`messages reply --draft`) with a fixed line
+   and the attachment, and **saves a second one that replies to everyone**.
+5. **Reads** the sent message and both reply drafts (`messages get`, always with
+   `--dry-run=true`) and compares their `conversation_id`. If the three are not one
+   conversation, or a read shows none, the run stops here: **nothing more is sent**.
+6. **Sends the first reply draft** (`drafts send`), which has to print the id of the
+   draft it was given.
+7. **Reads it again**, which has to be in the same conversation as the message it
+   answers.
+
+Nothing is moved, labelled, marked or trashed. There is no `--yes`, no schedule, no
+filter and no delete in any of the runs.
+
+### What it leaves on the account
+
+Nothing it makes can be deleted by it: there is no delete in the command map.
+
+- **In Drafts, two drafts:** the one saved in step 2 (not a reply to anything) and
+  the second reply draft of step 4 (the reply to everyone), which stays a draft in
+  the conversation of the first message.
+- **In Sent, two messages:** the one of step 3 and the reply of step 6, which was
+  the first reply draft; sending moves a draft out of Drafts. Proton keeps a message
+  an account sends to itself as one copy, in Sent, so nothing arrives in the inbox.
+- Nothing in the trash, no label and no folder changed.
+
+Delete the two drafts and the two messages in the mail app when you are done, if you
+want the account as it was; they carry the subject printed at the start.
+
+### What to check by eye in the Proton app
+
+The `conversation_id` the run compares is what the backend reports; the app is the
+place to see that the thread is a thread, before you hand the fixtures over:
+
+- Open the message in Sent with the printed subject. Its conversation shows **three**
+  entries: that message, the reply that was sent, and the reply to everyone **as a
+  draft inside the same conversation**, not a separate item.
+- In Drafts, the standalone draft is there with the attachment and is not in that
+  conversation; the reply draft in the conversation has the attachment too.
+- The sent reply has the original quoted below its text and its subject starts with
+  `Re:`.
+
+If a reply draft is a separate conversation in the app, even though the run
+succeeded, do not hand the fixtures over; say what you saw.
+
+### If a step fails
+
+Nothing is written to `--out`: the output is scrubbed, linted and written only when
+all ten runs have succeeded. **The account is not rolled back**: whatever was saved or
+sent before the failure stays. The run stops at the first failure and runs nothing
+after it. A send (step 3) or a send of a draft (step 6) that fails after the request
+went out says that the message may have been sent: look in Sent before you run again
+(and in Drafts: a draft that was not sent is still there). A save that fails can
+still have left a draft, with some of its attachments or none (F12 in
+[decisions.md](decisions.md)); look in Drafts.
+
+### What it writes
+
+`recorded-stage3/fixtures`, as in the other runs: the same scrubber and leak lint,
+and every identifier (a draft's, a message's, a conversation's), the subject, the
+address and the file name becomes a numbered placeholder that does not depend on the
+original value. The same conversation keeps the same placeholder wherever it is read,
+so a fixture shows that the sent message, the reply draft and the sent reply are one
+conversation: the `conversation_id` placeholder of those reads is the same and is not
+the placeholder of any message. What `drafts create` and `reply --draft` print is
+`{"action","count","dry_run","kind","ids","name"}` with `action` `created` or `saved`,
+`kind` `draft`; `drafts send` prints `action` `sent`, `kind` `message` and the id of the
+draft. The recording holds nine entries, not ten: a fixture is keyed by its argument
+list, and the read of the first reply draft after it was sent has the list of the read
+before it, so it replaces it. What is kept is the read of the sent reply, in its
+conversation, and the read of the reply to everyone, which stayed a draft in the
+same conversation (the check before the send was made in memory).
+
+Hand it over as the other runs are: copy `recorded-stage3/` to
+`testdata/backend/v5.6.0/recorded-stage3/`, commit it on a branch named
+`<ISSUE-ID>-recorded-stage3-fixtures` and open a pull request.
