@@ -7,7 +7,9 @@ package protonerr
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -24,6 +26,9 @@ const (
 	Other       Kind = "other"
 	EmptyOutput Kind = "empty-output"
 	BadOutput   Kind = "bad-output"
+	// OutcomeUnknown is a send or a reply that may have been submitted before it
+	// failed, or whose success could not be read. See ParseSend.
+	OutcomeUnknown Kind = "outcome-unknown"
 )
 
 // Error is a failed run.
@@ -50,9 +55,22 @@ func (e *Error) what() string {
 	case EmptyOutput:
 		return "proton exited 0 but printed nothing"
 	case BadOutput:
-		return "proton exited 0 but its output is not JSON"
+		return "proton exited 0 but its output is not JSON of the expected shape"
+	case OutcomeUnknown:
+		return fmt.Sprintf("the outcome of the send is unknown (%s): the message may have been sent; check the Sent folder before trying again", e.how())
 	}
 	return fmt.Sprintf("proton failed with exit code %d (%s)", e.Code, codeName(e.Code))
+}
+
+// how says, for an unknown outcome, what the run did.
+func (e *Error) how() string {
+	switch {
+	case e.Code == 0:
+		return "proton exited 0 but its output could not be read"
+	case e.Code < 0:
+		return "proton was stopped before it finished"
+	}
+	return fmt.Sprintf("proton exited with code %d", e.Code)
 }
 
 // codeName names the exit codes that map to Other.
@@ -147,4 +165,76 @@ func firstErrorLine(stderr []byte) string {
 		return noMessage
 	}
 	return first
+}
+
+// Result is the object a command that changes things prints (the backend's
+// "result": action, count, dry_run, kind, ids, name).
+type Result struct {
+	Action string
+	// Count is how many things the change reached. For a change of several messages
+	// it can be below the number asked for: the backend then exits 0, names the ones
+	// it refused only on stderr, and lists in IDs the ones it changed.
+	Count int
+	IDs   []string
+	Name  string
+}
+
+// ParseResult judges one finished run of a command that changes things and
+// prints its result as JSON. Besides what Parse refuses, it refuses JSON that is
+// not a result of the given action, and a result of a dry run, which changed
+// nothing.
+func ParseResult(code int, stdout, stderr []byte, action string) (Result, error) {
+	v, err := Parse(code, stdout, stderr)
+	if err != nil {
+		return Result{}, err
+	}
+	var r struct {
+		Action string   `json:"action"`
+		Count  *int     `json:"count"`
+		DryRun bool     `json:"dry_run"`
+		IDs    []string `json:"ids"`
+		Name   string   `json:"name"`
+	}
+	if v[0] != '{' || json.Unmarshal(v, &r) != nil || r.Action != action || r.Count == nil || *r.Count < 0 || r.DryRun {
+		return Result{}, &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
+	}
+	return Result{Action: r.Action, Count: *r.Count, IDs: r.IDs, Name: r.Name}, nil
+}
+
+// notSubmitted are the exit codes of a send that failed before Proton accepted
+// the message, or that Proton answered with a refusal: 1 (a mistake in the
+// command, or a client error of the API), 2 (not signed in, or the session was
+// refused), 3 (no such message or address), 4 (ambiguous, or a conflict), 6
+// (refused by the confirmation policy) and 8 (unsupported). Every one of them is
+// decided before the request to send goes out, or by an answer to it that says
+// no.
+var notSubmitted = []int{1, 2, 3, 4, 6, 8}
+
+// ParseSend judges one finished run of "messages send" or "messages reply",
+// which print the result "sent" for one message. It is stricter than
+// ParseResult about what it may call a failure, because a failure after the
+// request to send went out leaves the message possibly sent: the network failed
+// or timed out after the request (exit 5, which is also the answer to a server
+// error or a limit), the backend failed on something it did not expect (exit 7),
+// it was interrupted (130) or killed (a negative code), it exited with a code it
+// does not use, or it exited 0 and printed something unreadable. All of those are
+// OutcomeUnknown, whose message says to check the Sent folder before trying
+// again. Only a failure of a kind that happens before the request, or that is a
+// refusal by Proton, is a plain error.
+func ParseSend(code int, stdout, stderr []byte) (Result, error) {
+	r, err := ParseResult(code, stdout, stderr, "sent")
+	if err == nil && (r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
+		err = &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
+	}
+	if err == nil {
+		return r, nil
+	}
+	if slices.Contains(notSubmitted, code) {
+		return Result{}, err
+	}
+	var e *Error
+	if errors.As(err, &e) {
+		return Result{}, &Error{Kind: OutcomeUnknown, Code: code, Line: e.Line}
+	}
+	return Result{}, err
 }
