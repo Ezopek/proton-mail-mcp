@@ -280,11 +280,19 @@ func (r *Recorder) Record(argv []string, stdout, stderr []byte, exit int) error 
 		}
 		scrubbed = nil
 	}
+	sOut, err := r.sc.scrubNumbers(string(scrubbed))
+	if err != nil {
+		return err
+	}
+	sErr, err := r.sc.scrubNumbers(string(stderr))
+	if err != nil {
+		return err
+	}
 	var texts []text
 	for _, a := range argv {
 		texts = append(texts, text{a, modeArgv})
 	}
-	texts = append(texts, text{string(scrubbed), modeOf(string(scrubbed), false)}, text{string(stderr), modeOf(string(stderr), false)})
+	texts = append(texts, text{sOut, modeOf(sOut, false)}, text{sErr, modeOf(sErr, false)})
 	r.sc.pending = map[string]Kind{}
 	out := r.sc.scrubAll(texts)
 	if IsBodyOnly(argv) {

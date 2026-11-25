@@ -26,5 +26,7 @@
 // field nobody has seen cannot carry prose into a fixture); e-mail and URL
 // shapes; token shapes and secret contexts (found by asking internal/redact);
 // quoted strings in other text; and every other occurrence of a value already
-// seen. The stdout of a run that prints only a message body is replaced whole, by the synthetic body.
+// seen. Numbers are replaced by key (numbers.go): times by synthetic ones in the
+// real order, sizes by one constant, a total by the count beside it; the lint
+// recognises them by shape. The stdout of a run that prints only a message body is replaced whole, by the synthetic body.
 package fixtures

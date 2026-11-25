@@ -55,6 +55,16 @@ the argument builder always passes `--dest-dir=` and never `--force` or `--dest`
   review round 3): a hash of an address would let a reader of this public
   repository confirm a guessed address. They are per-kind counters, stable within
   one recording, and every body is replaced by one fixed synthetic text.
+- Times, sizes and totals are made synthetic too (a first recording let them
+  through): a time is replaced by a time inside a fixed window of the year 2001,
+  in the real order and the same for the same real time wherever it is met (a new
+  time takes the middle of the gap between its neighbours, so the clock holds a few
+  dozen distinct times and then fails loudly); every size is one constant; `total`
+  is the `count` beside it and `has_more` is `false`, which is what the backend
+  itself prints for a first page that holds everything. The lint recognises these
+  by shape, never by the manifest. A number under a key with no rule is an error,
+  not a kept value, so a field of a later backend cannot slip through.
+  [recording.md](recording.md) lists what is kept and why.
 - Nobody but the person who owns a test account logs in to it. The recorder
   (`tools/fixturerecord`, [recording.md](recording.md)) is what that person runs.
 - What is committed now needs no account: the `--help` text of every command of
