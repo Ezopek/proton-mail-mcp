@@ -1,0 +1,96 @@
+{
+  "count": 5,
+  "has_more": false,
+  "messages": [
+    {
+      "id": "id-2",
+      "conversation_id": "id-3",
+      "subject": "name-1",
+      "from_name": "user-1@example.test",
+      "from_address": "user-1@example.test",
+      "time": 1016777216,
+      "unread": 1,
+      "num_attachments": 1,
+      "labels": [
+        "0",
+        "2",
+        "5",
+        "7",
+        "15",
+        "24"
+      ],
+      "size": 1024
+    },
+    {
+      "id": "id-4",
+      "conversation_id": "id-5",
+      "subject": "name-2",
+      "from_name": "name-3",
+      "from_address": "user-2@example.test",
+      "time": 1008388608,
+      "unread": 1,
+      "num_attachments": 0,
+      "labels": [
+        "0",
+        "5",
+        "15",
+        "22"
+      ],
+      "size": 1024
+    },
+    {
+      "id": "id-6",
+      "conversation_id": "id-7",
+      "subject": "name-4",
+      "from_name": "name-3",
+      "from_address": "user-2@example.test",
+      "time": 1004194304,
+      "unread": 1,
+      "num_attachments": 0,
+      "labels": [
+        "0",
+        "5",
+        "15",
+        "22"
+      ],
+      "size": 1024
+    },
+    {
+      "id": "id-8",
+      "conversation_id": "id-9",
+      "subject": "name-5",
+      "from_name": "name-3",
+      "from_address": "user-2@example.test",
+      "time": 1002097152,
+      "unread": 1,
+      "num_attachments": 0,
+      "labels": [
+        "0",
+        "5",
+        "15",
+        "22"
+      ],
+      "size": 1024
+    },
+    {
+      "id": "id-10",
+      "conversation_id": "id-11",
+      "subject": "name-6",
+      "from_name": "name-7",
+      "from_address": "user-2@example.test",
+      "time": 1001048576,
+      "unread": 1,
+      "num_attachments": 0,
+      "labels": [
+        "0",
+        "5",
+        "15",
+        "24"
+      ],
+      "size": 1024
+    }
+  ],
+  "page": 0,
+  "page_size": 5,
+  "total": 5
+}
