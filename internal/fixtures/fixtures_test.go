@@ -398,7 +398,7 @@ func TestLoadIsStrict(t *testing.T) {
 	}
 	// The placeholder registry is trusted by the lint, so Load vets it.
 	cases2 := map[string]string{
-		"self-listed e-mail":      strings.Replace(string(orig), `"email": [`, `"email": [`+"\n      \"dave.real@gmail.com\",", 1),
+		"self-listed e-mail":      strings.Replace(string(orig), `"email": [`, `"email": [`+"\n      \"dave.real@lookalike.example.org\",", 1),
 		"URL on a lookalike host": strings.Replace(string(orig), `"placeholders": {`, `"placeholders": {`+"\n    \"url\": [\"https://example.test.evil.org/x\"],", 1),
 		"unknown kind":            strings.Replace(string(orig), `"placeholders": {`, `"placeholders": {`+"\n    \"secret\": [\"hunter2\"],", 1),
 		"trailing data":           string(orig) + `{"schema": 1}`,
