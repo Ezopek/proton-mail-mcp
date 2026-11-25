@@ -1,8 +1,9 @@
 # Decisions
 
-Decisions made for stage 1 (the read-only mail tools), with the reasons and what
-was given up. Findings F1 to F5 come from reading the source of the pinned
-backend; they are facts the later tools must respect.
+Decisions made for stage 1 (the read-only mail tools) and stage 2 (mailbox
+changes, send and reply), with the reasons and what was given up. Findings F1 to
+F10 come from reading the source of the pinned backend; they are facts the tools
+must respect.
 
 ## Language and tools
 
@@ -158,19 +159,95 @@ server never passes `--force`. There is no lock and no numbering in the server
   directory (`internal/cli/kit/destination.go:72`, `:97`), so the server always
   passes `--dest-dir` and creates the directory itself.
 
+- **F6. The body goes in on stdin, also with `--no-input`.** `--body=-` is read by
+  `kit.ReadTextArg` (`internal/cli/kit/destination.go:184-197`) through
+  `App.Stdin` (`internal/app/app.go:182-195`), which hands out the process's
+  standard input and never looks at the no-input setting; that setting only stops
+  prompts (`internal/ui/prompt.go:30-38`). The one other claim on stdin is
+  `--eo-password-file -`, which the builders never pass. The offline recording
+  runs every new argument shape, a body on stdin included, and gets exit 2 for each
+  ("not signed in"), so the flags parse; that the body is then read is from the
+  source and waits for the live check.
+- **F7. Nothing asks.** `send` and `reply` end in `kit.Create`
+  (`internal/cli/kit/invoke.go:420-435`), which never calls the confirmation
+  (`consent`, `:388-413`). `move`, `label`, `unlabel`, `mark read|unread` and
+  `trash` end in `kit.Attempt` (`:563-591`), which does; but an action asks only
+  when it cannot be undone (`Forever`) or, for `trash` (`OutOfSight`), when a filter
+  chose the messages (`internal/ui/result.go:13-31`, `internal/cli/kit/select.go:138`).
+  With ids only, none asks, so no command of the map needs `--yes`, and the
+  builders have none. A confirmation policy in the user's own configuration
+  (`PROTON_CONFIRM`, the config file) can still make the backend ask (exit 1, "--yes
+  to confirm") or refuse (exit 6); the server never works around it.
+- **F8. What a change prints.** In JSON every one of these commands prints one
+  object, `{"action","count","dry_run","kind","ids","name"}`
+  (`internal/ui/result.go:264-286`): `action` is `moved`, `labelled`,
+  `unlabelled`, `marked_read`, `marked_unread`, `trashed` or `sent`. A change of
+  several messages that reaches only some exits 0 with a lower `count` and only
+  those in `ids`; the refused ones are named on stderr (`invoke.go:576-589`).
+- **F9. Where a send can be submitted.** `Service.Send` makes a draft, then
+  `SendDraft` posts `POST /mail/v4/messages/<id>` (`internal/service/mail/send.go:13-26`,
+  `:68`). Everything before that post is a failure with nothing sent, and the
+  attachments are read from disk before the session is looked for
+  (`internal/cli/mail/compose.go:114`; a missing file is exit 1). The post is not
+  repeated after a transport error (`internal/proton/client.go:549-555`,
+  `:574-576`), so a failure of the connection after the request went out is a
+  failure of a message that may be out. Proton's answers map to exit codes in
+  `internal/proton/errors.go:160-182`: 401 and 403 to 2, 404 to 3, 409 and 422 to
+  4, 429 and 5xx to 5, anything else 4xx to 1; a failure of the connection is 5
+  (`:35`); an error nobody phrased becomes 7 (`internal/cli/kit/invoke.go:180-187`,
+  `internal/errs/errs.go:27-51`). A 401 renews the session and sends again
+  (`client.go:480-486`), so exit 2 is an answer, not a loss. A process killed
+  between the draft and the post leaves a draft in Drafts (drafts are stage 3).
+- **F10. A reply to a message you sent** goes to that message's recipients and
+  leaves from the address it went out from (`internal/service/mail/quote.go:63-70`,
+  `answer.go:63-64`). `--everyone` adds the original's Cc and Bcc. Both work on a
+  message in the Sent folder, which is what the recorder replies to.
+
 ## Command map
 
 `internal/protoncmd` is the only place an argument list is built. The map has
-seven entries, all in the `mail` app: `messages list` (also the search, with
-`--keyword`), `messages get` (JSON), `messages get` (text body), `settings folders
-list`, `settings labels list`, `settings addresses list` and `messages attachments
-download`. There is no way to name any other command. Every flag value is
-`--flag=value`, every positional value follows `--`, and there is no shell. Every
-`messages get` has `--dry-run=true` (it would otherwise record an answer to an
-invitation in the user's calendar); `--dry-run` is added in one function and is
-absent from every other command. The common flags are `--output=json` (`text`
-only for the second read in F1), `--quiet=true`, `--no-input=true`,
-`--no-log=true` and, when set, `--profile=`.
+fifteen entries, all in the `mail` app. Seven read: `messages list` (also the
+search, with `--keyword`), `messages get` (JSON), `messages get` (text body),
+`settings folders list`, `settings labels list`, `settings addresses list` and
+`messages attachments download`. Eight are stage 2 (added by EZO-533):
+`messages move` (`--into=`), `messages label` and `messages unlabel`
+(`--label=`), `messages mark read` and `messages mark unread`, `messages trash`,
+`messages send` (`--from`, `--to`, `--cc`, `--bcc`, `--subject`, `--body=-`,
+`--attach`) and `messages reply` (`--from`, `--body=-`, `--attach`, `--everyone=true`,
+the message after `--`). The flag names are the ones in the recorded help of the
+pinned binary, and a test checks every flag a builder emits against it. There is
+no way to name any other command: nothing in the map deletes, empties, makes a
+draft, forwards, stars, answers an invitation, marks a message phishing or
+legitimate, or changes a setting other than by the three lists (the tests fail if
+one appears). Every flag value is `--flag=value`, every positional value follows
+`--`, and there is no shell. Every `messages get` has `--dry-run=true` (it would
+otherwise record an answer to an invitation in the user's calendar); `--dry-run`
+is added in one function and is absent from every other command. The common flags
+are `--output=json` (`text` only for the second read in F1), `--quiet=true`,
+`--no-input=true`, `--no-log=true` and, when set, `--profile=`.
+
+**Changing messages takes ids and nothing else.** The backend's `move`, `label`,
+`unlabel`, `mark` and `trash` also take filters, `--all`, `--limit` and `--yes`;
+the builders of the five have none of them (a test allows only the common flags,
+`--profile`, `--into` and `--label`, whatever the values are) and refuse no ids, an
+empty id, an empty folder and an empty label. A message therefore changes only
+because a caller named its id.
+
+**The body is on stdin.** `Send` and `Reply` return a `Command`: the argument list
+with `--body=-` and the text for standard input, together. No body is in an argument
+list, whatever it holds (a test with a body that looks like a flag, and the fake
+backend's log of argv and stdin). A send needs a subject, a body and one address in
+To, Cc or Bcc; a reply needs a message and a body; an empty value anywhere is
+refused. Recipients of a reply are the backend's to derive (F10). Not offered: `--eml`,
+`--html`, `--attach-inline`, `--send-at`, `--expires`, any password for recipients,
+`--request-receipt`, `--no-quote`, `--no-signature` and `--draft`.
+
+**Attachments are any local file.** Each `--attach=` is passed exactly as given,
+with no restriction on the directory and no check that the file exists (EZO-467 D4);
+the backend reads it, and a missing or unreadable file is its exit 1 (F9). A path
+is a value of the server's caller, so it stays out of recordings: `--attach` is one
+of the flags the fake backend does not use for matching (like `--profile` and
+`--dest-dir`), and the recorder's own attachment path is a temporary one.
 
 ## Error mapping
 
@@ -180,6 +257,32 @@ and carry the code. Each carries the first `Error:` line of stderr (the first
 non-empty line when there is none). Exit 0 with empty
 stdout, or with stdout that does not begin with a JSON object or array, is an
 error of its own, never an empty result.
+
+Stage 2 adds two judgements, both stricter:
+
+- `ParseResult` (move, label, unlabel, mark, trash) accepts only the result object
+  of that very command (F8): the right `action`, a `count` that is a number of at
+  least 0 and `dry_run` false (a dry run changed nothing). Any other exit 0 output,
+  also valid JSON of another shape, is an error. A result that reached fewer
+  messages than were named (`count` below the number of ids) is a success with the
+  smaller `count` and `ids`, as the backend prints it; the tool that calls it
+  decides what to tell the model. It is not turned into an error here, because the
+  messages it did reach have changed and an error would hide that.
+- `ParseSend` (send, reply) is the same, with `action` `sent`, `count` 1 and one
+  id, and one more kind of error, **outcome unknown**, for every failure that may
+  have come after the request to send went out (F9): exit 5 (a failure of the
+  connection after the request, a timeout, a server error or a limit; the code
+  cannot tell them from a failure before it), exit 7, exit 130, a run that was
+  killed (Go reports a negative code, which the server's own timeout produces), any
+  other code, and exit 0 whose output cannot be read (empty, not JSON, another
+  action, a dry run, not one message). Its message says the message may have been
+  sent and to check the Sent folder before trying again. Only exits 1, 2, 3, 4, 6
+  and 8 are plain errors: they come from the command line, the session, a missing
+  message or file, a conflict, the confirmation policy or a missing feature, all
+  decided before the request, or from Proton refusing it. When the exact outcome is
+  in doubt the tool must never retry by itself. The cost of the choice: a failure
+  that happened before the request (the connection was down from the start) is also
+  reported as unknown, and the person checks Sent for nothing.
 
 ## Facts found while building this
 
@@ -214,6 +317,23 @@ No mutant survived and none was left uncovered, so there is nothing to explain a
 equivalent. The two flags are there because on a heavily loaded machine gremlins
 reports every mutant as timed out with its default timeout.
 
+Stage 2 (EZO-533, 2026-11-25, the same gremlins v0.6.0 and flags, Go 1.27.3) on
+the changed code:
+
+| package | killed | lived | not covered | timed out | efficacy | mutant coverage |
+|---|---|---|---|---|---|---|
+| `internal/protoncmd` | 51 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 27 | 0 | 0 | 0 | 100.00% | 100.00% |
+
+None survived. A first run of `internal/protonerr` left three mutants not covered
+(the conditions of `case` lines of a `switch`, which gremlins does not see as
+covered lines); the two functions were written with `if` instead, which says the
+same and is measured. Gremlins on `tools/fixturerecord` was tried and is not
+reported: it printed 0 killed of 89 in two seconds, which is the tool not running
+that package's tests, not a result. The recorder's stage-2 steps are covered by
+`tools/fixturerecord/stage2_test.go` instead (the exact command sequence, ids,
+stdin and a failure at every step).
+
 ## Tests waiting for a test account
 
 The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
@@ -242,3 +362,19 @@ exit 0) settled what it could. What is left:
    on the real API. Not covered; exit 2 with no session was recorded earlier.
 7. The checks of the switch-over from the previous way of reading mail, on the
    maintainer's own account, by the maintainer.
+
+Waiting for the stage-2 recording (`fixturerecord --stage2`, see
+[recording.md](recording.md)); the code is written from the source and the offline
+runs, and these are what only the account can settle:
+
+8. That the body written to stdin is read with `--no-input=true` (F6), that `send`,
+   `reply` and `trash` do not ask in the person's own configuration (F7), and that
+   the output of each is the object of F8 (the scrubbed fixture is the proof).
+9. That a message in Sent can be moved to `archive`, labelled, unlabelled, marked
+   read and unread and trashed; that a reply and a reply-all to it go out; that the
+   ids stay the same after a move.
+10. Not covered by the recorder: moving to a folder of the account's own (only
+    `archive` is used), a change that reaches some of the ids (the shape of F8 with a
+    lower `count` comes from the source), the exit codes after a revoked session or
+    a rate limit, a label name with a space or a slash, and an attachment above the
+    size limit.
