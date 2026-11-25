@@ -36,7 +36,7 @@ func full(id, mime string, attachments string) string {
 		`"}],"cc":[],"bcc":[],"body":"` + secretBody + `","mime_type":"` + mime + `","attachments":[` + attachments + `]}`
 }
 
-var originals = []string{m1, m2, m3, m4, att, inline, person, "dana.synthetic", secretSubject, secretFolder, secretBody, "Dana", "synthetic-report.pdf"}
+var originals = []string{"1893456000", m1, m2, m3, m4, att, inline, person, "dana.synthetic", secretSubject, secretFolder, secretBody, "Dana", "synthetic-report.pdf"}
 
 // mailbox is what the fake answers for a recording of the signed-in profile.
 func mailbox(t *testing.T, b protoncmd.Builder, tmp string) []fakebackend.Run {
@@ -230,6 +230,82 @@ func TestAMailboxWithNoAttachmentIsRecordedWithoutADownload(t *testing.T) {
 	}
 	if calls := f.Calls(t); len(calls) != 10 || !strings.Contains(progress.String(), "none was downloaded") {
 		t.Errorf("%d runs; progress %q", len(calls), progress.String())
+	}
+}
+
+// attachmentOnlyOnTheFourthMessage is a mailbox where none of the first three
+// messages has an attachment and the fourth, which the list says has one, has
+// the given attachments.
+func attachmentOnlyOnTheFourthMessage(t *testing.T, b protoncmd.Builder, tmp, attachments string) []fakebackend.Run {
+	t.Helper()
+	runs := mailbox(t, b, tmp)
+	i := strings.LastIndex(runs[3].Stdout, `"num_attachments":0`)
+	runs[3].Stdout = runs[3].Stdout[:i] + `"num_attachments":1` + runs[3].Stdout[i+len(`"num_attachments":0`):]
+	runs[5].Stdout = full(m1, "text/html", "") // the second read of m1 stays
+	get4, _ := b.Get(m4)
+	dl, _ := b.Download(m4, att, filepath.Join(tmp, "x"))
+	return append(runs[:len(runs)-1], fakebackend.Run{Argv: get4, Stdout: full(m4, "text/plain", attachments)},
+		fakebackend.Run{Argv: dl, Stdout: `{"action":"downloaded","count":1,"dry_run":false,"name":"synthetic-report.pdf"}`})
+}
+
+func TestAnAttachmentOnALaterListedMessageIsDownloaded(t *testing.T) {
+	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	b := protoncmd.Builder{Profile: "p"}
+	attachments := `{"id":"` + inline + `","name":"logo.png","size":10,"mime_type":"image/png","disposition":"inline"},` +
+		`{"id":"` + att + `","name":"synthetic-report.pdf","size":2048,"mime_type":"application/pdf","disposition":"attachment"}`
+	f := fakebackend.New(t, attachmentOnlyOnTheFourthMessage(t, b, tmp, attachments)...)
+	if err := Run(context.Background(), Config{Backend: f.Exe, Profile: "p", Out: out, TempDir: tmp}); err != nil {
+		t.Fatal(err)
+	}
+	var read, downloaded bool
+	for _, c := range f.Calls(t) {
+		stageOne(t, c.Argv, true)
+		read = read || c.Argv[2] == "get" && slices.Contains(c.Argv, m4)
+		downloaded = downloaded || c.Argv[2] == "attachments" && slices.Contains(c.Argv, m4) && slices.Contains(c.Argv, att)
+	}
+	if !read || !downloaded {
+		t.Errorf("the fourth message was read: %v, its attachment downloaded: %v", read, downloaded)
+	}
+	set := filepath.Join(out, fixtures.FixturesDir)
+	if findings, err := fixtures.LintSet(set); err != nil || len(findings) != 0 {
+		t.Errorf("the output fails the leak lint: %v %v", findings, err)
+	}
+	loaded, err := fixtures.Load(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloads := 0
+	for _, e := range loaded.Entries() {
+		if e[2] == "attachments" {
+			downloads++
+			res, _ := loaded.Lookup(e)
+			if !strings.Contains(string(res.Stdout), `"action":"downloaded"`) || strings.Contains(string(res.Stdout), "synthetic-report") {
+				t.Errorf("the recorded download result: %s", res.Stdout)
+			}
+		}
+	}
+	if downloads != 1 {
+		t.Errorf("%d downloads recorded", downloads)
+	}
+}
+
+func TestAMessageWithOnlyInlineAttachmentsIsReadButNotDownloaded(t *testing.T) {
+	tmp := t.TempDir()
+	b := protoncmd.Builder{Profile: "p"}
+	inlineOnly := `{"id":"` + inline + `","name":"logo.png","size":10,"mime_type":"image/png","disposition":"inline"}`
+	runs := attachmentOnlyOnTheFourthMessage(t, b, tmp, inlineOnly)
+	f := fakebackend.New(t, runs[:len(runs)-1]...)
+	var progress bytes.Buffer
+	if err := Run(context.Background(), Config{Backend: f.Exe, Profile: "p", Out: filepath.Join(t.TempDir(), "o"), TempDir: tmp, Progress: &progress}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range f.Calls(t) {
+		if c.Argv[2] == "attachments" {
+			t.Errorf("a download of an inline part: %q", c.Argv)
+		}
+	}
+	if !strings.Contains(progress.String(), "none was downloaded") {
+		t.Errorf("progress: %q", progress.String())
 	}
 }
 

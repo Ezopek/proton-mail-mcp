@@ -160,7 +160,8 @@ func (r *recorder) online(ctx context.Context) error {
 	}
 	var page struct {
 		Messages []struct {
-			ID string `json:"id"`
+			ID             string `json:"id"`
+			NumAttachments int    `json:"num_attachments"`
 		} `json:"messages"`
 	}
 	if err := json.Unmarshal(listed, &page); err != nil || page.Messages == nil {
@@ -168,8 +169,8 @@ func (r *recorder) online(ctx context.Context) error {
 	}
 	var download []string // the message and the attachment of the first attachment found
 	for i, m := range page.Messages {
-		if i == readCount {
-			break
+		if i >= readCount && (download != nil || m.NumAttachments == 0) {
+			continue
 		}
 		get, err := r.b.Get(m.ID)
 		if err != nil {
@@ -205,7 +206,7 @@ func (r *recorder) online(ctx context.Context) error {
 		}
 	}
 	if download == nil {
-		_, _ = fmt.Fprintln(r.cfg.Progress, "no message among the first ones has an attachment: none was downloaded")
+		_, _ = fmt.Fprintln(r.cfg.Progress, "no listed message has a non-inline attachment: none was downloaded")
 		return nil
 	}
 	dir, err := os.MkdirTemp(r.cfg.TempDir, "proton-recording-attachment-")

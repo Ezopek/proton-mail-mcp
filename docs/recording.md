@@ -14,9 +14,12 @@ owns a **dedicated test account**, never on a personal account.
 - A profile of the test account that is already signed in:
   `backend/proton account login --profile NAME` (you type the password; the tool
   never asks for it, reads it or stores it).
-- A mailbox with at least three messages, among them one HTML message and one with
-  a (non-inline) attachment. A reply to an invitation makes the recording more
-  complete.
+- A mailbox whose **five newest inbox messages** (the ones the list returns) include
+  one HTML message and one with a non-inline attachment. The attachment may be on the fourth or fifth message; a
+  message past the first three is read only if the list says it has an attachment,
+  and the download is of the first non-inline one found. For a non-empty search it
+  needs an unread message matching `invoice`. A reply to an invitation makes the
+  recording more complete.
 
 ## The command
 
@@ -33,10 +36,11 @@ the stage-1 command map, built by `internal/protoncmd`:
 - the three settings lists (folders, labels, addresses);
 - a list of the inbox (5 messages) and a search (`--keyword=invoice` in all folders,
   unread, 5 messages);
-- for the first three listed messages: `messages get`, always with `--dry-run=true`,
-  and, for an HTML one, the second read as text;
-- the download of the first non-inline attachment found, into a temporary
-  directory that is removed afterwards, never into a directory of the account.
+- for the first three listed messages, and for a later listed one that says it has
+  an attachment while none has been found: `messages get`, always with
+  `--dry-run=true`, and, for an HTML one, the second read as text;
+- the download of the first non-inline attachment found among the listed
+  messages, into a temporary directory that is removed afterwards, never into a directory of the account.
 
 It does not send, move, delete, change settings or touch calendars, contacts or
 Drive. If any run fails (not signed in, a network error, an unexpected shape),
