@@ -3,12 +3,15 @@
 // always with --dry-run when it reads a message, scrubs every response, runs the
 // leak lint and writes one directory that is ready to commit. The default run
 // reads (stage 1); --stage2 sends mail to the profile's own address and changes
-// the messages that run created, and nothing else. docs/recording.md says who
+// the messages that run created, and nothing else; --stage3 makes drafts, among
+// them replies in a thread, and sends mail to the profile's own address and one
+// of the drafts. docs/recording.md says who
 // runs it, with what, what it changes on the account and how to hand the result
 // over.
 //
 //	fixturerecord [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --offline [--backend PATH] --out DIR
 //	fixturerecord --list-commands
 package main
@@ -28,6 +31,7 @@ import (
 
 const usage = `usage: fixturerecord [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
+       fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
        fixturerecord --offline [--backend PATH] --out DIR
        fixturerecord --list-commands
 `
@@ -51,6 +55,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	offline := fs.Bool("offline", false, "record what the backend says with no session, in an empty home and with no API")
 	list := fs.Bool("list-commands", false, "print the command words of the command map and exit")
 	stage2 := fs.Bool("stage2", false, "record the commands that change the mailbox and send mail: it SENDS MAIL to the profile's own address")
+	stage3 := fs.Bool("stage3", false, "record the commands for drafts: it makes drafts and SENDS MAIL to the profile's own address, and sends one reply draft")
 	label := fs.String("label", "", "with --stage2, the existing label to attach (default: the first label of the account)")
 	// The profile may stand before or after the flags.
 	profile, rest := "", args
@@ -80,7 +85,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	if *stage2 && *offline {
 		return usageError(stderr, "--stage2 and --offline cannot be combined")
 	}
-	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Label: *label, Out: *out, Progress: stdout}
+	if *stage3 && (*stage2 || *offline || *label != "") {
+		return usageError(stderr, "--stage3 cannot be combined with --stage2, --offline or --label")
+	}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Label: *label, Out: *out, Progress: stdout}
 	if err := Run(ctx, cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
 		return 1

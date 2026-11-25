@@ -47,6 +47,10 @@ type Config struct {
 	// Stage2 records the commands that change the mailbox and send mail, on the
 	// profile, instead of the read-only ones. It sends mail: see stageTwo.
 	Stage2 bool
+	// Stage3 records the commands for drafts, on the profile: it makes drafts,
+	// sends mail to the profile's own address and sends one reply draft. See
+	// stageThree.
+	Stage3 bool
 	// Label is the name of an existing label of the profile that a stage-2 run
 	// attaches to the messages it made and detaches again. Empty means the first
 	// label the account has.
@@ -95,6 +99,9 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Label != "" && !cfg.Stage2 {
 		return errors.New("a label is only used by a stage-2 recording")
 	}
+	if cfg.Stage3 && (cfg.Offline || cfg.Stage2 || cfg.Label != "") {
+		return errors.New("a stage-3 recording needs a signed-in profile and cannot be combined with --offline, --stage2 or --label")
+	}
 	if cfg.Progress == nil {
 		cfg.Progress = io.Discard
 	}
@@ -121,6 +128,8 @@ func Run(ctx context.Context, cfg Config) error {
 		err = r.offline(ctx)
 	case cfg.Stage2:
 		err = r.stageTwo(ctx)
+	case cfg.Stage3:
+		err = r.stageThree(ctx)
 	default:
 		err = r.online(ctx)
 	}
@@ -167,7 +176,7 @@ func (r *recorder) offline(ctx context.Context) error {
 		return err
 	}
 	for _, c := range append(offlineStageTwo(r.b, attach), offlineStageThree(r.b, attach)...) {
-		if _, err := r.runWith(ctx, c.Argv, c.Stdin, false, false); err != nil {
+		if _, err := r.runWith(ctx, c.Argv, c.Stdin, false, nil); err != nil {
 			return err
 		}
 	}
@@ -302,13 +311,13 @@ func (r *recorder) online(ctx context.Context) error {
 // failure is an error and nothing of the run is kept; when it is not (the offline
 // recording), a success is the error, because with no session nothing can succeed.
 func (r *recorder) run(ctx context.Context, argv []string, mustSucceed bool) (json.RawMessage, error) {
-	return r.runWith(ctx, argv, "", mustSucceed, false)
+	return r.runWith(ctx, argv, "", mustSucceed, nil)
 }
 
 // runWith is run for a command that is given standard input (a message body). A
-// run that sends (sending) is judged by protonerr.ParseSend, so a failure that
-// leaves the message possibly sent says so.
-func (r *recorder) runWith(ctx context.Context, argv []string, stdin string, mustSucceed, sending bool) (json.RawMessage, error) {
+// run with a judge (a send, or a command that makes a draft) is judged by it
+// first, so that a failure that leaves the message possibly sent says so.
+func (r *recorder) runWith(ctx context.Context, argv []string, stdin string, mustSucceed bool, judge judgement) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.cfg.Backend, argv...)
@@ -332,8 +341,8 @@ func (r *recorder) runWith(ctx context.Context, argv []string, stdin string, mus
 		switch {
 		case fixtures.IsBodyOnly(argv):
 			_, err = protonerr.Text(exit, stdout.Bytes(), stderr.Bytes())
-		case sending:
-			if _, err = protonerr.ParseSend(exit, stdout.Bytes(), stderr.Bytes()); err == nil {
+		case judge != nil:
+			if err = judge(exit, stdout.Bytes(), stderr.Bytes()); err == nil {
 				first, err = protonerr.Parse(exit, stdout.Bytes(), stderr.Bytes())
 			}
 		default:
@@ -405,16 +414,10 @@ const (
 // there is no address to send from or no label to attach. docs/recording.md says
 // what it leaves behind.
 func (r *recorder) stageTwo(ctx context.Context) error {
-	nonce := make([]byte, 6)
-	source := r.cfg.Rand
-	if source == nil {
-		source = rand.Reader
-	}
-	if _, err := io.ReadFull(source, nonce); err != nil {
+	subject, err := r.subject()
+	if err != nil {
 		return err
 	}
-	subject := "fixturerecord " + hex.EncodeToString(nonce)
-	_, _ = fmt.Fprintf(r.cfg.Progress, "the messages of this run have the subject %q\n", subject)
 
 	addresses, err := r.run(ctx, r.b.Addresses(), true)
 	if err != nil {
@@ -433,15 +436,11 @@ func (r *recorder) stageTwo(ctx context.Context) error {
 		return err
 	}
 
-	dir, err := os.MkdirTemp(r.cfg.TempDir, "proton-recording-stage2-")
+	attachment, cleanup, err := r.attachmentFile("proton-recording-stage2-")
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(dir) }() // it holds only the file this run made
-	attachment := filepath.Join(dir, attachmentName)
-	if err := os.WriteFile(attachment, []byte(attachmentText), 0o600); err != nil {
-		return err
-	}
+	defer cleanup()
 
 	send, err := r.b.Send(protoncmd.SendSpec{To: []string{own}, Subject: subject, Body: sentBody, Attach: []string{attachment}})
 	if err != nil {
@@ -495,13 +494,62 @@ func (r *recorder) stageTwo(ctx context.Context) error {
 	return nil
 }
 
-// sendOne runs a send or a reply and returns the id of the message it made.
-func (r *recorder) sendOne(ctx context.Context, c protoncmd.Command) (string, error) {
-	out, err := r.runWith(ctx, c.Argv, c.Stdin, true, true)
+// judgement decides whether one finished run of a command was a success.
+type judgement func(code int, stdout, stderr []byte) error
+
+// parser is one of the functions of protonerr that read the result of a command
+// that makes something.
+type parser func(code int, stdout, stderr []byte) (protonerr.Result, error)
+
+// runResult runs a command that is given standard input and prints a result,
+// judged by parse, and returns that result. A failure is an error and nothing of
+// the run is kept.
+func (r *recorder) runResult(ctx context.Context, c protoncmd.Command, parse parser) (protonerr.Result, error) {
+	out, err := r.runWith(ctx, c.Argv, c.Stdin, true, func(code int, stdout, stderr []byte) error {
+		_, err := parse(code, stdout, stderr)
+		return err
+	})
 	if err != nil {
+		return protonerr.Result{}, err
+	}
+	return parse(0, out, nil)
+}
+
+// subject makes the subject of this run's messages, from a random part, and says
+// it, so that the person can find the messages in the mail app.
+func (r *recorder) subject() (string, error) {
+	nonce := make([]byte, 6)
+	source := r.cfg.Rand
+	if source == nil {
+		source = rand.Reader
+	}
+	if _, err := io.ReadFull(source, nonce); err != nil {
 		return "", err
 	}
-	res, err := protonerr.ParseSend(0, out, nil)
+	subject := "fixturerecord " + hex.EncodeToString(nonce)
+	_, _ = fmt.Fprintf(r.cfg.Progress, "the messages of this run have the subject %q\n", subject)
+	return subject, nil
+}
+
+// attachmentFile writes the one small file a run attaches, into a directory of its
+// own, and returns its path and the function that removes the directory: it holds
+// only the file this run made.
+func (r *recorder) attachmentFile(prefix string) (path string, cleanup func(), err error) {
+	dir, err := os.MkdirTemp(r.cfg.TempDir, prefix)
+	if err != nil {
+		return "", nil, err
+	}
+	path = filepath.Join(dir, attachmentName)
+	if err := os.WriteFile(path, []byte(attachmentText), 0o600); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", nil, err
+	}
+	return path, func() { _ = os.RemoveAll(dir) }, nil
+}
+
+// sendOne runs a send or a reply and returns the id of the message it made.
+func (r *recorder) sendOne(ctx context.Context, c protoncmd.Command) (string, error) {
+	res, err := r.runResult(ctx, c, protonerr.ParseSend)
 	if err != nil {
 		return "", err
 	}
@@ -557,4 +605,125 @@ func pickLabel(list json.RawMessage, want string) (string, error) {
 		return "", errors.New("the profile has no label of the name given; nothing was sent")
 	}
 	return "", errors.New("the profile has no label to attach; create one in the mail app first; nothing was sent")
+}
+
+// The text of the drafts a stage-3 run makes.
+const (
+	draftBody = "Synthetic draft of a recording run."
+)
+
+// stageThree is the recording of the commands for drafts, on a test account. It
+// makes a draft of its own with one generated attachment; sends one message to
+// the profile's own address; saves two replies to it as drafts, each with the
+// attachment, the second to everyone; reads the sent message and both reply
+// drafts, so that a fixture of each shows the conversation it is in, and stops,
+// before it sends anything more, unless all three are in one conversation; sends
+// the first reply draft with "drafts send"; and reads it again, which must be in
+// the same conversation as the message it answers. It acts only on the messages
+// it made, by the ids it was given for them. Nothing it makes can be deleted by
+// it: docs/recording.md says where each of the messages ends.
+func (r *recorder) stageThree(ctx context.Context) error {
+	subject, err := r.subject()
+	if err != nil {
+		return err
+	}
+	addresses, err := r.run(ctx, r.b.Addresses(), true)
+	if err != nil {
+		return err
+	}
+	own, err := ownAddress(addresses)
+	if err != nil {
+		return err
+	}
+	attachment, cleanup, err := r.attachmentFile("proton-recording-stage3-")
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+
+	create, err := r.b.DraftCreate(protoncmd.SendSpec{To: []string{own}, Subject: subject + " draft", Body: draftBody, Attach: []string{attachment}})
+	if err != nil {
+		return err
+	}
+	if _, err := r.runResult(ctx, create, protonerr.ParseDraftCreated); err != nil {
+		return err
+	}
+	send, err := r.b.Send(protoncmd.SendSpec{To: []string{own}, Subject: subject, Body: sentBody, Attach: []string{attachment}})
+	if err != nil {
+		return err
+	}
+	sent, err := r.sendOne(ctx, send)
+	if err != nil {
+		return err
+	}
+	var drafts [2]string
+	for i, everyone := range []bool{false, true} {
+		reply, err := r.b.ReplyDraft(sent, protoncmd.ReplySpec{Body: replyBody, Attach: []string{attachment}, Everyone: everyone})
+		if err != nil {
+			return err
+		}
+		res, err := r.runResult(ctx, reply, protonerr.ParseDraftSaved)
+		if err != nil {
+			return err
+		}
+		drafts[i] = res.IDs[0]
+	}
+
+	// The thread: the draft of a reply is in the conversation of the message it
+	// answers, before it is sent and after.
+	thread, err := r.conversation(ctx, sent)
+	if err != nil {
+		return err
+	}
+	for _, d := range drafts {
+		if err := r.inThread(ctx, d, thread, "a reply draft"); err != nil {
+			return err
+		}
+	}
+	argv, err := r.b.DraftSend(drafts[0])
+	if err != nil {
+		return err
+	}
+	out, err := r.runWith(ctx, argv, "", true, func(code int, stdout, stderr []byte) error {
+		_, err := protonerr.ParseSendDraft(code, stdout, stderr, drafts[0])
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := protonerr.ParseSendDraft(0, out, nil, drafts[0]); err != nil {
+		return err
+	}
+	return r.inThread(ctx, drafts[0], thread, "the reply that was sent as a draft")
+}
+
+// conversation reads a message and returns the conversation it is in.
+func (r *recorder) conversation(ctx context.Context, id string) (string, error) {
+	get, err := r.b.Get(id)
+	if err != nil {
+		return "", err
+	}
+	out, err := r.run(ctx, get, true)
+	if err != nil {
+		return "", err
+	}
+	var m struct {
+		ConversationID string `json:"conversation_id"`
+	}
+	if err := json.Unmarshal(out, &m); err != nil || m.ConversationID == "" {
+		return "", errors.New("a message read in full shows no conversation_id, so a thread cannot be recorded; nothing was kept")
+	}
+	return m.ConversationID, nil
+}
+
+// inThread reads a message and fails unless it is in the conversation want.
+func (r *recorder) inThread(ctx context.Context, id, want, what string) error {
+	got, err := r.conversation(ctx, id)
+	if err != nil {
+		return err
+	}
+	if got != want {
+		return fmt.Errorf("%s is not in the conversation of the message it answers; nothing was kept", what)
+	}
+	return nil
 }
