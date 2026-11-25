@@ -398,7 +398,7 @@ Stage 3 (EZO-539) adds two more:
 
 - `ParseDraftCreated` (`drafts create`, `action` `created`) and `ParseDraftSaved`
   (`messages reply --draft`, `saved`) accept the result of that very command, with
-  `count` 1 and one non-empty id, and nothing else: not `sent` (what a reply prints
+  `kind` `draft`, `count` 1 and one non-empty id, and nothing else: not `sent` (what a reply prints
   when `--draft` was lost), not the other one of the two, not a dry run, not two ids.
   Every failure of either is a plain error of the usual kinds (2 authentication, 3 not
   found, 5 network, the rest other with the code), **never** "outcome unknown": nothing
@@ -407,7 +407,8 @@ Stage 3 (EZO-539) adds two more:
   a second draft, which does no harm and is deleted in the mail app; an unknown outcome
   would suggest a message may have gone. The message is the plain one, with the
   `Error:` line of the backend.
-- `ParseSendDraft` (`drafts send`) is `ParseSend` with one more check: the one id
+- `ParseSend` and `ParseSendDraft` also require `kind` `message` (review round 1: a result of
+  another object, such as a draft, is not a send). `ParseSendDraft` is `ParseSend` with one more check: the one id
   in the result must be the id of the draft that was asked to be sent (F13). Every
   failure that may come after the request to send went out (exit 5, 7, 130, any other
   code, a killed run, an exit 0 that cannot be read, **a result for another id**) is
@@ -472,7 +473,7 @@ installed from the release archive, SHA-256 checked as above) on the changed cod
 | package | killed | lived | not covered | timed out | efficacy | mutant coverage |
 |---|---|---|---|---|---|---|
 | `internal/protoncmd` | 80 | 0 | 0 | 0 | 100.00% | 100.00% |
-| `internal/protonerr` | 34 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 36 | 0 | 0 | 0 | 100.00% | 100.00% |
 
 None survived and none was left uncovered. The recorder's stage-3 run is not part of
 this measure (as for stage 2); its steps are covered by
