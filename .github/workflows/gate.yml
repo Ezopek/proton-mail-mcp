@@ -23,7 +23,7 @@ jobs:
       # silently pass once code arrives.
       - name: Bootstrap placeholder
         run: |
-          found=$(find . -path ./.git -prune -o -type f \( -name go.mod -o -name pyproject.toml -o -name package.json \) -print)
+          found=$(find . -path ./.git -prune -o \( -type f -o -type l \) \( -name go.mod -o -name pyproject.toml -o -name package.json \) -print)
           if [ -z "$found" ]; then
             echo "No source code exists yet; nothing to build or test."
             exit 0
