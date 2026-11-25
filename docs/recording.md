@@ -54,8 +54,7 @@ were kept, never what was read.
 
 ## Handing it over
 
-1. Look at the output once (`git diff --no-index /dev/null recorded/fixtures` or an
-   editor). If anything in it is real, delete the directory and tell the maintainer
+1. Look at the output once (`cat recorded/fixtures/*` or an editor). If anything in it is real, delete the directory and tell the maintainer
    what the scrubber missed; do not edit it by hand.
 2. Copy `recorded/` to `testdata/backend/v5.6.0/recorded/` (use the tag of the
    pinned version), commit it on a branch named `<ISSUE-ID>-recorded-fixtures` and

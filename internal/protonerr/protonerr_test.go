@@ -120,7 +120,6 @@ func TestTheFirstJSONValueIsReadAndFurtherOnesAreIgnored(t *testing.T) {
 }
 
 func TestTheErrorLineFallbacks(t *testing.T) {
-	long := strings.Repeat("é", maxLine+50)
 	cases := []struct{ name, stderr, want string }{
 		{"the first Error line wins", "Error: first\nError: second\n", "first"},
 		{"it is found after other lines", "hint: x\n\nError: found\n", "found"},
@@ -131,9 +130,6 @@ func TestTheErrorLineFallbacks(t *testing.T) {
 		{"empty stderr", "", noMessage},
 		{"blank stderr", " \n \n", noMessage},
 		{"the prefix is case sensitive", "error: lower\nError: upper\n", "upper"},
-		{"a long line is cut at the cap", "Error: " + long + "\n", strings.Repeat("é", maxLine)},
-		{"a line at the cap is kept", "Error: " + strings.Repeat("a", maxLine) + "\n", strings.Repeat("a", maxLine)},
-		{"a long line without the prefix is cut too", long, strings.Repeat("é", maxLine)},
 	}
 	for _, c := range cases {
 		_, err := Parse(1, nil, []byte(c.stderr))

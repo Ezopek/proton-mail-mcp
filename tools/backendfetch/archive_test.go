@@ -299,7 +299,7 @@ func TestHostileLockValuesNeverBuildAURL(t *testing.T) {
 		"asset with a path":      func(_ *backendlock.Lock, p *backendlock.Platform) { p.Asset = "../../evil.tar.gz" },
 		"asset with a query":     func(_ *backendlock.Lock, p *backendlock.Platform) { p.Asset = "a.tar.gz?token=1" },
 		"fork with extra parts":  func(l *backendlock.Lock, _ *backendlock.Platform) { l.Repo = "evil.example/x/y" },
-		"fork with a host":       func(l *backendlock.Lock, _ *backendlock.Platform) { l.Repo = "Ezopek@evil.example/x" },
+		"fork with a host":       func(l *backendlock.Lock, _ *backendlock.Platform) { l.Repo = "owner@evil.example/x" },
 		"tag with a slash":       func(l *backendlock.Lock, _ *backendlock.Platform) { l.Tag = "v1/../../x" },
 		"member with a path":     func(_ *backendlock.Lock, p *backendlock.Platform) { p.Member = "../proton" },
 		"member is the launcher": func(_ *backendlock.Lock, p *backendlock.Platform) { p.Member = "proton-cli.exe" },
