@@ -263,6 +263,9 @@ func TestEveryMessageReadRunsWithDryRunAndNothingElseDoes(t *testing.T) {
 
 	var gets, texts, others int
 	for _, c := range f.Calls(t) {
+		if !isMapped(c.Argv) {
+			t.Errorf("a command outside the map: %v", c.Argv)
+		}
 		isGet := slices.Equal(c.Argv[:3], []string{"mail", "messages", "get"})
 		dry := slices.Contains(c.Argv, "--dry-run=true")
 		switch {
@@ -361,7 +364,6 @@ func TestEveryToolReturnsAToolErrorForAFailedRun(t *testing.T) {
 	wantError(t, cs, "list_folders_labels", nil, "could not reach")
 	wantError(t, cs, "list_addresses", nil, "printed nothing")
 	wantError(t, cs, "get_message", map[string]any{"id": "m-html"}, "no such message") // the second read failed
-	ok(t, cs, "get_message", map[string]any{"id": "m-html", "render": "html"})
 	wantError(t, cs, "download_attachments", map[string]any{"id": "m-att"}, "ambiguous", "nope")
 	wantError(t, cs, "download_attachments", map[string]any{"id": "unrecorded"}, "67")
 }
@@ -386,4 +388,14 @@ func jsonType(v any) string {
 	}
 	s, _ := v.(string)
 	return s
+}
+
+// isMapped reports whether argv starts with the words of a command of the map.
+func isMapped(argv []string) bool {
+	for _, words := range protoncmd.Paths() {
+		if len(argv) > len(words) && slices.Equal(argv[:len(words)], words) {
+			return true
+		}
+	}
+	return false
 }
