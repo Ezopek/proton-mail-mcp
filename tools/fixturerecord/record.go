@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +44,16 @@ type Config struct {
 	// Profile is the signed-in profile to read. An offline recording has none and
 	// asks for the backend's default one.
 	Profile string
+	// Stage2 records the commands that change the mailbox and send mail, on the
+	// profile, instead of the read-only ones. It sends mail: see stageTwo.
+	Stage2 bool
+	// Label is the name of an existing label of the profile that a stage-2 run
+	// attaches to the messages it made and detaches again. Empty means the first
+	// label the account has.
+	Label string
+	// Rand is where the random part of a stage-2 subject comes from; nil means
+	// crypto/rand. Tests give it a fixed one.
+	Rand io.Reader
 	// Offline records what the backend answers with no session: it runs with an
 	// empty home directory and the API pointed at a port nothing listens on, and
 	// it accepts a failing exit status.
@@ -63,9 +76,10 @@ type recorder struct {
 	runs int
 }
 
-// Run records the stage-1 commands of the backend into cfg.Out/fixtures. Every
+// Run records the commands of the backend into cfg.Out/fixtures: the read-only
+// ones, or with cfg.Stage2 the ones that change the mailbox and send mail. Every
 // argument list it runs is made by internal/protoncmd, so "messages get" always
-// has --dry-run and nothing outside the stage-1 command map is ever run. Every
+// has --dry-run and nothing outside the command map is ever run. Every
 // response is scrubbed in memory before it is kept, the set is written only
 // when all of it is scrubbed, and the leak lint runs over what was written.
 func Run(ctx context.Context, cfg Config) error {
@@ -74,6 +88,12 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	if cfg.Profile == "" && !cfg.Offline {
 		return errors.New("a profile is required")
+	}
+	if cfg.Stage2 && cfg.Offline {
+		return errors.New("a stage-2 recording needs a signed-in profile; it cannot be offline")
+	}
+	if cfg.Label != "" && !cfg.Stage2 {
+		return errors.New("a label is only used by a stage-2 recording")
 	}
 	if cfg.Progress == nil {
 		cfg.Progress = io.Discard
@@ -96,9 +116,12 @@ func Run(ctx context.Context, cfg Config) error {
 		r.home = home
 	}
 	var err error
-	if cfg.Offline {
+	switch {
+	case cfg.Offline:
 		err = r.offline(ctx)
-	} else {
+	case cfg.Stage2:
+		err = r.stageTwo(ctx)
+	default:
 		err = r.online(ctx)
 	}
 	if err != nil {
@@ -132,7 +155,42 @@ func (r *recorder) offline(ctx context.Context) error {
 			return err
 		}
 	}
+	// The attachment is read before the session is looked for, so it has to exist.
+	attach := filepath.Join(r.cfg.TempDir, offlineAttachment)
+	if err := os.WriteFile(attach, []byte(attachmentText), 0o600); err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(attach) }() // ours
+	for _, c := range offlineStageTwo(r.b, attach) {
+		if _, err := r.runWith(ctx, c.Argv, c.Stdin, false, false); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// offlineStageTwo is one argument list of each stage-2 command, with made-up
+// values: what the backend says to it with no session shows that its flags parse.
+func offlineStageTwo(b protoncmd.Builder, attach string) []protoncmd.Command {
+	ids := []string{"OfflineMessage", "OfflineMessageTwo"}
+	var out []protoncmd.Command
+	for _, argv := range [][]string{
+		must(b.Move("archive", ids...)), must(b.Label("OfflineLabel", ids...)), must(b.Unlabel("OfflineLabel", ids...)),
+		must(b.MarkRead(ids...)), must(b.MarkUnread(ids...)), must(b.Trash(ids...)),
+	} {
+		out = append(out, protoncmd.Command{Argv: argv})
+	}
+	send, _ := b.Send(protoncmd.SendSpec{To: []string{"offline@example.test"}, Subject: "Offline subject", Body: "Offline body.", Attach: []string{attach}})
+	reply, _ := b.Reply("OfflineMessage", protoncmd.ReplySpec{Body: "Offline body.", Attach: []string{attach}, Everyone: true})
+	return append(out, send, reply)
+}
+
+// must returns argv of a builder that cannot fail on the fixed values it is given.
+func must(argv []string, err error) []string {
+	if err != nil {
+		panic(err)
+	}
+	return argv
 }
 
 // online reads the mailbox: the three settings lists, a list and a search, the
@@ -227,10 +285,20 @@ func (r *recorder) online(ctx context.Context) error {
 // failure is an error and nothing of the run is kept; when it is not (the offline
 // recording), a success is the error, because with no session nothing can succeed.
 func (r *recorder) run(ctx context.Context, argv []string, mustSucceed bool) (json.RawMessage, error) {
+	return r.runWith(ctx, argv, "", mustSucceed, false)
+}
+
+// runWith is run for a command that is given standard input (a message body). A
+// run that sends (sending) is judged by protonerr.ParseSend, so a failure that
+// leaves the message possibly sent says so.
+func (r *recorder) runWith(ctx context.Context, argv []string, stdin string, mustSucceed, sending bool) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.cfg.Backend, argv...)
 	cmd.Env = r.env()
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	exit := 0
@@ -244,9 +312,14 @@ func (r *recorder) run(ctx context.Context, argv []string, mustSucceed bool) (js
 	var first json.RawMessage
 	if mustSucceed {
 		var err error
-		if fixtures.IsBodyOnly(argv) {
+		switch {
+		case fixtures.IsBodyOnly(argv):
 			_, err = protonerr.Text(exit, stdout.Bytes(), stderr.Bytes())
-		} else {
+		case sending:
+			if _, err = protonerr.ParseSend(exit, stdout.Bytes(), stderr.Bytes()); err == nil {
+				first, err = protonerr.Parse(exit, stdout.Bytes(), stderr.Bytes())
+			}
+		default:
 			first, err = protonerr.Parse(exit, stdout.Bytes(), stderr.Bytes())
 		}
 		if err != nil {
@@ -291,4 +364,180 @@ func (r *recorder) env() []string {
 		"TERM=dumb", "NO_COLOR=1",
 		"PROTON_API_URL=http://127.0.0.1:1",
 	}
+}
+
+// offlineAttachment is the name of the file that stands for an attachment in the
+// offline recording.
+const offlineAttachment = "offline-attachment.txt"
+
+// The text of what a stage-2 run sends, and the name of the one file it attaches.
+const (
+	sentBody       = "Synthetic message of a recording run."
+	replyBody      = "Synthetic reply of a recording run."
+	attachmentName = "fixturerecord-attachment.txt"
+	attachmentText = "Synthetic attachment of a recording run.\n"
+)
+
+// stageTwo is the recording of the commands that change the mailbox and send
+// mail, on a test account. It sends one message to the profile's own address with
+// one generated attachment, replies and replies to everyone to it (the reply goes
+// to the parent's recipients, here the profile itself), and changes only the
+// messages those three runs created, which it names by the ids they printed:
+// moves, labels, unlabels, marks read and unread, and trashes them. It reads the
+// profile's addresses and labels first, and stops before it sends anything when
+// there is no address to send from or no label to attach. docs/recording.md says
+// what it leaves behind.
+func (r *recorder) stageTwo(ctx context.Context) error {
+	nonce := make([]byte, 6)
+	source := r.cfg.Rand
+	if source == nil {
+		source = rand.Reader
+	}
+	if _, err := io.ReadFull(source, nonce); err != nil {
+		return err
+	}
+	subject := "fixturerecord " + hex.EncodeToString(nonce)
+	_, _ = fmt.Fprintf(r.cfg.Progress, "the messages of this run have the subject %q\n", subject)
+
+	addresses, err := r.run(ctx, r.b.Addresses(), true)
+	if err != nil {
+		return err
+	}
+	own, err := ownAddress(addresses)
+	if err != nil {
+		return err
+	}
+	labels, err := r.run(ctx, r.b.Labels(), true)
+	if err != nil {
+		return err
+	}
+	label, err := pickLabel(labels, r.cfg.Label)
+	if err != nil {
+		return err
+	}
+
+	dir, err := os.MkdirTemp(r.cfg.TempDir, "proton-recording-stage2-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // it holds only the file this run made
+	attachment := filepath.Join(dir, attachmentName)
+	if err := os.WriteFile(attachment, []byte(attachmentText), 0o600); err != nil {
+		return err
+	}
+
+	send, err := r.b.Send(protoncmd.SendSpec{To: []string{own}, Subject: subject, Body: sentBody, Attach: []string{attachment}})
+	if err != nil {
+		return err
+	}
+	sent, err := r.sendOne(ctx, send)
+	if err != nil {
+		return err
+	}
+	var replies [2]string
+	for i, everyone := range []bool{false, true} {
+		reply, err := r.b.Reply(sent, protoncmd.ReplySpec{Body: replyBody, Attach: []string{attachment}, Everyone: everyone})
+		if err != nil {
+			return err
+		}
+		if replies[i], err = r.sendOne(ctx, reply); err != nil {
+			return err
+		}
+	}
+
+	// Only the messages this run created, by the ids it was given for them.
+	created := []string{sent, replies[0], replies[1]}
+	for _, step := range []struct {
+		action string
+		ids    []string
+		argv   func(ids ...string) ([]string, error)
+	}{
+		{"moved", created[:1], func(ids ...string) ([]string, error) { return r.b.Move("archive", ids...) }},
+		{"labelled", created[:2], func(ids ...string) ([]string, error) { return r.b.Label(label, ids...) }},
+		{"unlabelled", created[:2], func(ids ...string) ([]string, error) { return r.b.Unlabel(label, ids...) }},
+		{"marked_read", created[:1], r.b.MarkRead},
+		{"marked_unread", created[:1], r.b.MarkUnread},
+		{"trashed", created, r.b.Trash},
+	} {
+		argv, err := step.argv(step.ids...)
+		if err != nil {
+			return err
+		}
+		out, err := r.run(ctx, argv, true)
+		if err != nil {
+			return err
+		}
+		res, err := protonerr.ParseResult(0, out, nil, step.action)
+		if err != nil {
+			return fmt.Errorf("%s: %w; nothing was kept", strings.Join(commandWords(argv), " "), err)
+		}
+		if res.Count != len(step.ids) || !sameIDs(res.IDs, step.ids) {
+			return fmt.Errorf("%s reached %d of the %d messages; nothing was kept", strings.Join(commandWords(argv), " "), res.Count, len(step.ids))
+		}
+	}
+	return nil
+}
+
+// sendOne runs a send or a reply and returns the id of the message it made.
+func (r *recorder) sendOne(ctx context.Context, c protoncmd.Command) (string, error) {
+	out, err := r.runWith(ctx, c.Argv, c.Stdin, true, true)
+	if err != nil {
+		return "", err
+	}
+	res, err := protonerr.ParseSend(0, out, nil)
+	if err != nil {
+		return "", err
+	}
+	return res.IDs[0], nil
+}
+
+func sameIDs(got, want []string) bool {
+	g, w := slices.Clone(got), slices.Clone(want)
+	slices.Sort(g)
+	slices.Sort(w)
+	return slices.Equal(g, w)
+}
+
+// ownAddress is the first address of the account that can send, in the order
+// the backend lists them (the primary one first).
+func ownAddress(list json.RawMessage) (string, error) {
+	var l struct {
+		Addresses []struct {
+			Email  string `json:"email"`
+			Status int    `json:"status"`
+			Send   int    `json:"send"`
+		} `json:"addresses"`
+	}
+	if err := json.Unmarshal(list, &l); err != nil || l.Addresses == nil {
+		return "", errors.New("the address list has no addresses array; nothing was sent")
+	}
+	for _, a := range l.Addresses {
+		if a.Email != "" && a.Status == 1 && a.Send == 1 {
+			return a.Email, nil
+		}
+	}
+	return "", errors.New("the profile has no address that can send; nothing was sent")
+}
+
+// pickLabel is the requested label if the account has it, or the first label it
+// has. It never makes one: creating a label is not in the command map.
+func pickLabel(list json.RawMessage, want string) (string, error) {
+	var l struct {
+		Labels []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"labels"`
+	}
+	if err := json.Unmarshal(list, &l); err != nil || l.Labels == nil {
+		return "", errors.New("the label list has no labels array; nothing was sent")
+	}
+	for _, x := range l.Labels {
+		if x.Name != "" && (want == "" || want == x.Name || want == x.ID) {
+			return x.Name, nil
+		}
+	}
+	if want != "" {
+		return "", errors.New("the profile has no label of the name given; nothing was sent")
+	}
+	return "", errors.New("the profile has no label to attach; create one in the mail app first; nothing was sent")
 }

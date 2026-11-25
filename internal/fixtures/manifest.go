@@ -24,10 +24,11 @@ const (
 )
 
 // volatileFlags are the argument names whose values change from run to run: the
-// profile, the path of the settings file and the directory an attachment is
-// written to. They are left out of the manifest key in both spellings,
+// profile, the path of the settings file, the directory an attachment is
+// written to and the path of a file to attach (a temporary file of whoever
+// recorded). They are left out of the manifest key in both spellings,
 // --name=value and --name value.
-var volatileFlags = []string{"--profile", "--config", "--dest-dir"}
+var volatileFlags = []string{"--profile", "--config", "--dest-dir", "--attach"}
 
 // Normalize returns argv without its volatile parts: the key of a fixture.
 // Everything after a "--" is a value, never a flag, and stays as it is.

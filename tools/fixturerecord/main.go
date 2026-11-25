@@ -1,10 +1,14 @@
 // Command fixturerecord records sanitised responses of the pinned proton
-// executable for the tests. It runs only the stage-1 commands of the server's
-// command map, always with --dry-run when it reads a message, scrubs every
-// response, runs the leak lint and writes one directory that is ready to commit.
-// docs/recording.md says who runs it, with what and how to hand the result over.
+// executable for the tests. It runs only commands of the server's command map,
+// always with --dry-run when it reads a message, scrubs every response, runs the
+// leak lint and writes one directory that is ready to commit. The default run
+// reads (stage 1); --stage2 sends mail to the profile's own address and changes
+// the messages that run created, and nothing else. docs/recording.md says who
+// runs it, with what, what it changes on the account and how to hand the result
+// over.
 //
 //	fixturerecord [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --offline [--backend PATH] --out DIR
 //	fixturerecord --list-commands
 package main
@@ -23,6 +27,7 @@ import (
 )
 
 const usage = `usage: fixturerecord [--backend PATH] [--out DIR] PROFILE
+       fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --offline [--backend PATH] --out DIR
        fixturerecord --list-commands
 `
@@ -44,7 +49,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	backend := fs.String("backend", "backend/proton", "the pinned proton executable (installed by tools/backendfetch)")
 	out := fs.String("out", "recorded", "the directory to write the fixture set into")
 	offline := fs.Bool("offline", false, "record what the backend says with no session, in an empty home and with no API")
-	list := fs.Bool("list-commands", false, "print the command words of the stage-1 command map and exit")
+	list := fs.Bool("list-commands", false, "print the command words of the command map and exit")
+	stage2 := fs.Bool("stage2", false, "record the commands that change the mailbox and send mail: it SENDS MAIL to the profile's own address")
+	label := fs.String("label", "", "with --stage2, the existing label to attach (default: the first label of the account)")
 	// The profile may stand before or after the flags.
 	profile, rest := "", args
 	if err := fs.Parse(args); err != nil {
@@ -67,7 +74,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	case !*offline && profile == "":
 		return usageError(stderr, "a profile is required")
 	}
-	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Out: *out, Progress: stdout}
+	if *label != "" && !*stage2 {
+		return usageError(stderr, "--label is only for --stage2")
+	}
+	if *stage2 && *offline {
+		return usageError(stderr, "--stage2 and --offline cannot be combined")
+	}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Label: *label, Out: *out, Progress: stdout}
 	if err := Run(ctx, cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
 		return 1

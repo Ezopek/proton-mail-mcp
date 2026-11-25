@@ -10,9 +10,12 @@ import (
 // Name identifies one command of the fixed map.
 type Name string
 
-// The stage-1 commands. MessagesBodyText is the second call that reads a
+// The commands of the map. MessagesBodyText is the second call that reads a
 // message as text: the JSON of "messages get" always holds the body in its
-// original MIME type.
+// original MIME type. The first seven read; the rest are stage 2 and change the
+// mailbox (move, label, unlabel, mark, trash) or send mail (send, reply). There
+// is no entry for deleting, emptying, drafts or settings other than the three
+// lists.
 const (
 	MessagesList       Name = "messages-list"
 	MessagesGet        Name = "messages-get"
@@ -21,6 +24,15 @@ const (
 	LabelsList         Name = "labels-list"
 	AddressesList      Name = "addresses-list"
 	AttachmentDownload Name = "attachment-download"
+
+	MessagesMove       Name = "messages-move"
+	MessagesLabel      Name = "messages-label"
+	MessagesUnlabel    Name = "messages-unlabel"
+	MessagesMarkRead   Name = "messages-mark-read"
+	MessagesMarkUnread Name = "messages-mark-unread"
+	MessagesTrash      Name = "messages-trash"
+	MessagesSend       Name = "messages-send"
+	MessagesReply      Name = "messages-reply"
 )
 
 // paths is the command map: the words that follow the program name.
@@ -32,6 +44,15 @@ var paths = map[Name][]string{
 	LabelsList:         {"mail", "settings", "labels", "list"},
 	AddressesList:      {"mail", "settings", "addresses", "list"},
 	AttachmentDownload: {"mail", "messages", "attachments", "download"},
+
+	MessagesMove:       {"mail", "messages", "move"},
+	MessagesLabel:      {"mail", "messages", "label"},
+	MessagesUnlabel:    {"mail", "messages", "unlabel"},
+	MessagesMarkRead:   {"mail", "messages", "mark", "read"},
+	MessagesMarkUnread: {"mail", "messages", "mark", "unread"},
+	MessagesTrash:      {"mail", "messages", "trash"},
+	MessagesSend:       {"mail", "messages", "send"},
+	MessagesReply:      {"mail", "messages", "reply"},
 }
 
 // Paths returns a copy of the command map.
@@ -66,6 +87,9 @@ type ListFilter struct {
 
 // ErrEmpty is returned for an empty message, attachment or directory value.
 var ErrEmpty = errors.New("protoncmd: an empty value where a reference is required")
+
+// ErrNoRecipient is returned for a message with no To, Cc or Bcc address.
+var ErrNoRecipient = errors.New("protoncmd: a message with no recipient")
 
 // ErrNegative is returned for a negative limit or page.
 var ErrNegative = errors.New("protoncmd: a negative limit or page")
@@ -128,6 +152,152 @@ func (b Builder) Download(messageRef, attachmentRef, destDir string) ([]string, 
 		return nil, ErrEmpty
 	}
 	return b.build(AttachmentDownload, "json", []string{"--dest-dir=" + destDir}, messageRef, attachmentRef), nil
+}
+
+// Command is one run of the backend: the argument list and what goes to its
+// standard input. A message body is only ever in Stdin, never in Argv, and the
+// two travel together so that a caller cannot send the argument list without it.
+type Command struct {
+	Argv  []string
+	Stdin string
+}
+
+// byIDs builds a command that acts on messages named by id and by nothing else:
+// the backend's filter flags (--from, --unread, --older-than ...), --all and
+// --yes have no builder, so a message is never chosen by a rule and nothing is
+// confirmed in advance.
+func (b Builder) byIDs(name Name, flags []string, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, ErrEmpty
+	}
+	for _, id := range ids {
+		if id == "" {
+			return nil, ErrEmpty
+		}
+	}
+	return b.build(name, "json", flags, ids...), nil
+}
+
+// Move builds "messages move": the messages go into folder, a system folder
+// (inbox, archive, spam, trash) or one of the account's own, by name or id.
+func (b Builder) Move(folder string, ids ...string) ([]string, error) {
+	if folder == "" {
+		return nil, ErrEmpty
+	}
+	return b.byIDs(MessagesMove, []string{"--into=" + folder}, ids)
+}
+
+// Label builds "messages label": the label, by name or id, is attached.
+func (b Builder) Label(label string, ids ...string) ([]string, error) {
+	if label == "" {
+		return nil, ErrEmpty
+	}
+	return b.byIDs(MessagesLabel, []string{"--label=" + label}, ids)
+}
+
+// Unlabel builds "messages unlabel": the label is detached.
+func (b Builder) Unlabel(label string, ids ...string) ([]string, error) {
+	if label == "" {
+		return nil, ErrEmpty
+	}
+	return b.byIDs(MessagesUnlabel, []string{"--label=" + label}, ids)
+}
+
+// MarkRead builds "messages mark read".
+func (b Builder) MarkRead(ids ...string) ([]string, error) {
+	return b.byIDs(MessagesMarkRead, nil, ids)
+}
+
+// MarkUnread builds "messages mark unread".
+func (b Builder) MarkUnread(ids ...string) ([]string, error) {
+	return b.byIDs(MessagesMarkUnread, nil, ids)
+}
+
+// Trash builds "messages trash": the messages move to the trash, where Proton
+// keeps them. There is no builder that deletes anything for good.
+func (b Builder) Trash(ids ...string) ([]string, error) {
+	return b.byIDs(MessagesTrash, nil, ids)
+}
+
+// SendSpec is a new message. Attach holds paths of local files, passed to the
+// backend as given: it opens them, and there is no restriction on where they are.
+type SendSpec struct {
+	From        string // an address of the account, by address or id; empty means the primary one
+	To, CC, BCC []string
+	Subject     string
+	Body        string
+	Attach      []string
+}
+
+// Send builds "messages send". The body is Stdin, read by the backend from
+// "--body=-"; every other value follows its flag in the one argument.
+func (b Builder) Send(m SendSpec) (Command, error) {
+	if m.Subject == "" || m.Body == "" {
+		return Command{}, ErrEmpty
+	}
+	if len(m.To)+len(m.CC)+len(m.BCC) == 0 {
+		return Command{}, ErrNoRecipient
+	}
+	var flags []string
+	if m.From != "" {
+		flags = append(flags, "--from="+m.From)
+	}
+	for _, g := range []struct {
+		name   string
+		values []string
+	}{{"to", m.To}, {"cc", m.CC}, {"bcc", m.BCC}} {
+		var err error
+		if flags, err = appendEach(flags, g.name, g.values); err != nil {
+			return Command{}, err
+		}
+	}
+	flags = append(flags, "--subject="+m.Subject, "--body=-")
+	flags, err := appendEach(flags, "attach", m.Attach)
+	if err != nil {
+		return Command{}, err
+	}
+	return Command{Argv: b.build(MessagesSend, "json", flags), Stdin: m.Body}, nil
+}
+
+// ReplySpec is the text and the options of a reply. Who it goes to is the
+// backend's to derive from the message: the sender, or with Everyone all who were
+// on it.
+type ReplySpec struct {
+	From     string // empty means the address the message arrived on
+	Body     string
+	Attach   []string
+	Everyone bool
+}
+
+// Reply builds "messages reply" to one message. The body is Stdin, as for Send.
+func (b Builder) Reply(ref string, r ReplySpec) (Command, error) {
+	if ref == "" || r.Body == "" {
+		return Command{}, ErrEmpty
+	}
+	var flags []string
+	if r.From != "" {
+		flags = append(flags, "--from="+r.From)
+	}
+	flags = append(flags, "--body=-")
+	flags, err := appendEach(flags, "attach", r.Attach)
+	if err != nil {
+		return Command{}, err
+	}
+	if r.Everyone {
+		flags = append(flags, "--everyone=true")
+	}
+	return Command{Argv: b.build(MessagesReply, "json", flags, ref), Stdin: r.Body}, nil
+}
+
+// appendEach adds one --name=value for every value; an empty value is refused.
+func appendEach(flags []string, name string, values []string) ([]string, error) {
+	for _, v := range values {
+		if v == "" {
+			return nil, ErrEmpty
+		}
+		flags = append(flags, "--"+name+"="+v)
+	}
+	return flags, nil
 }
 
 // build is the one place that assembles an argument list: the command words,
