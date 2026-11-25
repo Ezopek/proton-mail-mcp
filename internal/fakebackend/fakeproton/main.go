@@ -1,0 +1,81 @@
+// Command fakeproton stands in for the pinned proton executable in tests. It
+// is built from Go, so it is a real executable the code under test starts with
+// an argument list and no shell, as it starts the real one. It never touches the
+// network and never reads a credential.
+//
+// What it does is chosen by files next to it, named after its own path:
+//
+//	<exe>.fixtures  the directory of a fixture set (manifest.json and its
+//	                outputs). Every command except "version" is answered from the
+//	                manifest: the stored stdout, stderr and exit status for that
+//	                argument list (the volatile flags --profile, --config and
+//	                --dest-dir do not count), or exit 67 when nothing is stored
+//	                for it.
+//	<exe>.version   the version "version" reports (default 5.6.0).
+//
+// Every start appends one JSON line to <exe>.log with the argument list and
+// the working directory, so a test can assert exactly what it was asked.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/Ezopek/proton-mail-mcp/internal/fixtures"
+)
+
+// Exit statuses of the fake itself; the real executable uses 0 to 8 and 130.
+const (
+	exitBadFixtures = 66
+	exitNotRecorded = 67
+	exitNoFixtures  = 68
+)
+
+func main() {
+	exe, _ := os.Executable()
+	cwd, _ := os.Getwd()
+	args := os.Args[1:]
+	record(exe, map[string]any{"argv": args, "cwd": cwd})
+	if len(args) == 1 && args[0] == "version" {
+		fmt.Printf("Version:   %s\nGo:        go1.27.4\nPlatform:  test/fake\nRevision:  000000000000\n", read(exe+".version", "5.6.0"))
+		return
+	}
+	dir := read(exe+".fixtures", "")
+	if dir == "" {
+		fmt.Fprintln(os.Stderr, "fake: no fixture set is configured")
+		os.Exit(exitNoFixtures)
+	}
+	set, err := fixtures.Load(dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fake: the fixture set cannot be read:", err)
+		os.Exit(exitBadFixtures)
+	}
+	res, ok := set.Lookup(args)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "fake: nothing recorded for %q\n", fixtures.Normalize(args))
+		os.Exit(exitNotRecorded)
+	}
+	_, _ = os.Stdout.Write(res.Stdout)
+	_, _ = os.Stderr.Write(res.Stderr)
+	os.Exit(res.Exit)
+}
+
+func read(path, def string) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return def
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func record(exe string, fields map[string]any) {
+	f, err := os.OpenFile(exe+".log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	line, _ := json.Marshal(fields)
+	_, _ = f.Write(append(line, '\n'))
+	_ = f.Close()
+}

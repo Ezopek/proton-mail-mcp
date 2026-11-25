@@ -18,7 +18,9 @@ import (
 
 const (
 	manifestName = "manifest.json"
-	schema       = 1
+	// SchemaVersion is the only manifest format this package reads and writes.
+	SchemaVersion = 1
+	schema        = SchemaVersion
 )
 
 // volatileFlags are the argument names whose values change from run to run: the
