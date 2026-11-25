@@ -382,8 +382,10 @@ func (sc *Scrubber) scrubAll(texts []text) []string {
 		for _, sp := range spans {
 			b.WriteString(t.s[last:sp.start])
 			v, kind := t.s[sp.start:sp.end], sp.kind
-			if k, ok := sc.learned[v]; ok {
-				kind = k // one value, one kind, wherever it was found
+			// One value, one kind, wherever it was found, except that a body is always
+			// the synthetic body and never takes the kind of an equal subject or name.
+			if k, ok := sc.learned[v]; ok && kind != KindBody && k != KindBody {
+				kind = k
 			}
 			b.WriteString(sc.placeholder(kind, v))
 			last = sp.end
