@@ -33,7 +33,8 @@ go run ./tools/fixturerecord --out recorded NAME
 (default `backend/proton`); `--out DIR` the output directory (default `recorded`).
 
 It first checks that the executable is the locked one, then runs only commands of
-the stage-1 command map, built by `internal/protoncmd`:
+the command map, built by `internal/protoncmd`. This default run uses the read
+commands (stage 1); `--stage2` is a different run, described [below](#stage-2-sending-and-changing-messages):
 
 - the three settings lists (folders, labels, addresses);
 - a list of the inbox (5 messages) and a search (`--keyword=invoice` in all folders,
@@ -44,7 +45,7 @@ the stage-1 command map, built by `internal/protoncmd`:
 - the download of the first non-inline attachment found among the listed
   messages, into a temporary directory that is removed afterwards, never into a directory of the account.
 
-It does not send, move, delete, change settings or touch calendars, contacts or
+This default run does not send, move, delete, change settings or touch calendars, contacts or
 Drive. If any run fails (not signed in, a network error, an unexpected shape),
 nothing is written.
 
@@ -147,4 +148,100 @@ If a later version of the backend prints another number, the recording stops at 
    fixture set.
 
 The recording of the backend's answers with no session (and of the help texts) needs
-no account: `scripts/capture-help.sh backend/proton testdata/backend/v5.6.0`.
+no account: `scripts/capture-help.sh backend/proton testdata/backend/v5.6.0`. It runs
+one argument list of every command of the map, the stage-2 ones included (with a
+file to attach and a body on stdin), and the backend answers each with exit 2.
+
+## Stage 2: sending and changing messages
+
+`--stage2` records the commands that send mail and change messages. **It sends
+three messages and changes messages in the mailbox**, so read this before you run
+it. Run it only on a dedicated test account, signed in to a profile, never on a
+personal account.
+
+### What it needs
+
+- Everything in "What you need" above, except the messages: this run reads none
+  of the mailbox's messages.
+- **One label of the account's own.** The run attaches a label and detaches it
+  again. It never creates one (that command is not in the command map). It takes the
+  first label of `settings labels list`, or the one named by `--label NAME` (a name
+  or an id); if the account has none, or not that one, it stops before it sends
+  anything.
+- An address that can send; it is the first enabled address of `settings addresses
+  list` that can send, in the order the backend lists them (normally the primary
+  one). The run sends to that same address and to nobody else.
+- No confirmation policy of your own that makes the backend ask or refuse (a
+  `PROTON_CONFIRM` or a `confirm:` entry in the config file that covers mutations or
+  `mail`): the run never answers a question for you, so such a policy stops it at the
+  first change.
+
+### The command
+
+```sh
+go run ./tools/fixturerecord --stage2 --out recorded-stage2 NAME
+go run ./tools/fixturerecord --stage2 --label Accounting --out recorded-stage2 NAME
+```
+
+It prints the subject of its messages first, `fixturerecord ` and twelve
+random hexadecimal digits, new for every run. They are made up by the program and
+say nothing about the account; they are what you search for to find what a run left.
+
+### What it does to the account, in order
+
+1. Reads the account's addresses and labels. Nothing is changed.
+2. **Sends** one message from the account to its own address: that subject, one
+   fixed line as the body (given to the backend on its standard input) and one
+   attachment, `fixturerecord-attachment.txt`, a file of one line that the run creates
+   in a temporary directory of its own and deletes at the end.
+3. **Replies** to that message (the copy in Sent), with a fixed line and the same
+   attachment, and **replies to everyone** the same way. The replies go to the
+   account's own address again.
+4. On the three messages it made (named by the ids that the three runs above printed,
+   never found by a search): moves the first to Archive; attaches the label to the
+   first two and detaches it again; marks the first read, then unread; and moves all
+   three to the trash.
+
+That is eleven runs of the backend in all, every one built by `internal/protoncmd`.
+It lists no mailbox, searches for nothing, reads no message, uses no filter, no
+`--all`, no `--yes`, and never deletes anything for good: there is no such
+command in the map. A test checks that every change names only ids its own runs
+printed.
+
+### What it leaves on the account
+
+- Three messages in the trash (the copies in Sent; Proton empties its trash on its
+  own schedule).
+- **Three messages in the inbox**, received by the account from its own sends: one
+  `fixturerecord …` and two `Re: fixturerecord …`, with one small attachment each.
+  The run does not touch them (finding them would need a search and a wait), so they
+  stay there, unread. You may delete them in the mail app.
+- The label and the folder Archive are unchanged.
+
+### If a step fails
+
+Nothing is written to `--out`: the output is scrubbed, linted and written only when
+all eleven runs have succeeded and each change reached exactly the messages it
+named. **The account is not rolled back**: whatever was sent or changed before the
+failure stays. The subject printed at the start lets you find it. A send or a reply
+that fails after the request went out says that the message may have been sent;
+look in Sent before you run again, or the account gets more mail. Not signed in,
+a policy that asks, a missing label and a network error are all such failures.
+
+### What it writes
+
+`recorded-stage2/fixtures`, as in the default run: the same scrubber and the same
+leak lint, and every answer is replaced the same way (identifiers, the subject, the
+label's name and the address become numbered placeholders that do not depend on the
+original value). What each of the eight changing commands prints is one object,
+`{"action","count","dry_run","kind","ids","name"}`: `action` and `kind` are kept (fixed
+words of the backend, like `action` of a download), `count` and `dry_run` are kept
+(the request and its direct effect), `ids` are placeholders and `name` (the subject)
+is a placeholder. A number under any key not in the tables above still stops the
+recording. The path of the attachment is not recorded: `--attach` is, like
+`--profile` and `--dest-dir`, a flag that is left out of the key of a fixture, and
+the bodies are never in an argument list.
+
+Hand it over as the default run is: copy `recorded-stage2/` to
+`testdata/backend/v5.6.0/recorded-stage2/`, commit it on a branch named
+`<ISSUE-ID>-recorded-stage2-fixtures` and open a pull request.
