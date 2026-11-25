@@ -455,6 +455,8 @@ func shape(kind Kind, part, whole string, salt int) string {
 	var b strings.Builder
 	for _, r := range part {
 		switch {
+		case r == '@' && kind == KindName:
+			b.WriteByte('_') // a name or body may hold an address; its placeholder never looks like one
 		case strings.ContainsRune(keep, r):
 			b.WriteRune(r)
 		case unicode.IsUpper(r):

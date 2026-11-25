@@ -272,20 +272,26 @@ func (r *Recorder) Record(argv []string, stdout, stderr []byte, exit int) error 
 	if !utf8.Valid(stdout) || !utf8.Valid(stderr) {
 		return errors.New("fixtures: the output is not valid UTF-8")
 	}
+	// A body is replaced once, as a whole, and that placeholder is registered as it
+	// stands: scrubbing it again could change it.
 	var body string
+	scrubbed := stdout
 	if IsBodyOnly(argv) {
 		body = bodyPlaceholder(string(stdout))
-		stdout = []byte(body)
+		scrubbed = nil
 	}
 	var texts []text
 	for _, a := range argv {
 		texts = append(texts, text{a, modeArgv})
 	}
-	texts = append(texts, text{string(stdout), modeOf(string(stdout), false)}, text{string(stderr), modeOf(string(stderr), false)})
+	texts = append(texts, text{string(scrubbed), modeOf(string(scrubbed), false)}, text{string(stderr), modeOf(string(stderr), false)})
 	r.sc.pending = map[string]Kind{}
 	out := r.sc.scrubAll(texts)
-	if body != "" {
-		r.sc.pending[body] = KindName
+	if IsBodyOnly(argv) {
+		out[len(argv)] = body
+		if body != "" {
+			r.sc.pending[body] = KindName
+		}
 	}
 	reg := map[string]Kind{}
 	for _, m := range []map[string]Kind{r.sc.placeholders, r.sc.pending} {
@@ -297,7 +303,7 @@ func (r *Recorder) Record(argv []string, stdout, stderr []byte, exit int) error 
 	if err := verify(rec, reg); err != nil {
 		return err
 	}
-	if isJSON(string(stdout)) != isJSON(rec.stdout) || isJSON(string(stderr)) != isJSON(rec.stderr) {
+	if !IsBodyOnly(argv) && isJSON(string(stdout)) != isJSON(rec.stdout) || isJSON(string(stderr)) != isJSON(rec.stderr) {
 		return errors.New("fixtures: scrubbing broke the JSON of the output")
 	}
 	for p, k := range r.sc.pending {

@@ -453,3 +453,30 @@ func TestLoadRefusesARepeatedArgvAndAnEmptyOne(t *testing.T) {
 		}
 	}
 }
+
+// A body with prose and an address, text or inside a JSON message, is replaced once
+// and the result carries nothing that looks like an address.
+func TestABodyWithAnAddressIsRecordedAndLeavesNoAddress(t *testing.T) {
+	prose := "Hello Carol,\nplease write to carol.synthetic@mail.synthetic.test about invoice 0042.\nThanks\n"
+	jsonGet := `{"id":"` + synthMsgID + `","body":"write to carol.synthetic@mail.synthetic.test or call","mime_type":"text/plain"}`
+	r := NewRecorder()
+	if err := r.Record(synthBodyArgv, []byte(prose), nil, 0); err != nil {
+		t.Fatalf("a text body with an address: %v", err)
+	}
+	if err := r.Record(synthGetArgv, []byte(jsonGet), nil, 0); err != nil {
+		t.Fatalf("a JSON body with an address: %v", err)
+	}
+	dir := writeSet(t, r)
+	if fs, err := LintSet(dir); err != nil || len(fs) != 0 {
+		t.Fatalf("lint: %v %v", fs, err)
+	}
+	for _, f := range readNames(t, dir) {
+		b, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f != manifestName && strings.Contains(string(b), "@") {
+			t.Errorf("%s holds an @: %q", f, b)
+		}
+	}
+}
