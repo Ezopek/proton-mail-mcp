@@ -85,8 +85,8 @@ type listInput struct {
 	From    string `json:"from,omitempty" jsonschema:"sender address or part of it"`
 	Keyword string `json:"keyword,omitempty" jsonschema:"text to look for in the subject, the sender and the recipients"`
 	Unread  bool   `json:"unread,omitempty" jsonschema:"only unread messages"`
-	After   string `json:"after,omitempty" jsonschema:"only messages on or after this date, YYYY-MM-DD"`
-	Before  string `json:"before,omitempty" jsonschema:"only messages before this date, YYYY-MM-DD"`
+	After   string `json:"after,omitempty" jsonschema:"first day to include, YYYY-MM-DD"`
+	Before  string `json:"before,omitempty" jsonschema:"last day to include, YYYY-MM-DD"`
 	Limit   uint   `json:"limit,omitempty" jsonschema:"messages per page; 0 or absent is the backend's default"`
 	Page    uint   `json:"page,omitempty" jsonschema:"page number, from 0"`
 }
@@ -172,6 +172,9 @@ func (b *backend) getMessage(ctx context.Context, _ *mcp.CallToolRequest, in get
 	text, err := protonerr.Text(code, stdout, stderr)
 	if err != nil {
 		return nil, nil, err
+	}
+	if strings.TrimSpace(text) == "" {
+		return nil, nil, errors.New("proton exited 0 but printed no text for the body of an HTML message")
 	}
 	if msg["body"], err = json.Marshal(text); err != nil {
 		return nil, nil, err
