@@ -234,8 +234,8 @@ func TestRecordScrubsAMailboxAndKeepsOneValueOnePlaceholder(t *testing.T) {
 }
 
 func TestTheArgvKeyDropsTheVolatileFlagsAndKeepsTheRest(t *testing.T) {
-	got := Normalize([]string{"mail", "x", "--profile=a", "--config", "/x", "--limit=1", "--profile", "b", "--config=/y", "--dest-dir=/tmp/d", "--dest-dir", "/e", "--", "--profile=c"})
-	if strings.Join(got, " ") != "mail x --limit=1 -- --profile=c" {
+	got := Normalize([]string{"mail", "x", "--profile=a", "--config", "/x", "--limit=1", "--profile", "b", "--config=/y", "--dest-dir=/tmp/d", "--dest-dir", "/e", "--attach=/tmp/a", "--attach", "/b", "--", "--profile=c", "--attach=/c"})
+	if strings.Join(got, " ") != "mail x --limit=1 -- --profile=c --attach=/c" {
 		t.Errorf("Normalize = %q", got)
 	}
 }
