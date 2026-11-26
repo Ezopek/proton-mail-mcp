@@ -162,14 +162,19 @@ func TestADraftSendThatMayHaveBeenSubmittedIsAnOutcomeUnknownError(t *testing.T)
 			t.Fatalf("exit %d: %+v, %v", code, r, err)
 		}
 		if kind, ok := definite[code]; ok {
-			if e.Kind != kind || strings.Contains(err.Error(), unknownOutcome) {
-				t.Errorf("exit %d: %q, want kind %s and no doubt about the send", code, err, kind)
+			if e.Kind != kind || strings.Contains(err.Error(), unknownOutcome) || e.DraftID != "" || strings.Contains(err.Error(), draftSentRaw) {
+				t.Errorf("exit %d: %q, want kind %s, no doubt about the send and no draft id", code, err, kind)
 			}
 			continue
 		}
 		if e.Kind != protonerr.OutcomeUnknown || !strings.Contains(err.Error(), unknownOutcome) || !strings.Contains(err.Error(), "check the Sent folder before trying again") ||
 			!strings.Contains(err.Error(), "exited with code") || !strings.HasSuffix(err.Error(), "proton said: "+somethingSaid) {
 			t.Errorf("exit %d: %q", code, err)
+		}
+		// The draft is kept by a failed "drafts send": its id is in the error, as a field
+		// and in the text the model reads, with where to look for the message.
+		if e.DraftID != draftSentRaw || !strings.Contains(err.Error(), "the draft "+draftSentRaw+", which stays in Drafts if it was not sent") {
+			t.Errorf("exit %d: draft id %q, text %q", code, e.DraftID, err)
 		}
 	}
 }
@@ -202,7 +207,7 @@ func TestExitZeroOfADraftSendWithoutItsResultIsAnOutcomeUnknownError(t *testing.
 		r, err := protonerr.ParseSendDraft(exit, stdout, stderr, draftSentRaw)
 		var e *protonerr.Error
 		if !errors.As(err, &e) || e.Kind != protonerr.OutcomeUnknown || e.Code != 0 || r.Action != "" ||
-			!strings.Contains(err.Error(), unknownOutcome) || !strings.Contains(err.Error(), "exited 0") {
+			!strings.Contains(err.Error(), unknownOutcome) || !strings.Contains(err.Error(), "exited 0") || e.DraftID != draftSentRaw {
 			t.Errorf("%s (%q): %+v, %v", why, out, r, err)
 		}
 	}
@@ -230,7 +235,7 @@ func TestAKilledDraftSendIsAnOutcomeUnknownError(t *testing.T) {
 	}
 	_, err = protonerr.ParseSendDraft(exit, stdout, stderr, draftSentRaw)
 	var e *protonerr.Error
-	if !errors.As(err, &e) || e.Kind != protonerr.OutcomeUnknown || !strings.Contains(err.Error(), "stopped before it finished") || !strings.Contains(err.Error(), unknownOutcome) {
+	if !errors.As(err, &e) || e.Kind != protonerr.OutcomeUnknown || !strings.Contains(err.Error(), "stopped before it finished") || !strings.Contains(err.Error(), unknownOutcome) || e.DraftID != draftSentRaw {
 		t.Errorf("%v", err)
 	}
 }

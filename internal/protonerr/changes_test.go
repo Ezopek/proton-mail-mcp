@@ -166,8 +166,9 @@ func TestASendOrReplyThatMayHaveBeenSubmittedIsAnOutcomeUnknownError(t *testing.
 				continue
 			}
 			if e.Kind != protonerr.OutcomeUnknown || !strings.Contains(err.Error(), "may have been sent") || !strings.Contains(err.Error(), "check the Sent folder before trying again") ||
-				!strings.Contains(err.Error(), "exited with code") || !strings.HasSuffix(err.Error(), "proton said: something the backend said") {
-				t.Errorf("%s, exit %d: %q", name, code, err)
+				!strings.Contains(err.Error(), "exited with code") || !strings.HasSuffix(err.Error(), "proton said: something the backend said") ||
+				e.DraftID != "" || strings.Contains(err.Error(), "draft") {
+				t.Errorf("%s, exit %d: %q (a one-shot send has no draft to name)", name, code, err)
 			}
 		}
 	}

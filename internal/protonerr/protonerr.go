@@ -35,6 +35,11 @@ type Error struct {
 	Kind Kind
 	Code int    // the exit code of the run
 	Line string // the first "Error:" line of stderr, without the prefix
+	// DraftID is the draft that "drafts send" was asked to send, set on an
+	// OutcomeUnknown of that command and on no other error. The draft is kept by a
+	// failed send (docs/decisions.md, F12): if the message went out it is in Sent
+	// under this id, and if not it is still in Drafts under it.
+	DraftID string
 }
 
 func (e *Error) Error() string {
@@ -56,7 +61,11 @@ func (e *Error) what() string {
 	case BadOutput:
 		return "proton exited 0 but its output is not JSON of the expected shape"
 	case OutcomeUnknown:
-		return fmt.Sprintf("the outcome of the send is unknown (%s): the message may have been sent; check the Sent folder before trying again", e.how())
+		msg := fmt.Sprintf("the outcome of the send is unknown (%s): the message may have been sent; check the Sent folder before trying again", e.how())
+		if e.DraftID != "" {
+			msg += fmt.Sprintf(" (it is the draft %s, which stays in Drafts if it was not sent)", e.DraftID)
+		}
+		return msg
 	}
 	return fmt.Sprintf("proton failed with exit code %d (%s)", e.Code, codeName(e.Code))
 }
@@ -249,7 +258,9 @@ func ParseSend(code int, stdout, stderr []byte) (Result, error) {
 // draftID: a result for another message is not the result of that very command.
 // What may be called a failure is as for ParseSend, and for the same reason: the
 // draft is posted in one request, and a failure after it went out leaves the
-// message possibly sent.
+// message possibly sent. Unlike a one-shot send, a failed "drafts send" keeps the
+// draft, so an unknown outcome names draftID in its error (Error.DraftID and its
+// text): the caller can look for that message in Sent and, failing that, in Drafts.
 func ParseSendDraft(code int, stdout, stderr []byte, draftID string) (Result, error) {
 	return parseSend(code, stdout, stderr, false, draftID)
 }
@@ -267,7 +278,11 @@ func parseSend(code int, stdout, stderr []byte, anyID bool, want string) (Result
 	if slices.Contains(notSubmitted, code) {
 		return Result{}, e
 	}
-	return Result{}, &Error{Kind: OutcomeUnknown, Code: code, Line: e.Line}
+	unknown := &Error{Kind: OutcomeUnknown, Code: code, Line: e.Line}
+	if !anyID {
+		unknown.DraftID = want
+	}
+	return Result{}, unknown
 }
 
 // ParseDraftCreated judges one finished run of "drafts create", which prints
