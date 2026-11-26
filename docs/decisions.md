@@ -565,7 +565,13 @@ Go toolchain). The server's tool code is measured on `internal/server` without
 | `internal/protoncmd` | 81 | 0 | 0 | 0 | 100.00% | 100.00% |
 | `internal/protonerr` | 36 | 0 | 0 | 0 | 100.00% | 100.00% |
 
-None survived. Gremlins changes conditions and arithmetic only, so what its numbers
+None survived. The recorder's one changed function, `pickLabel` (it returns the id
+of the label, not its name), is not in that table: gremlins on `tools/fixturerecord`
+reports every mutant as lived after three seconds, which means its test run did not
+run the tests (the recorder was never part of this measure, see Stage 2 above). The
+change was mutated by hand instead: returning the name again fails `stage2_test.go`
+(the label runs are not the recorded ones and the recorded label is not `id-N`).
+Gremlins changes conditions and arithmetic only, so what its numbers
 do not show is a changed string, a removed call or a flipped annotation; those are
 checked by the tests that name the error text, the argument list that is started
 and the `destructiveHint` of each tool.
