@@ -10,13 +10,13 @@
         "--quiet=true",
         "--no-input=true",
         "--no-log=true",
-        "--label=name-1",
+        "--label=id-2",
         "--",
         "id-3",
         "id-4"
       ],
       "exit": 0,
-      "stdout": "mail-messages-label-1467ab34.stdout"
+      "stdout": "mail-messages-label-d36152ff.stdout"
     },
     {
       "argv": [
@@ -76,11 +76,12 @@
         "--no-input=true",
         "--no-log=true",
         "--body=-",
+        "--html=false",
         "--",
         "id-3"
       ],
       "exit": 0,
-      "stdout": "mail-messages-reply-d089f630.stdout"
+      "stdout": "mail-messages-reply-14b8b781.stdout"
     },
     {
       "argv": [
@@ -92,12 +93,13 @@
         "--no-input=true",
         "--no-log=true",
         "--body=-",
+        "--html=false",
         "--everyone=true",
         "--",
         "id-3"
       ],
       "exit": 0,
-      "stdout": "mail-messages-reply-6dcb9efd.stdout"
+      "stdout": "mail-messages-reply-f6524abd.stdout"
     },
     {
       "argv": [
@@ -141,13 +143,13 @@
         "--quiet=true",
         "--no-input=true",
         "--no-log=true",
-        "--label=name-1",
+        "--label=id-2",
         "--",
         "id-3",
         "id-4"
       ],
       "exit": 0,
-      "stdout": "mail-messages-unlabel-e99701a5.stdout"
+      "stdout": "mail-messages-unlabel-f3d6d3e4.stdout"
     },
     {
       "argv": [
