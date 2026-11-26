@@ -23,7 +23,7 @@ func (l *Lock) VerifyFile(platform, path string) error {
 	if !ok {
 		return fmt.Errorf("backend lock: no entry for platform %s", show(platform))
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- reading the executable the caller names is the purpose: it is hashed and compared with the lock
 	if err != nil {
 		return fmt.Errorf("backend: %w", err)
 	}

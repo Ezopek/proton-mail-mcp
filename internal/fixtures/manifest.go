@@ -109,7 +109,7 @@ func plainName(n string) bool {
 // Load reads a fixture set strictly: unknown fields, another schema, a file name
 // with a path in it or a missing output file are errors.
 func Load(dir string) (*Set, error) {
-	b, err := os.ReadFile(filepath.Join(dir, manifestName))
+	b, err := os.ReadFile(filepath.Join(dir, manifestName)) // #nosec G304 -- the fixture directory is chosen by the caller (a test or the recorder tool), never by an MCP client
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +214,7 @@ func (s *Set) Lookup(argv []string) (Result, bool) {
 		if name == "" {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(s.dir, name))
+		b, err := os.ReadFile(filepath.Join(s.dir, name)) // #nosec G304 -- the name was checked by Load to have no path separator and is read inside the fixture directory the caller chose
 		if err != nil {
 			return Result{}, false
 		}
@@ -411,7 +411,7 @@ func (r *Recorder) Write(dir string) error {
 	files[manifestName] = buf.String()
 
 	parent := filepath.Dir(dir)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
+	if err := os.MkdirAll(parent, 0o755); err != nil { // #nosec G301 -- recorded fixtures are committed to the repository, so they are world-readable like the rest of the tree
 		return err
 	}
 	tmp, err := os.MkdirTemp(parent, ".fixtures-")
@@ -420,7 +420,7 @@ func (r *Recorder) Write(dir string) error {
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(tmp, name), []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(tmp, name), []byte(content), 0o644); err != nil { // #nosec G306 -- recorded fixtures are committed to the repository, so they are world-readable like the rest of the tree
 			return err
 		}
 	}
