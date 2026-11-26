@@ -92,13 +92,13 @@
         "--quiet=true",
         "--no-input=true",
         "--no-log=true",
-        "--label=OfflineLabel",
+        "--label=name-1",
         "--",
         "OfflineMessageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
         "OfflineMessageTwoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
       ],
       "exit": 2,
-      "stderr": "mail-messages-label-5c70857b.stderr"
+      "stderr": "mail-messages-label-729ca8b4.stderr"
     },
     {
       "argv": [
@@ -193,12 +193,13 @@
         "--no-input=true",
         "--no-log=true",
         "--body=-",
+        "--html=false",
         "--everyone=true",
         "--",
         "OfflineMessageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
       ],
       "exit": 2,
-      "stderr": "mail-messages-reply-b3c51519.stderr"
+      "stderr": "mail-messages-reply-ffd695ab.stderr"
     },
     {
       "argv": [
@@ -210,13 +211,14 @@
         "--no-input=true",
         "--no-log=true",
         "--body=-",
+        "--html=false",
         "--everyone=true",
         "--draft=true",
         "--",
         "OfflineMessageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
       ],
       "exit": 2,
-      "stderr": "mail-messages-reply-d497e7d5.stderr"
+      "stderr": "mail-messages-reply-527f3545.stderr"
     },
     {
       "argv": [
@@ -259,13 +261,13 @@
         "--quiet=true",
         "--no-input=true",
         "--no-log=true",
-        "--label=OfflineLabel",
+        "--label=name-1",
         "--",
         "OfflineMessageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
         "OfflineMessageTwoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
       ],
       "exit": 2,
-      "stderr": "mail-messages-unlabel-00084d2f.stderr"
+      "stderr": "mail-messages-unlabel-1cef2193.stderr"
     },
     {
       "argv": [
@@ -313,6 +315,9 @@
   "placeholders": {
     "email": [
       "user-1@example.test"
+    ],
+    "name": [
+      "name-1"
     ]
   }
 }
