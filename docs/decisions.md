@@ -579,7 +579,7 @@ installed from the release archive, SHA-256 checked as above) on the changed cod
 
 | package | killed | lived | not covered | timed out | efficacy | mutant coverage |
 |---|---|---|---|---|---|---|
-| `internal/protoncmd` | 80 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protoncmd` | 81 | 0 | 0 | 0 | 100.00% | 100.00% |
 | `internal/protonerr` | 36 | 0 | 0 | 0 | 100.00% | 100.00% |
 
 None survived and none was left uncovered. The recorder's stage-3 run is not part of
@@ -618,7 +618,7 @@ unknown outcome of `drafts send`):
 
 | package | killed | lived | not covered | timed out | efficacy | mutant coverage |
 |---|---|---|---|---|---|---|
-| `internal/protoncmd` | 80 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protoncmd` | 81 | 0 | 0 | 0 | 100.00% | 100.00% |
 | `internal/protonerr` | 37 | 0 | 0 | 0 | 100.00% | 100.00% |
 
 None survived and none was left uncovered. Gremlins does not mutate string literals, so
