@@ -13,13 +13,32 @@ respect.
   executable to install.
 - **MCP SDK:** `github.com/modelcontextprotocol/go-sdk` v1.8.0, with its
   in-memory transport for tests. It is the module's only direct dependency.
-- **Tests and checks:** `go test`, `go vet`, `gofmt -l`. No golangci-lint and no
-  govulncheck in the gate: the first adds little at this size, the second reads a
-  vulnerability database over the network on every run.
+- **Tests and checks:** `go test`, `go vet`, `gofmt -l`, and three security
+  scanners (below). No golangci-lint: it adds little at this size.
 - **Gate:** one job named `gate` on Linux: `go build ./...`, `go vet ./...`,
   `gofmt -l .` (must print nothing) and `go test ./...` with
-  `GOFLAGS=-mod=readonly`. It downloads nothing but Go modules; it never fetches
-  or runs `proton`. Windows and macOS are not in the gate.
+  `GOFLAGS=-mod=readonly`, then `gosec`, `gitleaks` and, last, `govulncheck`.
+  It never fetches or runs `proton`. Windows and macOS are not in the gate.
+- **Security scanners in the gate** (the operator asked for continuous security
+  checks beyond Dependabot; this replaces the earlier decision of no
+  govulncheck and nothing downloaded but Go modules):
+  - `gosec` v2.30.0 over `./...`: the static analyser that targets Go security
+    issues (staticcheck mostly does not). A reviewed false positive is
+    suppressed inline with `#nosec <rule> -- <reason>`; no rule is excluded in
+    configuration.
+  - `gitleaks` 8.30.1, a release binary checked by SHA-256 as `mutation.yml`
+    does for gremlins, over the checked-out tree with `testdata/` included. A
+    made-up value in a test is allowed inline with `gitleaks:allow`.
+  - `govulncheck` v1.10.0 over `./...`, run with `GOTOOLCHAIN=local` so that the
+    standard library it checks is the one of the Go version in `go.mod`. It
+    fails on a vulnerability that the code reaches, and has no ignore list.
+  - What the gate now fetches besides Go modules: the two scanner modules
+    (through the Go module proxy and its checksum database), the gitleaks
+    archive from its GitHub release, and the Go vulnerability database that
+    govulncheck reads on every run. A change in that database can turn a green
+    `gate` red with no change in the repository; that is the point of the check.
+  - CodeQL code scanning is not available while the repository is private; it is
+    to be enabled when it goes public.
 - **Mutation testing:** gremlins v0.6.0, run by hand (workflow `mutation`,
   `workflow_dispatch` only, not a required check, no score threshold) on the two
   packages that decide what is asked of the backend and how a failure is

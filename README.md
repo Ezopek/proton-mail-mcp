@@ -174,3 +174,25 @@ synthetic responses for error cases, through a fake `proton` built from
 `internal/fakebackend`; they never start the real backend or reach the network.
 [docs/decisions.md](docs/decisions.md) records the design decisions,
 [docs/recording.md](docs/recording.md) how fixtures are recorded.
+
+### What CI checks
+
+Every pull request, and every push to `main`, runs one job named `gate` on Linux:
+
+- `go build ./...`, `go vet ./...`, `gofmt -l .` (must print nothing) and
+  `go test ./...`;
+- **gosec** (pinned module version) over `./...`. A finding fails the gate; a
+  reviewed false positive is suppressed in the code with
+  `#nosec <rule> -- <reason>`, never by a rule exclusion in configuration;
+- **gitleaks** (pinned release, checked by SHA-256) over the whole checked-out
+  tree, `testdata/` included. A made-up test value that looks like a secret is
+  allowed on its own line with `gitleaks:allow` and a reason;
+- **govulncheck** (pinned module version) over `./...`. It fails on a known
+  vulnerability that the code reaches, in this module's dependencies or in the
+  standard library of the Go version in `go.mod`.
+
+Dependabot proposes updates of Go modules and GitHub Actions every week. The
+mutation run is by hand and is not a check ([docs/decisions.md](docs/decisions.md)).
+
+CodeQL code scanning is not on: it is not available while the repository is
+private. Enable it when the repository goes public.
