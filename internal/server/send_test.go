@@ -426,3 +426,44 @@ func TestNothingIsSentWhenAStepBeforeTheSendFails(t *testing.T) {
 		t.Errorf("started %v, want no send", v)
 	}
 }
+
+// What the descriptions tell the model, which is all it has to go on: who a reply
+// goes to and from where, to show the recipients before a reply with an attachment, and
+// what to do when the outcome of a send is unknown.
+func TestTheDescriptionsSayWhoAReplyGoesToAndWhatToDoAfterAnUnknownOutcome(t *testing.T) {
+	cs := connect(t, fakebackend.New(t), t.TempDir())
+	list, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"reply_to_message": {"Reply-To address of the message when it has one, otherwise to its sender", "from Sent goes to the message's original recipients",
+			"never from a plus alias", "give from", "call save_reply_draft first and show the recipients it returns", "check Sent and Drafts", "if the draft is still in Drafts it was not sent", "the retry is send_draft with that id"},
+		"save_reply_draft": {"Reply-To address of the message when it has one, otherwise to its sender", "from Sent goes to the message's original recipients",
+			"never from a plus alias", "give from", "show the recipients this tool returns"},
+		"send_message": {"check Sent and Drafts", "if the draft is still in Drafts it was not sent", "the retry is send_draft with that id"},
+		"send_draft":   {"check Sent and Drafts", "if the draft is still in Drafts it was not sent", "the retry is send_draft with that id"},
+	}
+	seen := 0
+	for _, tool := range list.Tools {
+		for _, w := range want[tool.Name] {
+			if !strings.Contains(tool.Description, w) {
+				t.Errorf("the description of %s lacks %q", tool.Name, w)
+			}
+		}
+		if _, ok := want[tool.Name]; ok {
+			seen++
+		}
+		if tool.Name == "reply_to_message" || tool.Name == "save_reply_draft" {
+			raw, _ := json.Marshal(tool.InputSchema)
+			for _, w := range []string{"absent is the address the message arrived on", "plus alias", "only when given here"} {
+				if !strings.Contains(string(raw), w) {
+					t.Errorf("the description of from in %s lacks %q: %s", tool.Name, w, raw)
+				}
+			}
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("%d of %d tools found", seen, len(want))
+	}
+}
