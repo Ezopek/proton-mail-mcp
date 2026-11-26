@@ -334,14 +334,18 @@ func (b Builder) compose(name Name, m SendSpec) (Command, error) {
 // backend's to derive from the message: the sender, or with Everyone all who were
 // on it.
 type ReplySpec struct {
-	From     string // empty means the address the message arrived on
+	// From is an address of the account, by address or by id. Empty means the
+	// address the message arrived on, as the backend works it out from the
+	// message's X-Original-To header; a caller that has the message's address_id
+	// passes it here, and the backend then sends from that very address.
+	From     string
 	Body     string
 	Attach   []string
 	Everyone bool
 }
 
 // Reply builds "messages reply" to one message, named by its full id. The body is Stdin, as for Send.
-// It always sends: it never has --draft.
+// It always sends: it never has --draft. Like every reply it is plain text.
 func (b Builder) Reply(ref string, r ReplySpec) (Command, error) {
 	return b.answer(MessagesReply, ref, r, nil)
 }
@@ -355,7 +359,11 @@ func (b Builder) ReplyDraft(ref string, r ReplySpec) (Command, error) {
 	return b.answer(MessagesReplyDraft, ref, r, []string{"--draft=true"})
 }
 
-// answer builds a reply; extra are flags that follow --everyone.
+// answer builds a reply; extra are flags that follow --everyone. A reply is
+// always plain text: without --html=false the backend answers in the format of
+// the message it answers (its flag is "default: match the original", and it is
+// told apart from "not given" by whether the flag was passed), so a reply to an
+// HTML message would be composed as HTML.
 func (b Builder) answer(name Name, ref string, r ReplySpec, extra []string) (Command, error) {
 	if err := checkID(ref); err != nil {
 		return Command{}, err
@@ -367,7 +375,7 @@ func (b Builder) answer(name Name, ref string, r ReplySpec, extra []string) (Com
 	if r.From != "" {
 		flags = append(flags, "--from="+r.From)
 	}
-	flags = append(flags, "--body=-")
+	flags = append(flags, "--body=-", "--html=false")
 	flags, err := appendEach(flags, "attach", r.Attach)
 	if err != nil {
 		return Command{}, err
