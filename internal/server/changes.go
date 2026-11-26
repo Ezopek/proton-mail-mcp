@@ -21,22 +21,28 @@ const idsHelp = "full message ids exactly as list_messages or get_message return
 // five that change messages takes anything but ids. The tools for drafts are in
 // drafts.go.
 func (b *backend) addChangeTools(s *mcp.Server) {
-	change := func() *mcp.ToolAnnotations {
+	// add_label only adds, so it says it is not destructive; the four others take
+	// a message out of its folder, change a label or a flag, which MCP counts as
+	// destructive (a hint, not a gate: nothing in the server depends on it).
+	additive := func() *mcp.ToolAnnotations {
 		return &mcp.ToolAnnotations{DestructiveHint: ptr(false), IdempotentHint: true, OpenWorldHint: ptr(false)}
+	}
+	change := func() *mcp.ToolAnnotations {
+		return &mcp.ToolAnnotations{DestructiveHint: ptr(true), IdempotentHint: true, OpenWorldHint: ptr(false)}
 	}
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "move_messages",
-		Description: "Move messages, named by id, into a folder: a system folder (inbox, archive, spam, trash) or one of the account's own, by name. Reports which ids were moved; if fewer than asked were, the result says so.",
+		Description: "Move messages, named by id, into a folder: inbox, archive, spam, trash, or one of the account's own folders, by name or id as list_folders_labels shows it (an own folder wins over a system name). Any other name, for example Updates, Social or Starred, and a name that no folder has, is refused. Reports which ids were moved; if fewer than asked were, the result says so.",
 		Annotations: change(),
 	}, b.moveMessages)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "add_label",
-		Description: "Attach a label to messages, named by id. Reports which ids were labelled; if fewer than asked were, the result says so. The label must exist; list_folders_labels shows them.",
-		Annotations: change(),
+		Description: "Attach a label to messages, named by id. Reports which ids were labelled; if fewer than asked were, the result says so. The label must be one of the account's own, by name or id as list_folders_labels shows it; a name that no label has, and a built-in one such as Starred, is refused.",
+		Annotations: additive(),
 	}, b.addLabel)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "remove_label",
-		Description: "Detach a label from messages, named by id. Reports which ids were changed; if fewer than asked were, the result says so.",
+		Description: "Detach a label from messages, named by id. The label must be one of the account's own, by name or id as list_folders_labels shows it; a name that no label has, and a built-in one such as Starred, is refused. Reports which ids were changed; if fewer than asked were, the result says so.",
 		Annotations: change(),
 	}, b.removeLabel)
 	mcp.AddTool(s, &mcp.Tool{
@@ -63,12 +69,12 @@ func (b *backend) addChangeTools(s *mcp.Server) {
 
 type moveInput struct {
 	IDs  []string `json:"ids" jsonschema:"messages to move: full message ids exactly as list_messages or get_message returned them"`
-	Into string   `json:"into" jsonschema:"folder to move into: inbox, archive, spam, trash or the name of one of the account's own folders"`
+	Into string   `json:"into" jsonschema:"folder to move into: inbox, archive, spam, trash or the name or id of one of the account's own folders"`
 }
 
 type labelInput struct {
 	IDs   []string `json:"ids" jsonschema:"messages: full message ids exactly as list_messages or get_message returned them"`
-	Label string   `json:"label" jsonschema:"label name, as list_folders_labels shows it"`
+	Label string   `json:"label" jsonschema:"name or id of one of the account's own labels, as list_folders_labels shows it"`
 }
 
 type markInput struct {
@@ -98,8 +104,86 @@ type replyInput struct {
 	Attachments []string `json:"attachments,omitempty" jsonschema:"paths of local files to attach"`
 }
 
+// systemFolders are the only built-in places a message can be moved to by name.
+var systemFolders = []string{"inbox", "archive", "spam", "trash"}
+
+// ownID finds the id of the account's own folder or label that name stands for:
+// its id, or its name or path without regard to case. It reads the same list
+// list_folders_labels returns, key being "folders" or "labels". It returns "" when
+// the account has none by that name; two with that name are an error, because
+// there is no telling which is meant.
+func (b *backend) ownID(ctx context.Context, key string, list []string, name string) (string, error) {
+	raw, err := b.json(ctx, list)
+	if err != nil {
+		return "", err
+	}
+	var l map[string]json.RawMessage
+	var items []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(raw, &l); err != nil || json.Unmarshal(l[key], &items) != nil || items == nil {
+		return "", fmt.Errorf("proton's list of %s is not an object with a %q array", key, key)
+	}
+	var found []string
+	for _, x := range items {
+		if x.ID == "" {
+			continue
+		}
+		if x.ID == name {
+			return x.ID, nil
+		}
+		if (strings.EqualFold(x.Name, name) || strings.EqualFold(x.Path, name)) && !slices.Contains(found, x.ID) {
+			found = append(found, x.ID)
+		}
+	}
+	if len(found) > 1 {
+		return "", fmt.Errorf("%q is the name of more than one of the account's %s (ids %s); give the id that list_folders_labels shows", name, key, strings.Join(found, ", "))
+	}
+	if len(found) == 0 {
+		return "", nil
+	}
+	return found[0], nil
+}
+
+// labelID is the id of the account's own label that name stands for. A label that
+// is not the account's own, such as a built-in one (Starred), is refused. What the
+// builders refuse (an empty name, bad ids) is refused before any list is read.
+func (b *backend) labelID(ctx context.Context, name string, ids []string) (string, error) {
+	if name == "" {
+		return "", protoncmd.ErrEmpty
+	}
+	if err := protoncmd.CheckIDs(ids); err != nil {
+		return "", err
+	}
+	id, err := b.ownID(ctx, "labels", b.cmd.Labels(), name)
+	if err != nil {
+		return "", err
+	}
+	if id == "" {
+		return "", fmt.Errorf("the account has no label %q of its own; built-in names such as Starred are refused (list_folders_labels shows the labels)", name)
+	}
+	return id, nil
+}
+
 func (b *backend) moveMessages(ctx context.Context, _ *mcp.CallToolRequest, in moveInput) (*mcp.CallToolResult, any, error) {
-	argv, err := b.cmd.Move(in.Into, in.IDs...)
+	if in.Into == "" {
+		return nil, nil, protoncmd.ErrEmpty
+	}
+	if err := protoncmd.CheckIDs(in.IDs); err != nil {
+		return nil, nil, err
+	}
+	into, err := b.ownID(ctx, "folders", b.cmd.Folders(), in.Into)
+	if err != nil {
+		return nil, nil, err
+	}
+	if into == "" {
+		if into = strings.ToLower(in.Into); !slices.Contains(systemFolders, into) {
+			return nil, nil, fmt.Errorf("the account has no folder %q of its own, and only inbox, archive, spam and trash are accepted as built-in names; Updates, Social, Starred and the like are refused (list_folders_labels shows the folders)", in.Into)
+		}
+	}
+	argv, err := b.cmd.Move(into, in.IDs...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,7 +191,11 @@ func (b *backend) moveMessages(ctx context.Context, _ *mcp.CallToolRequest, in m
 }
 
 func (b *backend) addLabel(ctx context.Context, _ *mcp.CallToolRequest, in labelInput) (*mcp.CallToolResult, any, error) {
-	argv, err := b.cmd.Label(in.Label, in.IDs...)
+	label, err := b.labelID(ctx, in.Label, in.IDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	argv, err := b.cmd.Label(label, in.IDs...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -115,7 +203,11 @@ func (b *backend) addLabel(ctx context.Context, _ *mcp.CallToolRequest, in label
 }
 
 func (b *backend) removeLabel(ctx context.Context, _ *mcp.CallToolRequest, in labelInput) (*mcp.CallToolResult, any, error) {
-	argv, err := b.cmd.Unlabel(in.Label, in.IDs...)
+	label, err := b.labelID(ctx, in.Label, in.IDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	argv, err := b.cmd.Unlabel(label, in.IDs...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -210,8 +302,8 @@ type changeResult struct {
 // them the backend changed. The backend exits 0 when it changed only some of
 // them and says which in ids; the others are named only on its standard error.
 // A change that reached some is a result with Complete false and a warning, not
-// an error, because the messages it did reach have changed; one that confirms
-// none of them is an error.
+// an error, because the messages it did reach have changed. It is an error when
+// the backend names an id nobody asked for, and when it reports a count of 0.
 func (b *backend) change(ctx context.Context, argv []string, action string, asked []string) (*mcp.CallToolResult, any, error) {
 	stdout, stderr, code, err := b.run(ctx, argv)
 	if err != nil {
@@ -221,9 +313,12 @@ func (b *backend) change(ctx context.Context, argv []string, action string, aske
 	if err != nil {
 		return nil, nil, err
 	}
-	res := summarise(action, asked, r)
-	if len(res.ChangedIDs) == 0 && (r.Count == 0 || len(r.IDs) > 0) {
-		return nil, nil, fmt.Errorf("proton exited 0 but none of the %d messages asked for is reported as changed (%s, count %d); nothing was changed", res.Requested, action, r.Count)
+	res, extra := summarise(action, asked, r)
+	if len(extra) > 0 {
+		return nil, nil, fmt.Errorf("the backend reported a change to other messages: %s (of the %d asked for, it reported %d as %s); read the messages to see what changed", strings.Join(extra, ", "), res.Requested, len(res.ChangedIDs), action)
+	}
+	if len(res.ChangedIDs) == 0 && r.Count == 0 {
+		return nil, nil, fmt.Errorf("proton exited 0 but reported no change to any of the %d messages asked for (%s, count 0); nothing was changed", res.Requested, action)
 	}
 	out, err := json.Marshal(res)
 	if err != nil {
@@ -234,16 +329,15 @@ func (b *backend) change(ctx context.Context, argv []string, action string, aske
 
 // summarise compares what was asked for with what the backend printed. Only ids
 // that were asked for count as changed; an id the backend reports and nobody
-// asked for is named in the warning.
-func summarise(action string, asked []string, r protonerr.Result) changeResult {
+// asked for is returned as extra.
+func summarise(action string, asked []string, r protonerr.Result) (res changeResult, extra []string) {
 	var want []string
 	for _, id := range asked {
 		if !slices.Contains(want, id) {
 			want = append(want, id)
 		}
 	}
-	res := changeResult{Action: action, Requested: len(want), Changed: r.Count, ChangedIDs: []string{}}
-	var extra []string
+	res = changeResult{Action: action, Requested: len(want), Changed: r.Count, ChangedIDs: []string{}}
 	for _, id := range r.IDs {
 		switch {
 		case slices.Contains(res.ChangedIDs, id) || slices.Contains(extra, id):
@@ -269,10 +363,7 @@ func summarise(action string, asked []string, r protonerr.Result) changeResult {
 	if r.Count != res.Requested {
 		problems = append(problems, fmt.Sprintf("the backend counted %d changed, %d were asked for", r.Count, res.Requested))
 	}
-	if len(extra) > 0 {
-		problems = append(problems, "the backend also named ids that were not asked for: "+strings.Join(extra, ", "))
-	}
 	res.Complete = len(problems) == 0
 	res.Warning = strings.Join(problems, "; ")
-	return res
+	return res, extra
 }
