@@ -72,6 +72,12 @@ shape:
 | `total` | the `count` of the same object |
 | `has_more` | `false` |
 
+The name of a label is replaced wherever it is found. The value of a `--label=`
+argument is a placeholder by its key, whatever its length (also one or two bytes)
+and whatever it is made of. A name that a JSON string spells with escapes (`&`, `<`
+and `>` as `\u0026`, `\u003c`, `\u003e`, `"` as `\"`, `\` as `\\`) is learned in both
+spellings and has one placeholder in all of them.
+
 Everything else that comes from the mailbox is kept, for these reasons:
 
 | field | why it stays |
@@ -142,7 +148,8 @@ If a later version of the backend prints another number, the recording stops at 
 1. Look at the output once (`cat recorded/fixtures/*` or an editor). If anything in it is real, delete the directory and tell the maintainer
    what the scrubber missed; do not edit it by hand.
 2. Copy `recorded/` to `testdata/backend/v5.6.0/recorded/` (use the tag of the
-   pinned version), commit it on a branch named `<ISSUE-ID>-recorded-fixtures` and
+   pinned version; `/recorded/` itself is in `.gitignore`, so a recording is never
+   committed by accident), commit it on a branch named `<ISSUE-ID>-recorded-fixtures` and
    open a pull request, or give the maintainer the `recorded/fixtures` directory.
 3. `go test ./...` runs the leak lint over it as it does over every committed
    fixture set.
