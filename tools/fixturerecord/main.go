@@ -5,13 +5,15 @@
 // reads (stage 1); --stage2 sends mail to the profile's own address and changes
 // the messages that run created, and nothing else; --stage3 makes drafts, among
 // them replies in a thread, and sends mail to the profile's own address and one
-// of the drafts. docs/recording.md says who
+// of the drafts; --stage4 records the path the send and reply tools take, through
+// drafts, to one message the person names. docs/recording.md says who
 // runs it, with what, what it changes on the account and how to hand the result
 // over.
 //
 //	fixturerecord [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord --stage4 --parent ID [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --offline [--backend PATH] --out DIR
 //	fixturerecord --list-commands
 package main
@@ -32,6 +34,7 @@ import (
 const usage = `usage: fixturerecord [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
+       fixturerecord --stage4 --parent ID [--backend PATH] [--out DIR] PROFILE
        fixturerecord --offline [--backend PATH] --out DIR
        fixturerecord --list-commands
 `
@@ -56,6 +59,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	list := fs.Bool("list-commands", false, "print the command words of the command map and exit")
 	stage2 := fs.Bool("stage2", false, "record the commands that change the mailbox and send mail: it SENDS MAIL to the profile's own address")
 	stage3 := fs.Bool("stage3", false, "record the commands for drafts: it makes drafts and SENDS MAIL to the profile's own address, and sends one reply draft")
+	stage4 := fs.Bool("stage4", false, "record the send and reply path through drafts (needs --parent): it makes drafts and SENDS MAIL to the profile's own addresses only")
+	parent := fs.String("parent", "", "with --stage4, the full id of the received message to reply to (one whose Reply-To is not its sender)")
 	label := fs.String("label", "", "with --stage2, the existing label to attach (default: the first label of the account)")
 	// The profile may stand before or after the flags.
 	profile, rest := "", args
@@ -88,7 +93,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	if *stage3 && (*stage2 || *offline || *label != "") {
 		return usageError(stderr, "--stage3 cannot be combined with --stage2, --offline or --label")
 	}
-	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Label: *label, Out: *out, Progress: stdout}
+	if *stage4 && (*stage2 || *stage3 || *offline || *label != "") {
+		return usageError(stderr, "--stage4 cannot be combined with --stage2, --stage3, --offline or --label")
+	}
+	if *stage4 != (*parent != "") {
+		return usageError(stderr, "--stage4 and --parent go together")
+	}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Parent: *parent, Label: *label, Out: *out, Progress: stdout}
 	if err := Run(ctx, cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
 		return 1
