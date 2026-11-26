@@ -584,8 +584,10 @@ func ownAddress(list json.RawMessage) (string, error) {
 	return "", errors.New("the profile has no address that can send; nothing was sent")
 }
 
-// pickLabel is the requested label if the account has it, or the first label it
-// has. It never makes one: creating a label is not in the command map.
+// pickLabel is the id of the requested label (given by name or id) if the account
+// has it, or of the first label it has: the server passes a label to the backend
+// by id, so the recording names it by id too. It never makes one: creating a label
+// is not in the command map.
 func pickLabel(list json.RawMessage, want string) (string, error) {
 	var l struct {
 		Labels []struct {
@@ -597,8 +599,8 @@ func pickLabel(list json.RawMessage, want string) (string, error) {
 		return "", errors.New("the label list has no labels array; nothing was sent")
 	}
 	for _, x := range l.Labels {
-		if x.Name != "" && (want == "" || want == x.Name || want == x.ID) {
-			return x.Name, nil
+		if x.ID != "" && x.Name != "" && (want == "" || want == x.Name || want == x.ID) {
+			return x.ID, nil
 		}
 	}
 	if want != "" {
