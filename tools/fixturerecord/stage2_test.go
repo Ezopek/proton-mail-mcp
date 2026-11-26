@@ -42,8 +42,8 @@ func stageTwoRuns(t *testing.T, b protoncmd.Builder, tmp string) []fakebackend.R
 	reply1Cmd, _ := b.Reply(sent1, protoncmd.ReplySpec{Body: replyBody, Attach: []string{attach}})
 	reply2Cmd, _ := b.Reply(sent1, protoncmd.ReplySpec{Body: replyBody, Attach: []string{attach}, Everyone: true})
 	move, _ := b.Move("archive", sent1)
-	label, _ := b.Label(labelName, sent1, reply1)
-	unlabel, _ := b.Unlabel(labelName, sent1, reply1)
+	label, _ := b.Label(labelID, sent1, reply1)
+	unlabel, _ := b.Unlabel(labelID, sent1, reply1)
 	read, _ := b.MarkRead(sent1)
 	unread, _ := b.MarkUnread(sent1)
 	trash, _ := b.Trash(sent1, reply1, reply2)
@@ -137,7 +137,7 @@ func TestStageTwoSendsRepliesAndChangesOnlyWhatItMadeThroughTheCommandMap(t *tes
 	if !slices.Contains(calls[4].Argv, "--everyone=true") || slices.Contains(calls[3].Argv, "--everyone=true") {
 		t.Errorf("the second reply is the reply-all, the first is not: %q %q", calls[3].Argv, calls[4].Argv)
 	}
-	if !slices.Contains(calls[5].Argv, "--into=archive") || !slices.Contains(calls[6].Argv, "--label="+labelName) || !slices.Contains(calls[7].Argv, "--label="+labelName) {
+	if !slices.Contains(calls[5].Argv, "--into=archive") || !slices.Contains(calls[6].Argv, "--label="+labelID) || !slices.Contains(calls[7].Argv, "--label="+labelID) {
 		t.Errorf("the move or label targets: %q %q %q", calls[5].Argv, calls[6].Argv, calls[7].Argv)
 	}
 	// The attachment is a file this run made in a directory of its own, removed afterwards.
@@ -165,10 +165,22 @@ func TestStageTwoSendsRepliesAndChangesOnlyWhatItMadeThroughTheCommandMap(t *tes
 	if err != nil || len(loaded.Entries()) != 11 {
 		t.Fatalf("the output holds %d entries, %v", len(loaded.Entries()), err)
 	}
+	labelled := 0
 	for _, e := range loaded.Entries() {
+		// A label is named by its id, as the server passes it: the recorded
+		// argument is the placeholder of the id, the one the labels list has.
+		if slices.Contains(e, "label") || slices.Contains(e, "unlabel") {
+			labelled++
+			if !slices.ContainsFunc(e, func(a string) bool { return strings.HasPrefix(a, "--label=id-") }) {
+				t.Errorf("a label is not named by its id in %q", e)
+			}
+		}
 		if slices.ContainsFunc(e, func(a string) bool { return strings.HasPrefix(a, "--attach") }) {
 			t.Errorf("the path of a local file is in a recorded argument list: %q", e)
 		}
+	}
+	if labelled != 2 {
+		t.Errorf("%d recorded runs name a label, want 2", labelled)
 	}
 }
 

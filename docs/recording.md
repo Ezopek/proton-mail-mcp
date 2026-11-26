@@ -176,7 +176,12 @@ personal account.
   the stage-2 set was recorded on had none. It takes the
   first label of `settings labels list`, or the one named by `--label NAME` (a name
   or an id); if the account has none, or not that one, it stops before it sends
-  anything.
+  anything. The run passes the label to the backend by its **id**
+  (`--label=<id>`), as the server does, and the recording shows the placeholder of
+  that id (`--label=id-N`, the one the labels list has), not a name. The older
+  stage-2 set in the repository names the label (`--label=name-1`); the server's
+  tests use it with the argument list of the label runs rewritten by hand, until a
+  run records it by id.
 - An address that can send; it is the first enabled address of `settings addresses
   list` that can send, in the order the backend lists them (normally the primary
   one). The run sends to that same address and to nobody else.
