@@ -133,14 +133,47 @@ server never passes `--force`. There is no lock and no numbering in the server
   messages it did reach have changed. It is an error when the backend names an id
   nobody asked for ("the backend reported a change to other messages: ..."; the
   error also says how many of the asked ids it reported, because those changed
-  too), and when the reported count is 0 ("nothing was changed", said only then). Send and reply return `{"action":"sent",
-  "id"}`; their errors are those of `ParseSend`, the unknown outcome included. A
-  failed send is never repeated by the server. The save tools return `{"action":
-  "created" or "saved", "id"}` with the id of the draft (errors of `ParseDraftCreated`
-  and `ParseDraftSaved`, never the unknown outcome); `send_draft` returns `{"action":
-  "sent", "id"}` with the id of the sent message, which is the draft's own id
-  (F12, F13), and its errors are those of `ParseSendDraft`, the unknown outcome
-  included.
+  too), and when the reported count is 0 ("nothing was changed", said only then).
+  **Send and reply go through a draft.** `send_message` runs `drafts create`, reads
+  the new draft with `messages get` and sends it with `drafts send`; `reply_to_message`
+  runs `messages reply --draft`, reads that draft the same way and sends it;
+  `save_reply_draft` is the same without the send. They return `{"action": "sent"
+  (or "saved"), "id", "from", "to", "cc", "bcc"}`: the id is the draft's own, which
+  is the id of the sent message (F12, F13), and the four others are the `Address` of
+  the sender and of every recipient as the read of the draft shows them, the three
+  lists always present (an empty one is `[]`). No display name is returned: it is
+  set by whoever wrote the message, and it says nothing about where the mail goes.
+  The read is the one place a `Reply-To` can be seen, because `messages get` does
+  not print it (F14), and the read happens before the send: a read that fails, is
+  not that message or has no sender stops the tool with nothing sent. The reason
+  for sending the draft that was read, and not making a new message, is that
+  `drafts send` keeps the draft when it fails (F12), so an unknown outcome has an id to
+  look for and a way to retry (see the error mapping); a one-shot `messages send`
+  deletes its draft on a failure and leaves nothing to check. `send_message` reads
+  its draft too, so that its answer has the same shape and the sender it returns is
+  the one the backend chose, not the one the caller left out. The errors of the
+  steps are those of `ParseDraftCreated`, `ParseDraftSaved` and `ParseSendDraft`
+  (the unknown outcome of the send names the draft). An error after the draft was
+  made and before the message went out (the read, or a plain failure of the send)
+  says that nothing was sent and that the draft stays in Drafts, and that
+  `send_draft` with its id sends it. A failed send is never repeated by the
+  server; a retry of `send_message` makes a second draft, which does no harm and
+  is deleted in a mail app. **Who a reply goes to:** the `Reply-To` address of the
+  message when it has one, otherwise its sender, and for a message from Sent its
+  original recipients (F10, F14); the descriptions of `reply_to_message` and
+  `save_reply_draft` say so, and advise showing the recipients that
+  `save_reply_draft` returns before a reply with an attachment. **Who it comes
+  from:** with no `from`, the server reads the message and passes its `address_id`
+  as `--from=<address id>` (F14), so the backend never works the sender out from
+  the `X-Original-To` header, which whoever sent the message may have chosen; a
+  message with no `address_id` is an error that asks for `from`. A reply from a plus
+  alias needs an explicit `from`, and the description of `from` says so. No
+  approval step, preview token, permission file or cap was added: the tools still
+  send at once (operator decisions of 2026-11-24 above). The save tools of stage 3
+  (`save_draft`) return `{"action": "created", "id"}` (errors of `ParseDraftCreated`,
+  never the unknown outcome); `send_draft` returns `{"action": "sent", "id"}` with
+  the id of the sent message, which is the draft's own id, and its errors are those of
+  `ParseSendDraft`, the unknown outcome included.
 - **Answers are the backend's JSON**, passed through as the first JSON value of
   stdout, with two exceptions: `list_folders_labels` is
   `{"folders": <folders list>, "labels": <labels list>}` (two runs), and
@@ -277,6 +310,10 @@ server never passes `--force`. There is no lock and no numbering in the server
   answer (`drafts.go:284-289`, `PUT /mail/v4/messages/delete`). Whether Proton would
   delete a message that had already been submitted was not established from the
   source, so a message missing from Sent does not prove that nothing went out.
+  That is why the server's tools no longer use these two commands: they send a
+  draft with `drafts send`, which keeps it (F12), so that a draft still in Drafts is
+  evidence that nothing went out, and the error of an unknown outcome names it.
+  `messages send` and `messages reply` stay in the command map for the recorder.
 - **F10. A reply to a message you sent** goes to that message's recipients and
   leaves from the address it went out from (`internal/service/mail/quote.go:63-70`,
   `answer.go:63-64`). `--everyone` adds the original's Cc and Bcc. Both work on a
@@ -350,7 +387,17 @@ server never passes `--force`. There is no lock and no numbering in the server
   reply. A reply goes to the message's `Reply-To` addresses, or to its sender when it
   has none, and to the recipients of a message that was sent by the account
   (`quote.go:64-70`); `messages get` does not print `Reply-To`, so the recipient of
-  the reply draft, read with `messages get`, is how it is seen.
+  the reply draft, read with `messages get`, is how it is seen: the send and reply
+  tools return it. The stage-4 recording shows it: the parent message is from one
+  address (a placeholder user-2) and its reply draft is to another (user-1), the
+  `Reply-To` of the parent, set by a mail client because `proton-cli` cannot set a
+  `Reply-To` on a message it sends (the recorded help of `mail messages send` and
+  `mail drafts create`, in `testdata/backend/v5.6.0/`, lists no such flag, and none of
+  the help texts there mentions `Reply-To`; [recording.md](recording.md)). The same recording shows that the reply
+  draft made with `--from=<address_id>` is from the address the parent arrived on.
+  `X-Original-To` is not printed by `messages get` either, so a plus-alias header
+  cannot be recorded; what the tests show is that every reply the server starts
+  carries `--from=<address_id>` of the message it read.
 
 ## Command map
 
@@ -363,7 +410,8 @@ search, with `--keyword`), `messages get` (JSON), `messages get` (text body),
 (`--label=`), `messages mark read` and `messages mark unread`, `messages trash`,
 `messages send` (`--from`, `--to`, `--cc`, `--bcc`, `--subject`, `--body=-`,
 `--attach`) and `messages reply` (`--from`, `--body=-`, `--html=false`, `--attach`, `--everyone=true`,
-the message after `--`). Three are stage 3: `drafts create` (the flags of
+the message after `--`). The tools no longer start these last two (see "The server":
+send and reply go through a draft); the recorder still does. Three are stage 3: `drafts create` (the flags of
 `messages send`; `DraftCreate`), `messages reply --draft=true` (the flags of
 `messages reply` and `--draft=true`; `ReplyDraft`, a name of its own with the path of
 `reply`, as the text read of a message has the path of `get`) and `drafts send` (the
@@ -410,9 +458,9 @@ by name, as before; everything else, `Updates` and `Starred` included, is refuse
 with an error that says built-in names are refused; for a label, every value is
 refused. An own folder or label of the same name as a system or built-in one wins.
 The cost is one more run of the backend (the list) before a move or a label change;
-the ids are checked first, so a call that the builders refuse reads no list. A list
-that is paginated by default would hide an entry and give "no folder": the failure is
-loud, and the pagination is still pending check 1. A consequence for
+the ids are checked first, so a call that the builders refuse reads no list. Neither
+list is paginated by default, so no entry can be missing from the lookup (the
+reading of the pinned source is in "Facts found while building this"). A consequence for
 tests: the recorded fixtures hold placeholder ids (`id-3`), which these builders
 refuse, so the tests of the tools read the recorded set, replace the placeholder
 ids of the changed messages by full synthetic ids in the argument lists and in the
@@ -473,7 +521,8 @@ Stage 2 adds two judgements, both stricter:
   smaller `count` and `ids`, as the backend prints it; the tool that calls it
   decides what to tell the model. It is not turned into an error here, because the
   messages it did reach have changed and an error would hide that.
-- `ParseSend` (send, reply) is the same, with `action` `sent`, `count` 1 and one
+- `ParseSend` (`messages send` and `messages reply`, which only the recorder runs
+  now) is the same, with `action` `sent`, `count` 1 and one
   id, and one more kind of error, **outcome unknown**, for every failure that may
   have come after the request to send went out (F9): exit 5 (a failure of the
   connection after the request, a timeout, a server error or a limit; the code
@@ -488,8 +537,10 @@ Stage 2 adds two judgements, both stricter:
   and 8 are plain errors: they come from the command line, the session, a missing
   message or file, a conflict, the confirmation policy or a missing feature, all
   decided before the request, or from Proton refusing it. When the exact outcome is
-  in doubt the tool must never retry by itself, and the Sent folder is the first
-  place to look, not the only one (see the note about the draft in F9). The cost of the choice: a failure
+  in doubt the tool must never retry by itself. For the one-shot commands the Sent
+  folder is the first place to look, not the only one (see the note about the draft
+  in F9); the tools of the server do not use them, and the text below is the one they
+  give. The cost of the choice: a failure
   that happened before the request (the connection was down from the start) is also
   reported as unknown, and the person checks Sent for nothing.
 
@@ -518,11 +569,15 @@ Stage 3 adds two more:
 - **The unknown outcome of `drafts send` names its draft.** A failed `drafts send`
   keeps the draft (F12), so the caller that holds a draft id must still be able to
   say which message the doubt is about. `ParseSendDraft` sets `Error.DraftID` to the id
-  it was asked about on every unknown outcome, and the text of the error says: "(it
-  is the draft <id>, which stays in Drafts if it was not sent)". The error of a plain
+  it was asked about on every unknown outcome, and the text of the error says: the
+  message may have been sent; check Sent and Drafts for the draft `<id>`; if it is
+  still in Drafts it was not sent, and the retry is `send_draft` with that id; if it is
+  in Sent it went out, and sending it again would be a duplicate. The descriptions of
+  `send_message`, `reply_to_message` and `send_draft` say the same. The error of a plain
   failure of `drafts send` (the codes that were decided before the request) has no
-  `DraftID`: the draft is there and nothing went out. A one-shot send or reply has no
-  draft to name and has none.
+  `DraftID`: the draft is there and nothing went out; the server adds that to the error
+  of a tool that had made the draft itself. A one-shot send or reply has no draft to
+  name and has none.
 
 ## Facts found while building this
 
@@ -530,9 +585,19 @@ Stage 3 adds two more:
   `Error: You are not signed in.` and does not need the network. The argument
   shapes the server builds (`--flag=true`, `--flag=value`, positional values
   after `--`) all parse: with no session the exit is 2, not 1.
-- `settings folders list` has `--limit` and `--page` with no default shown in its
-  help; the builder does not pass them. Whether the list is paginated by default
-  is for the live check (pending check 1).
+- **`settings folders list` and `settings labels list` are not paginated by
+  default** (pinned source, tag v5.6.0). Both have `--limit` and `--page` (help:
+  "How many folders per page; 0 for all of them", with no default shown), which come
+  from `kit.Held` (`internal/cli/kit/page.go:190`, `Register`); `mailboxListCmd`
+  declares it with no page size (`internal/cli/mail/settings_mailboxes.go:99-115`: `held.Register(c, noun)`, no default set),
+  so the page size is 0 and `Slice` returns every row when the size is 0 or less
+  (`page.go:89-93`). The rows themselves are one request, `GET /core/v4/labels` with
+  `Type` 1 (labels) or 3 (folders), with no paging (`internal/service/mail/labels.go`,
+  `rawLabels`, `:77-86`). So the lists the name resolution reads hold every folder and label,
+  and a name cannot be missed because it is on a later page; the builder passes
+  neither flag, and nothing needs to. The recorded folders list is empty (the test
+  account has none of its own), which shows the shape and not a long list; the
+  reading of the source is what settles it.
 - gremlins v0.6.0 works with this module on Go 1.27.3.
 
 ## Mutation testing result
@@ -639,8 +704,8 @@ exit 0) settled what it could. What is left:
    and answered with exit 0, so the flags are accepted and the shapes are the ones
    the tools expect. Not run: a list with `--from`, `--after`, `--before` or
    `--page`, and a list of a folder other than the inbox and `all`. The recorded
-   folders list is empty, so whether that list is paginated by default is still
-   unknown.
+   folders list is empty; that the lists are not paginated by default is from the
+   source (see "Facts found while building this").
 2. Reading a message that answers an invitation does not change the calendar with
    `--dry-run`, and does without it (needs a second address). Not covered.
 3. Whether `get` marks a message as read: not covered (every recorded message was
@@ -675,13 +740,13 @@ settled as far as the fixtures prove it; what they do not prove is in check 10.
    id, reached that message and printed that id back.
 10. Not covered by the recorder: moving to a folder of the account's own (only
     `archive` is used; the argument `--into=<id>` of an own folder is built by the
-    same builder as `--into=archive`, and the server's tests answer to it from
-    synthetic lists), a label by id (the stage-2 set names the label, `--label=name-1`;
-    the recorder now passes the id, and the next run records `--label=id-N`), a change that reaches some of the ids (the shape of F8 with a
+    same builder as `--into=archive`; the server's tests read the recorded labels
+    list, and use a synthetic folders list only where an own folder is needed, because
+    the recorded one is empty), a change that reaches some of the ids (the shape of F8 with a
     lower `count` comes from the source and is tested on synthetic answers), the exit
     codes after a revoked session or a rate limit, a label name with a space or a
-    slash, an attachment above the size limit, a send with `--from` (the recorder
-    passes none), a send that is cut off after the request went out (the unknown
+    slash, an attachment above the size limit, a send with `--from` of an address (stage 4 passes an address id to a reply draft; a send
+    with a given address is only in the tests), a send that is cut off after the request went out (the unknown
     outcome comes from the source, F9), and that the text given on stdin is the
     body of the message that arrives (F6 is from the source; the recording does not
     keep what was delivered).
@@ -711,11 +776,17 @@ check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`,
     which keep no attachment path). Not shown by the fixtures: that the text on stdin
     is the body of the draft that is made (as for check 10). Not covered: a draft with
     `--from`, with Cc or Bcc, or edited in an app before `drafts send`.
-14. **Waiting for the run** (`fixturerecord --stage4`, [recording.md](recording.md)): a
-    reply draft and a reply sent from it to a message whose Reply-To is not its sender,
-    a reply draft with `--from=<address id>` and `--html=false`, and a send through
-    `drafts create` and `drafts send`, with the argument lists the send and reply tools
-    will build. The command map and the error mapping are tested on synthetic answers
-    and on the pinned source (F12, F14) until then; the recording is what shows that
-    the real backend accepts `--html=false` and an address id on `reply --draft`, and
-    that a reply draft to such a message is to the Reply-To address.
+14. **Settled** (`testdata/backend/v5.6.0/recorded-stage4/`, ten runs, all exit 0, leak
+    lint clean, by `fixturerecord --stage4`, see [recording.md](recording.md)): the
+    argument lists of a reply draft with no sender, a reply draft with
+    `--from=<address id>` (the `address_id` of the message, here `id-1`), both with
+    `--html=false`, and of a send through `drafts create` and `drafts send` are accepted
+    and exit 0, and the reply drafts of a message whose `Reply-To` is not its sender
+    are to the `Reply-To` address (F14); the reply drafts were read back with
+    `messages get` before they were sent. The parent message was sent from another
+    mail client, because `proton-cli` cannot set a `Reply-To`. Not covered: a plain
+    draft read back (the recorder reads the reply drafts only; the tests answer the
+    read of the plain draft with the recorded read of a reply draft, re-keyed to the
+    plain draft's id), a reply to a message whose `X-Original-To` is a plus alias (not
+    printed by `messages get`, so not recordable), a reply to a message from Sent, and
+    `--everyone` on a reply with a `Reply-To`.

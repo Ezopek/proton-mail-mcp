@@ -72,9 +72,16 @@ shape:
 | `total` | the `count` of the same object |
 | `has_more` | `false` |
 
-The name of a label is replaced wherever it is found. The value of a `--label=`
-argument is a placeholder by its key, whatever its length (also one or two bytes)
-and whatever it is made of. A name that a JSON string spells with escapes (`&`, `<`
+The name of a label is replaced wherever it is found when it is three bytes or
+longer: the recorder learns it and replaces it in every text of one record
+(`minLearned` in `internal/fixtures/scrub.go`, because a shorter value would mask
+ordinary words). A name of one or two bytes is not learned, so it is replaced only where a key
+marks it: the value of a `--label=` argument (whatever its length and whatever it
+is made of) and any JSON string under a key other than the few plain ones (`action`,
+`kind`, `color`, `mime_type`, `disposition`), where the label's name is replaced as a
+name. The same one or two bytes in an argument of another flag or in free text are
+not replaced as that label's name.
+A name that a JSON string spells with escapes (`&`, `<`
 and `>` as `\u0026`, `\u003c`, `\u003e`, `"` as `\"`, `\` as `\\`) is learned in both
 spellings and has one placeholder in all of them.
 
@@ -178,10 +185,7 @@ personal account.
   or an id); if the account has none, or not that one, it stops before it sends
   anything. The run passes the label to the backend by its **id**
   (`--label=<id>`), as the server does, and the recording shows the placeholder of
-  that id (`--label=id-N`, the one the labels list has), not a name. The older
-  stage-2 set in the repository names the label (`--label=name-1`); the server's
-  tests use it with the argument list of the label runs rewritten by hand, until a
-  run records it by id.
+  that id (`--label=id-N`, the one the labels list has), not a name.
 - An address that can send; it is the first enabled address of `settings addresses
   list` that can send, in the order the backend lists them (normally the primary
   one). The run sends to that same address and to nobody else.
@@ -260,8 +264,11 @@ So the argument list of `send` and of `reply` in `manifest.json` shows no
 run attaches its one-line file to all three messages) and is left out of the key
 because it is volatile. `--from` was never passed: the run gives no sender, so
 the backend sends from the account's primary address, the same address the
-messages are sent to. A test that passes `from` to the tools therefore cannot look
-its argument list up in this set and answers it with a synthetic run.
+messages are sent to. A test that passes `from` to a tool therefore cannot look
+its argument list up in this set and answers it with a synthetic run. The tools no
+longer start the three runs that send (`messages send` and the two `messages reply`):
+they send through a draft, which is what stage 4 records. The recorder still makes
+them, and the tests of the other eight runs use this set.
 
 Hand it over as the default run is: copy `recorded-stage2/` to
 `testdata/backend/v5.6.0/recorded-stage2/`, commit it on a branch named
@@ -406,9 +413,12 @@ One **received** message whose `Reply-To` is not its `From`:
 - It arrived on an address of the account that can send, itself and not a `+tag`
   form of it: the run checks the sender of the reply drafts against that address.
 
-To get one on a test account, send it from another mailbox you control with a mail
-client or a command line mail tool that can set the `Reply-To` header, to the
-account's address, with `Reply-To` set to the account's own address. The app of
+**The message has to come from a mail client that sets `Reply-To`, because `proton-cli`
+cannot:** `messages send` and `drafts create` have no flag for it, and the account's own
+tools would give a message with none. To get one on a test account, send it from another
+mailbox you control with a mail client or a command line mail tool that can set the
+`Reply-To` header, to the account's address, with `Reply-To` set to the account's own
+address. The app of
 the account is not needed for this and is not used by the run. Wait until it is in
 the inbox. Then read its id; the recorded commands are the person's own to run, for
 example `backend/proton mail messages list --profile NAME --limit 5 --output json`,
