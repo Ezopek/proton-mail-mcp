@@ -246,6 +246,20 @@ func jsonScalars(s string) []jstr {
 // --name=value, and the name is not a value.
 var flagPrefix = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9-]*=`)
 
+// labelFlag is the argument whose value is the name of a label of the account: a
+// name, whatever it is made of and however short, so the whole value is replaced.
+const labelFlag = "--label="
+
+// scrubDetect is detect for the scrubber, which knows one value by its key
+// alone: what follows labelFlag. The lint does not, and judges every argument by
+// its shape.
+func scrubDetect(s string, m mode) []span {
+	if off := valueStart(s, m); m == modeArgv && s[:off] == labelFlag && off < len(s) {
+		return []span{{off, len(s), KindName, 0}}
+	}
+	return detect(s, m)
+}
+
 // valueStart is where the part of s that can hold a value begins: after the
 // `--name=` of a flag argument, else at the start.
 func valueStart(s string, m mode) int {
@@ -376,6 +390,16 @@ func occurrences(s string, m mode, learned map[string]Kind) []span {
 	return out
 }
 
+// unescapeJSON is the value a JSON string spells, or raw itself when it is not
+// the content of one.
+func unescapeJSON(raw string) string {
+	var s string
+	if json.Unmarshal([]byte(`"`+raw+`"`), &s) != nil {
+		return raw
+	}
+	return s
+}
+
 func within(vals []jstr, a, b int) bool {
 	for _, v := range vals {
 		if a >= v.start && b <= v.end {
@@ -411,17 +435,25 @@ type text struct {
 // scrubAll scrubs the texts of one record together: values found in any of
 // them are replaced in all of them.
 func (sc *Scrubber) scrubAll(texts []text) []string {
+	learn := func(v string, sp span) {
+		if p, seen := sc.learnedPri[v]; len(v) >= minLearned && (!seen || sp.pri < p) {
+			sc.learned[v], sc.learnedPri[v] = sp.kind, sp.pri
+		}
+	}
 	for _, t := range texts {
-		for _, sp := range detect(t.s, t.m) {
+		for _, sp := range scrubDetect(t.s, t.m) {
 			v := t.s[sp.start:sp.end]
-			if p, seen := sc.learnedPri[v]; len(v) >= minLearned && (!seen || sp.pri < p) {
-				sc.learned[v], sc.learnedPri[v] = sp.kind, sp.pri
+			learn(v, sp)
+			// A JSON string spells & < > " \ in escapes; the same value is written
+			// plainly in an argument or in free text.
+			if t.m == modeJSON {
+				learn(unescapeJSON(v), sp)
 			}
 		}
 	}
 	out := make([]string, len(texts))
 	for i, t := range texts {
-		spans := resolve(append(detect(t.s, t.m), occurrences(t.s, t.m, sc.learned)...))
+		spans := resolve(append(scrubDetect(t.s, t.m), occurrences(t.s, t.m, sc.learned)...))
 		var b strings.Builder
 		last := 0
 		for _, sp := range spans {
@@ -431,6 +463,10 @@ func (sc *Scrubber) scrubAll(texts []text) []string {
 			// the synthetic body and never takes the kind of an equal subject or name.
 			if k, ok := sc.learned[v]; ok && kind != KindBody && k != KindBody {
 				kind = k
+			}
+			// The value is the same however a JSON string spells it.
+			if t.m == modeJSON {
+				v = unescapeJSON(v)
 			}
 			b.WriteString(sc.placeholder(kind, v))
 			last = sp.end
