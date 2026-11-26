@@ -58,7 +58,7 @@ backend replaces `/` in names, F2).
 Two overlapping `download_attachments` calls into one directory can race on the
 backend's non-atomic name check (F2): with attachments of the same file name,
 both may pass the check and one write replaces the other. The risk was accepted
-in the EZO-508 proposal (§8, item 4: one user, a 0700 directory). Inside one call
+when the design was approved (one user, a 0700 directory). Inside one call
 the downloads are sequential, so the second gets the backend's " (2)" name; the
 server never passes `--force`. There is no lock and no numbering in the server
 (decided 2026-11-25, review round 1).
@@ -70,7 +70,7 @@ server never passes `--force`. There is no lock and no numbering in the server
   page), `get_message` (id, render `text` by default or `html`),
   `list_folders_labels`, `list_addresses` and `download_attachments` (id, names).
   The first four are marked read-only; the last one writes files and says so.
-  Stage 2 adds seven (EZO-536, in `internal/server/changes.go`): `move_messages`
+  Stage 2 adds seven (in `internal/server/changes.go`): `move_messages`
   (ids, into), `add_label` and `remove_label` (ids, label), `mark_messages` (ids,
   state `read` or `unread`: one tool with a required value, so a missing value is
   an error and never "unread"), `trash_messages` (ids), `send_message` (from, to,
@@ -84,7 +84,7 @@ server never passes `--force`. There is no lock and no numbering in the server
   no permanent delete, and the confirmation before a send is a soft rule of the
   client's skill, not a gate of the server: no approval step, preview token,
   permission file or cap.
-  Stage 3 adds three (EZO-543, in `internal/server/drafts.go`): `save_draft` (the
+  Stage 3 adds three (in `internal/server/drafts.go`): `save_draft` (the
   properties of `send_message`), `save_reply_draft` (the properties of
   `reply_to_message`) and `send_draft` (id). A test lists exactly these three as the
   tools whose names contain "draft", and still fails on any name for delete (a draft
@@ -121,7 +121,11 @@ server never passes `--force`. There is no lock and no numbering in the server
   output that is not JSON are errors, never an empty result. So are a run that
   cannot start and a message with nothing to download.
 - **Flags:** `--profile` (passed as `--profile=`) and `--download-dir`. Nothing
-  else, no environment variable.
+  else on the command line, and the server sets no environment variable of its
+  own. The backend is started with the whole environment of the server (`cmd.Env`
+  is left unset in `internal/server/server.go`), so a variable such as
+  `PROTON_API_URL` that is set for the server reaches the backend too. The server
+  does not filter or check it; whoever starts the server decides what it holds.
 - **The backend** is `backend/proton` next to the server's own executable, where
   `go run ./tools/backendfetch --target <that directory>` puts it. The server
   compares its SHA-256 with `backend.lock.json` at every start and does not start
@@ -257,7 +261,7 @@ server never passes `--force`. There is no lock and no numbering in the server
   `internal/service/mail/compose.go:23-24` says that this is what makes the
   server write `In-Reply-To` and `References` and flag the parent as replied to.
   So a draft made by the pinned binary does carry the parent that an IMAP draft
-  lacks (EZO-467). The source only proves that `ParentID` is sent; that Proton puts
+  lacks. The source only proves that `ParentID` is sent; that Proton puts
   the draft in the conversation of its parent is the server's behaviour, which the
   stage-3 recording shows by `conversation_id` (pending check 12: the sent message,
   the reply sent from a reply draft and the reply-all draft report one; the first
@@ -298,12 +302,12 @@ server never passes `--force`. There is no lock and no numbering in the server
 eighteen entries, all in the `mail` app. Seven read: `messages list` (also the
 search, with `--keyword`), `messages get` (JSON), `messages get` (text body),
 `settings folders list`, `settings labels list`, `settings addresses list` and
-`messages attachments download`. Eight are stage 2 (added by EZO-533):
+`messages attachments download`. Eight are stage 2:
 `messages move` (`--into=`), `messages label` and `messages unlabel`
 (`--label=`), `messages mark read` and `messages mark unread`, `messages trash`,
 `messages send` (`--from`, `--to`, `--cc`, `--bcc`, `--subject`, `--body=-`,
 `--attach`) and `messages reply` (`--from`, `--body=-`, `--attach`, `--everyone=true`,
-the message after `--`). Three are stage 3 (EZO-539): `drafts create` (the flags of
+the message after `--`). Three are stage 3: `drafts create` (the flags of
 `messages send`; `DraftCreate`), `messages reply --draft=true` (the flags of
 `messages reply` and `--draft=true`; `ReplyDraft`, a name of its own with the path of
 `reply`, as the text read of a message has the path of `get`) and `drafts send` (the
@@ -367,7 +371,7 @@ that sends, and, for drafts, `drafts update` (editing is for the phone), `drafts
 delete` (there is no permanent delete) and `drafts list`.
 
 **Attachments are any local file.** Each `--attach=` is passed exactly as given,
-with no restriction on the directory and no check that the file exists (EZO-467 D4);
+with no restriction on the directory and no check that the file exists;
 the backend reads it, and a missing or unreadable file is its exit 1 (F9). A path
 is a value of the server's caller, so it stays out of recordings: `--attach` is one
 of the flags the fake backend does not use for matching (like `--profile` and
@@ -398,7 +402,10 @@ Stage 2 adds two judgements, both stricter:
   have come after the request to send went out (F9): exit 5 (a failure of the
   connection after the request, a timeout, a server error or a limit; the code
   cannot tell them from a failure before it), exit 7, exit 130, a run that was
-  killed (Go reports a negative code, which the server's own timeout produces), any
+  killed (Go reports a negative code; the server sets no timeout of its own, so this
+  happens when the request's context is cancelled, for example when the client
+  cancels the call or closes the connection, and the backend is killed; a backend
+  that never answers is waited for until then), any
   other code, and exit 0 whose output cannot be read (empty, not JSON, another
   action, a dry run, not one message). Its message says the message may have been
   sent and to check the Sent folder before trying again. Only exits 1, 2, 3, 4, 6
@@ -410,7 +417,7 @@ Stage 2 adds two judgements, both stricter:
   that happened before the request (the connection was down from the start) is also
   reported as unknown, and the person checks Sent for nothing.
 
-Stage 3 (EZO-539) adds two more:
+Stage 3 adds two more:
 
 - `ParseDraftCreated` (`drafts create`, `action` `created`) and `ParseDraftSaved`
   (`messages reply --draft`, `saved`) accept the result of that very command, with
@@ -466,7 +473,7 @@ No mutant survived and none was left uncovered, so there is nothing to explain a
 equivalent. The two flags are there because on a heavily loaded machine gremlins
 reports every mutant as timed out with its default timeout.
 
-Stage 2 (EZO-533, 2026-11-25, the same gremlins v0.6.0 and flags, Go 1.27.3) on
+Stage 2 (2026-11-25, the same gremlins v0.6.0 and flags, Go 1.27.3) on
 the changed code:
 
 | package | killed | lived | not covered | timed out | efficacy | mutant coverage |
@@ -483,7 +490,7 @@ code and is not part of this measure; its stage-2 steps are covered by
 `tools/fixturerecord/stage2_test.go` (the exact command sequence, ids, stdin and a
 failure at every step).
 
-Stage 3, part 1 (EZO-539, 2026-11-25, the same gremlins v0.6.0 and flags, Go 1.27.3,
+Stage 3, part 1 (2026-11-25, the same gremlins v0.6.0 and flags, Go 1.27.3,
 installed from the release archive, SHA-256 checked as above) on the changed code:
 
 | package | killed | lived | not covered | timed out | efficacy | mutant coverage |
