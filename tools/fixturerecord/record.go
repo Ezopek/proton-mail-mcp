@@ -58,6 +58,10 @@ type Config struct {
 	Stage4 bool
 	// Parent is the full id of the received message that a stage-4 run replies to.
 	Parent string
+	// PlusParent, optional, is the full id of a second received message that arrived
+	// on a "+tag" form of one of the profile's addresses; a stage-4 run then also
+	// replies to it from its address id and checks the sender. See stageFour.
+	PlusParent string
 	// Label is the name of an existing label of the profile that a stage-2 run
 	// attaches to the messages it made and detaches again. Empty means the first
 	// label the account has.
@@ -114,6 +118,9 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	if cfg.Stage4 != (cfg.Parent != "") {
 		return errors.New("a stage-4 recording needs the id of the message to reply to (--parent), and only a stage-4 recording takes one")
+	}
+	if cfg.PlusParent != "" && !cfg.Stage4 {
+		return errors.New("a plus-alias message to reply to (--plus-parent) is only used by a stage-4 recording")
 	}
 	if cfg.Progress == nil {
 		cfg.Progress = io.Discard
