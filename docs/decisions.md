@@ -554,6 +554,22 @@ input, a failure at every step, an answer that is not the result of its command,
 reply draft that is not in the thread, a sent reply that left it, and what survives
 the scrubber.
 
+Audit fixes for the change tools (2026-11-26, the same gremlins v0.6.0, flags and
+Go toolchain). The server's tool code is measured on `internal/server` without
+`server.go`, `download.go` and `drafts.go` (`-E 'server\.go$' -E 'download\.go$' -E
+'drafts\.go$'`), that is `changes.go`:
+
+| package | killed | lived | not covered | timed out | efficacy | mutant coverage |
+|---|---|---|---|---|---|---|
+| `internal/server` (`changes.go`) | 42 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protoncmd` | 81 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 36 | 0 | 0 | 0 | 100.00% | 100.00% |
+
+None survived. Gremlins changes conditions and arithmetic only, so what its numbers
+do not show is a changed string, a removed call or a flipped annotation; those are
+checked by the tests that name the error text, the argument list that is started
+and the `destructiveHint` of each tool.
+
 ## Tests waiting for a test account
 
 The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
