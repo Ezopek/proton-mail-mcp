@@ -51,6 +51,13 @@ type Config struct {
 	// sends mail to the profile's own address and sends one reply draft. See
 	// stageThree.
 	Stage3 bool
+	// Stage4 records the whole path the send and reply tools take (a send and a
+	// reply through a draft, and a reply from an address id to a message whose Reply-To
+	// is not its sender), on the profile, to one received message that is named by
+	// Parent. See stageFour.
+	Stage4 bool
+	// Parent is the full id of the received message that a stage-4 run replies to.
+	Parent string
 	// Label is the name of an existing label of the profile that a stage-2 run
 	// attaches to the messages it made and detaches again. Empty means the first
 	// label the account has.
@@ -102,6 +109,12 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Stage3 && (cfg.Offline || cfg.Stage2 || cfg.Label != "") {
 		return errors.New("a stage-3 recording needs a signed-in profile and cannot be combined with --offline, --stage2 or --label")
 	}
+	if cfg.Stage4 && (cfg.Offline || cfg.Stage2 || cfg.Stage3 || cfg.Label != "") {
+		return errors.New("a stage-4 recording needs a signed-in profile and cannot be combined with --offline, --stage2, --stage3 or --label")
+	}
+	if cfg.Stage4 != (cfg.Parent != "") {
+		return errors.New("a stage-4 recording needs the id of the message to reply to (--parent), and only a stage-4 recording takes one")
+	}
 	if cfg.Progress == nil {
 		cfg.Progress = io.Discard
 	}
@@ -130,6 +143,8 @@ func Run(ctx context.Context, cfg Config) error {
 		err = r.stageTwo(ctx)
 	case cfg.Stage3:
 		err = r.stageThree(ctx)
+	case cfg.Stage4:
+		err = r.stageFour(ctx)
 	default:
 		err = r.online(ctx)
 	}
