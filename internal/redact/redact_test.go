@@ -10,7 +10,7 @@ import (
 // Every secret below is made up; no real account produced it.
 func TestStringMasksSecretShapes(t *testing.T) {
 	cases := map[string]struct{ in, secret string }{
-		"JSON session token": {`{"session_token":"sk-0123456789abcdef"}`, "sk-0123456789abcdef"},
+		"JSON session token": {`{"session_token":"sk-0123456789abcdef"}`, "sk-0123456789abcdef"}, // gitleaks:allow (made-up value, the input of a redaction test)
 		"password pair":      {`login password=hunter2hunter2 now`, "hunter2hunter2"},
 		"bearer header":      {`Authorization: Bearer abcDEF123456xyz`, "abcDEF123456xyz"},
 		"bearer in text":     {`sent bearer abcDEF123456xyz to it`, "abcDEF123456xyz"},
@@ -20,7 +20,7 @@ func TestStringMasksSecretShapes(t *testing.T) {
 		"session header":     {`x-pm-uid: abcdef0123456789`, "abcdef0123456789"},
 		"share link":         {`see https://mail.proton.me/share/abcdef#Secret99 now`, "Secret99"},
 		"long opaque run":    {`id=Xq3AbC9dEf1Gh2Ij4Kl5Mn6Op7Qr8St9Uv`, "Xq3AbC9dEf1Gh2Ij4Kl5Mn6Op7Qr8St9Uv"},
-		"secret in a query":  {`GET https://example.test/x?token=abc123def456 ok`, "abc123def456"},
+		"secret in a query":  {`GET https://example.test/x?token=abc123def456 ok`, "abc123def456"}, // gitleaks:allow (made-up value, the input of a redaction test)
 	}
 	for name, c := range cases {
 		out := redact.String(c.in)

@@ -55,7 +55,7 @@ func TestLintNamesTheFileAndTheKind(t *testing.T) {
 	}{
 		{"e-mail appended to stderr", ".stderr", "not found", "not found reach dave.realperson@somewhere.test", KindEmail, "dave.realperson"},
 		{"URL in stderr", ".stderr", "not found", "not found see https://mail.example.org/s/abc?x=1", KindURL, "mail.example.org"},
-		{"prefixed token in stderr", ".stderr", "not found", "not found key sk-0123456789abcdefXYZ", KindToken, "sk-0123456789"},
+		{"prefixed token in stderr", ".stderr", "not found", "not found key sk-0123456789abcdefXYZ", KindToken, "sk-0123456789"}, // gitleaks:allow (made-up value, the input of a lint test)
 		{"keyed token in stdout", ".stdout", `"has_more":false`, `"has_more":false,"api_token":"hunter2"`, KindToken, "hunter2"},
 		{"unregistered ID under a key", ".stdout", `"labels":[`, `"labels":["` + rawID + `",`, KindID, rawID},
 		{"unregistered name under an unknown key", ".stdout", `"has_more":false`, `"has_more":false,"memo":"Dentist"`, KindName, "Dentist"},
