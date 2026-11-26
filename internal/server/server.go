@@ -221,7 +221,7 @@ func (b *backend) run(ctx context.Context, argv []string) (stdout, stderr []byte
 // the caller judges its code. A run that was killed by a signal has code -1, which
 // is an unknown code.
 func (b *backend) runWithStdin(ctx context.Context, argv []string, stdin string) (stdout, stderr []byte, code int, err error) {
-	cmd := exec.CommandContext(ctx, b.cfg.Exe, argv...)
+	cmd := exec.CommandContext(ctx, b.cfg.Exe, argv...) // #nosec G204 -- the backend executable is the one the operator configured at start; argv is built by protoncmd and no shell is involved
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

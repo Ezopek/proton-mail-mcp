@@ -84,7 +84,7 @@ func stdin() string {
 }
 
 func read(path, def string) string {
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- test fake: reads a file next to the fake executable, in a test temp directory
 	if err != nil {
 		return def
 	}
@@ -92,7 +92,7 @@ func read(path, def string) string {
 }
 
 func record(exe string, fields map[string]any) {
-	f, err := os.OpenFile(exe+".log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(exe+".log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644) // #nosec G302 G304 -- test fake: a log file next to the fake executable, in a test temp directory
 	if err != nil {
 		return
 	}

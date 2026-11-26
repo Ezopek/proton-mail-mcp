@@ -145,7 +145,7 @@ func LintSet(dir string) ([]Finding, error) {
 		if !e.Type().IsRegular() {
 			return nil, fmt.Errorf("%s: %s is not a regular file", dir, e.Name())
 		}
-		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		b, err := os.ReadFile(filepath.Join(dir, e.Name())) // #nosec G304 -- the name comes from listing the fixture directory and is a regular file, checked above
 		if err != nil {
 			return nil, err
 		}

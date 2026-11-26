@@ -320,7 +320,7 @@ func (r *recorder) run(ctx context.Context, argv []string, mustSucceed bool) (js
 func (r *recorder) runWith(ctx context.Context, argv []string, stdin string, mustSucceed bool, judge judgement) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.cfg.Backend, argv...)
+	cmd := exec.CommandContext(ctx, r.cfg.Backend, argv...) // #nosec G204 -- recorder tool run by hand: it runs the backend executable named in its own flags, with no shell
 	cmd.Env = r.env()
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)

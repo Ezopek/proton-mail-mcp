@@ -63,7 +63,7 @@ func NewFromSet(t *testing.T, dir string) *Fake {
 func build(t *testing.T) string {
 	t.Helper()
 	exe := filepath.Join(t.TempDir(), "proton")
-	cmd := exec.Command("go", "build", "-o", exe, "github.com/Ezopek/proton-mail-mcp/internal/fakebackend/fakeproton")
+	cmd := exec.Command("go", "build", "-o", exe, "github.com/Ezopek/proton-mail-mcp/internal/fakebackend/fakeproton") // #nosec G204 -- test helper: runs the go tool with fixed arguments to build the fake backend
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building the fake backend: %v\n%s", err, out)
 	}
@@ -85,14 +85,14 @@ func (f *Fake) Answer(t *testing.T, runs ...Run) {
 
 func point(t *testing.T, exe, set string) *Fake {
 	t.Helper()
-	if err := os.WriteFile(exe+".fixtures", []byte(set), 0o644); err != nil {
+	if err := os.WriteFile(exe+".fixtures", []byte(set), 0o644); err != nil { // #nosec G306 -- test helper: a file in a test temp directory
 		t.Fatal(err)
 	}
 	return &Fake{Exe: exe}
 }
 
 func writeSet(dir string, runs []Run) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- test helper: a fixture directory in a test temp directory
 		return err
 	}
 	m := fixtures.Manifest{Schema: fixtures.SchemaVersion, Entries: []fixtures.Entry{}, Placeholders: map[fixtures.Kind][]string{}}
@@ -106,7 +106,7 @@ func writeSet(dir string, runs []Run) error {
 				continue
 			}
 			*content.dst = "run" + strconv.Itoa(i) + "." + name
-			if err := os.WriteFile(filepath.Join(dir, *content.dst), []byte(content.text), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, *content.dst), []byte(content.text), 0o644); err != nil { // #nosec G306 -- test helper: a fixture file in a test temp directory
 				return err
 			}
 		}
@@ -116,7 +116,7 @@ func writeSet(dir string, runs []Run) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, "manifest.json"), b, 0o644)
+	return os.WriteFile(filepath.Join(dir, "manifest.json"), b, 0o644) // #nosec G306 -- test helper: a fixture file in a test temp directory
 }
 
 // Call is one start of the fake, as it logged it.
@@ -167,7 +167,7 @@ func (f *Fake) Start(argv ...string) (stdout, stderr []byte, exit int, err error
 // ctx is done, and then the exit status is -1, as for the real executable when it
 // is killed.
 func (f *Fake) StartWithStdin(ctx context.Context, stdin io.Reader, argv ...string) (stdout, stderr []byte, exit int, err error) {
-	cmd := exec.CommandContext(ctx, f.Exe, argv...)
+	cmd := exec.CommandContext(ctx, f.Exe, argv...) // #nosec G204 -- test helper: runs the fake backend executable built for the test
 	cmd.Stdin = stdin
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
