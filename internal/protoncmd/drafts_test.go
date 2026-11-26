@@ -38,7 +38,7 @@ func TestDraftValuesThatLookLikeFlagsNeverBecomeFlags(t *testing.T) {
 			t.Fatalf("%q: %v", h, err)
 		}
 		wantReply := append(append([]string{"mail", "messages", "reply"}, commonFlags...),
-			"--from="+h, "--body=-", "--attach="+h, "--everyone=true", "--draft=true", "--", ref)
+			"--from="+h, "--body=-", "--html=false", "--attach="+h, "--everyone=true", "--draft=true", "--", ref)
 		if !slices.Equal(reply.Argv, wantReply) {
 			t.Errorf("reply --draft %q:\n got %q\nwant %q", h, reply.Argv, wantReply)
 		}
@@ -64,7 +64,16 @@ func TestTheDraftCommandsNeverCarryAnOptionTheServerDoesNotOffer(t *testing.T) {
 	create, _ := b.DraftCreate(SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"})
 	reply, _ := b.ReplyDraft(refID, ReplySpec{Body: "b"})
 	send, _ := b.DraftSend(refID)
-	for name, argv := range map[string][]string{"drafts create": create.Argv, "reply --draft": reply.Argv, "drafts send": send} {
+	// --html is forbidden everywhere but as --html=false, exactly once, on the reply.
+	for name, argv := range map[string][]string{"drafts create": create.Argv, "drafts send": send} {
+		if n := countOf(argv, "--html=false"); n != 0 {
+			t.Errorf("%s has --html=false %d times: %q", name, n, argv)
+		}
+	}
+	if n := countOf(reply.Argv, "--html=false"); n != 1 {
+		t.Errorf("reply --draft has --html=false %d times, want once: %q", n, reply.Argv)
+	}
+	for name, argv := range map[string][]string{"drafts create": create.Argv, "reply --draft": withoutPlainText(reply.Argv), "drafts send": send} {
 		for _, f := range Flags(argv) {
 			if slices.Contains(forbidden, f) {
 				t.Errorf("%s: %s in %q", name, f, argv)
@@ -204,6 +213,36 @@ func TestAReplyDraftAndASendOfADraftTakeOnlyFullIds(t *testing.T) {
 		}
 		if _, err := b.DraftSend(ref); err != nil {
 			t.Errorf("drafts send %q: %v", ref, err)
+		}
+	}
+}
+
+// A reply can be sent from an address named by its id, as it stands in the
+// address_id of the message it answers: the backend takes "--from" by address or by
+// id (internal/service/mail/addresses.go, matchSender), and the builder passes the
+// value as it is. With no From there is no --from, so the backend works the address
+// out from the message itself.
+func TestAReplyIsSentFromAnAddressIdWhenOneIsGiven(t *testing.T) {
+	const addressID = "AbC-_dEf0123456789abcdefGHIJKLMNOPQRSTUVWXYZ-_0123456789abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJ=="
+	b := Builder{Profile: "p"}
+	for name, build := range map[string]func(string, ReplySpec) (Command, error){"reply": b.Reply, "reply --draft": b.ReplyDraft} {
+		with, err := build(refID, ReplySpec{From: addressID, Body: "b"})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if n := countOf(with.Argv, "--from="+addressID); n != 1 {
+			t.Errorf("%s: --from=<address id> %d times: %q", name, n, with.Argv)
+		}
+		without, _ := build(refID, ReplySpec{Body: "b"})
+		for _, a := range without.Argv {
+			if strings.HasPrefix(a, "--from") {
+				t.Errorf("%s: %s with no From given: %q", name, a, without.Argv)
+			}
+		}
+		for _, c := range []Command{with, without} {
+			if n := countOf(c.Argv, "--html=false"); n != 1 {
+				t.Errorf("%s: --html=false %d times, want once: %q", name, n, c.Argv)
+			}
 		}
 	}
 }

@@ -62,7 +62,7 @@ func recordedRuns(t *testing.T, set string, lo, hi int) []fakebackend.Run {
 	}
 	var runs []fakebackend.Run
 	for _, e := range m.Entries {
-		r := fakebackend.Run{Argv: mapIDs(e.Argv, lo, hi), Exit: e.Exit}
+		r := fakebackend.Run{Argv: plainTextReply(mapIDs(e.Argv, lo, hi)), Exit: e.Exit}
 		for _, f := range []struct {
 			file string
 			dst  *string
@@ -79,6 +79,23 @@ func recordedRuns(t *testing.T, set string, lo, hi int) []fakebackend.Run {
 		runs = append(runs, r)
 	}
 	return runs
+}
+
+// plainTextReply adds the --html=false that the builder now puts on every reply to
+// the key of a recorded "messages reply", which was recorded before it did. It is a
+// stopgap, labelled as such: the answers are the recorded ones and only the request
+// they are looked up by is brought up to date, until the run of the recorder for the
+// send and reply path (fixturerecord --stage4) replaces these two sets, and the
+// change of the tools to that path removes this function with them.
+func plainTextReply(argv []string) []string {
+	if !strings.HasPrefix(strings.Join(argv, " "), "mail messages reply ") || slices.Contains(argv, "--html=false") {
+		return argv
+	}
+	i := slices.Index(argv, "--body=-")
+	if i < 0 {
+		return argv
+	}
+	return slices.Insert(slices.Clone(argv), i+1, "--html=false")
 }
 
 // mapIDs replaces id-lo to id-hi (the ids of the messages the recording changed or

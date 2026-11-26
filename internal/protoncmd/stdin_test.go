@@ -88,25 +88,43 @@ func TestValuesThatLookLikeFlagsNeverBecomeFlags(t *testing.T) {
 			t.Fatalf("%q: %v", h, err)
 		}
 		wantReply := append(append([]string{"mail", "messages", "reply"}, common...),
-			"--from="+h, "--body=-", "--attach="+h, "--everyone=true", "--", ref)
+			"--from="+h, "--body=-", "--html=false", "--attach="+h, "--everyone=true", "--", ref)
 		if !slices.Equal(reply.Argv, wantReply) {
 			t.Errorf("reply %q:\n got %q\nwant %q", h, reply.Argv, wantReply)
 		}
 	}
 }
 
-// What a send or a reply must never carry, for any values.
+// What a send or a reply must never carry, for any values. The one exception is
+// --html=false on a reply, exactly that and exactly once: a reply is plain text
+// whatever the message it answers is (the backend otherwise matches the original).
 func TestSendAndReplyNeverCarryAnOptionTheServerDoesNotOffer(t *testing.T) {
 	b := Builder{}
 	send, _ := b.Send(SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"})
 	reply, _ := b.Reply(refID, ReplySpec{Body: "b"})
 	forbidden := []string{"--yes", "-y", "--dry-run", "--draft", "--eml", "--send-at", "--expires", "--html", "--attach-inline", "--eo-password",
 		"--eo-password-file", "--no-quote", "--request-receipt", "--force", "--all", "--confirm"}
-	for name, argv := range map[string][]string{"send": send.Argv, "reply": reply.Argv} {
+	if n := countOf(send.Argv, "--html=false"); n != 0 {
+		t.Errorf("send has --html=false %d times: %q", n, send.Argv)
+	}
+	if n := countOf(reply.Argv, "--html=false"); n != 1 {
+		t.Errorf("reply has --html=false %d times, want once: %q", n, reply.Argv)
+	}
+	for name, argv := range map[string][]string{"send": send.Argv, "reply": withoutPlainText(reply.Argv)} {
 		for _, f := range Flags(argv) {
 			if slices.Contains(forbidden, f) {
 				t.Errorf("%s: %s in %q", name, f, argv)
 			}
 		}
 	}
+}
+
+// withoutPlainText removes the one --html=false of a reply, so that a check for
+// --html finds only another value of it.
+func withoutPlainText(argv []string) []string {
+	i := slices.Index(argv, "--html=false")
+	if i < 0 {
+		return argv
+	}
+	return slices.Delete(slices.Clone(argv), i, i+1)
 }

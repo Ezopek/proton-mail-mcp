@@ -131,10 +131,10 @@ func TestExactArgv(t *testing.T) {
 		MessagesTrash:      withCommon("trash", "--", id1, id2),
 		MessagesSend: withCommon("send", "--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test",
 			"--subject=Hello", "--body=-", "--attach=/data/one.txt", "--attach=two.txt"),
-		MessagesReply: withCommon("reply", "--from=me@example.test", "--body=-", "--attach=/data/one.txt", "--everyone=true", "--", refID),
+		MessagesReply: withCommon("reply", "--from=me@example.test", "--body=-", "--html=false", "--attach=/data/one.txt", "--everyone=true", "--", refID),
 		DraftsCreate: withApp("drafts", "create", "--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test",
 			"--subject=Hello", "--body=-", "--attach=/data/one.txt", "--attach=two.txt"),
-		MessagesReplyDraft: withCommon("reply", "--from=me@example.test", "--body=-", "--attach=/data/one.txt", "--everyone=true", "--draft=true", "--", refID),
+		MessagesReplyDraft: withCommon("reply", "--from=me@example.test", "--body=-", "--html=false", "--attach=/data/one.txt", "--everyone=true", "--draft=true", "--", refID),
 		DraftsSend:         withApp("drafts", "send", "--", id1),
 	}
 	got := every(t, b)
