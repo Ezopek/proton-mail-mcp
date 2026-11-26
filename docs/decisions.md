@@ -105,7 +105,10 @@ server never passes `--force`. There is no lock and no numbering in the server
   apply, and a test fails if any other property appears; the name of the folder is
   `into` so that it cannot be taken for the filter of `list_messages`. There is no
   tool for delete, empty or settings, and a test fails if a name suggests one. The
-  change tools are annotated not destructive; send and reply are open-world.
+  `add_label`, the send tools and the save tools are annotated not destructive; `move_messages`,
+  `remove_label`, `mark_messages` and `trash_messages` are annotated destructive
+  (MCP reads "not destructive" as "only adds"; the annotation is a hint for a client
+  and nothing in the server depends on it); send and reply are open-world.
   Operator decisions of 2026-11-24: mailbox changes happen without asking, there is
   no permanent delete, and the confirmation before a send is a soft rule of the
   client's skill, not a gate of the server: no approval step, preview token,
@@ -125,10 +128,12 @@ server never passes `--force`. There is no lock and no numbering in the server
   "not_changed_ids","complete","warning"}`: `changed` is the backend's own count,
   `changed_ids` the ids it named that were asked for, `not_changed_ids` the asked
   ones it did not name, `complete` true only when the two agree exactly. A count
-  below the number asked, no ids at all, or an id nobody asked for gives
+  below the number asked or no ids at all gives
   `complete: false` and a warning, and the result is not an error because the
-  messages it did reach have changed. A run that confirms no asked id (count 0, or
-  ids that are all unasked) is an error. Send and reply return `{"action":"sent",
+  messages it did reach have changed. It is an error when the backend names an id
+  nobody asked for ("the backend reported a change to other messages: ..."; the
+  error also says how many of the asked ids it reported, because those changed
+  too), and when the reported count is 0 ("nothing was changed", said only then). Send and reply return `{"action":"sent",
   "id"}`; their errors are those of `ParseSend`, the unknown outcome included. A
   failed send is never repeated by the server. The save tools return `{"action":
   "created" or "saved", "id"}` with the id of the draft (errors of `ParseDraftCreated`
@@ -364,7 +369,25 @@ or exactly 22 of them, or exactly 32 lower-case letters and digits). Anything el
 the backend takes as words to search for, or as a short form to complete from a
 cache of what it has shown (`internal/service/mail/mail.go:410-428`), and would act
 on the message that matches; `reply` is held to the same rule, for the same reason.
-A message therefore changes only because a caller named its id. A consequence for
+A message therefore changes only because a caller named its id.
+
+**The server turns a folder or label name into the id of the account's own.** The
+backend takes `--into` and `--label` by name or id and resolves a name first against
+its built-in places (the tabs Updates, Social and the like, Starred, Sent...), so a
+name that is also built in would act on the built-in one while the result still said
+`complete`. `move_messages`, `add_label` and `remove_label` therefore read the
+same list `list_folders_labels` returns (`settings folders list` for a folder,
+`settings labels list` for a label) and look the value up there: an id, or a name or
+path without regard to case. The id found is what is passed (`--into=<id>`,
+`--label=<id>`). Two entries of one name are an error that asks for the id. Nothing
+found: for a folder, `inbox`, `archive`, `spam` and `trash` (case-insensitive) pass
+by name, as before; everything else, `Updates` and `Starred` included, is refused
+with an error that says built-in names are refused; for a label, every value is
+refused. An own folder or label of the same name as a system or built-in one wins.
+The cost is one more run of the backend (the list) before a move or a label change;
+the ids are checked first, so a call that the builders refuse reads no list. A list
+that is paginated by default would hide an entry and give "no folder": the failure is
+loud, and the pagination is still pending check 1. A consequence for
 tests: the recorded fixtures hold placeholder ids (`id-3`), which these builders
 refuse, so the tests of the tools read the recorded set, replace the placeholder
 ids of the changed messages by full synthetic ids in the argument lists and in the
@@ -575,7 +598,10 @@ settled as far as the fixtures prove it; what they do not prove is in check 10.
    ids stayed the same after the move: the commands after it, which name the same
    id, reached that message and printed that id back.
 10. Not covered by the recorder: moving to a folder of the account's own (only
-    `archive` is used), a change that reaches some of the ids (the shape of F8 with a
+    `archive` is used; the argument `--into=<id>` of an own folder is built by the
+    same builder as `--into=archive`, and the server's tests answer to it from
+    synthetic lists), a label by id (the stage-2 set names the label, `--label=name-1`;
+    the recorder now passes the id, and the next run records `--label=id-N`), a change that reaches some of the ids (the shape of F8 with a
     lower `count` comes from the source and is tested on synthetic answers), the exit
     codes after a revoked session or a rate limit, a label name with a space or a
     slash, an attachment above the size limit, a send with `--from` (the recorder

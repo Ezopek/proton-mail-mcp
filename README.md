@@ -29,9 +29,9 @@ id is refused before anything runs.
 
 | tool | what it does |
 |---|---|
-| `move_messages` | move the messages `ids` into the folder `into` (`inbox`, `archive`, `spam`, `trash` or a folder of the account's own) |
-| `add_label` | attach the label `label` to the messages `ids` |
-| `remove_label` | detach the label `label` from the messages `ids` |
+| `move_messages` | move the messages `ids` into the folder `into` (`inbox`, `archive`, `spam`, `trash`, or the name or id of a folder of the account's own, which wins over a system name; any other name, such as `Updates`, `Social` or `Starred`, is refused) |
+| `add_label` | attach the label `label` (name or id of a label of the account's own; a built-in or unknown one is refused) to the messages `ids` |
+| `remove_label` | detach the label `label` (the same rule) from the messages `ids` |
 | `mark_messages` | mark the messages `ids` as `state` `read` or `unread` |
 | `trash_messages` | move the messages `ids` to the trash |
 | `send_message` | send a new message: `to`, `cc`, `bcc` (at least one address in all), `subject`, `body`, optional `from` and `attachments` (paths of local files) |

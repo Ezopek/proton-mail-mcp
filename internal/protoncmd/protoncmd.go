@@ -215,18 +215,28 @@ func checkID(s string) error {
 	return nil
 }
 
+// CheckIDs refuses what byIDs refuses: no ids, an empty id, or anything that is
+// not a full message id. A caller that has to read something before it can build
+// the command uses it to refuse bad ids first.
+func CheckIDs(ids []string) error {
+	if len(ids) == 0 {
+		return ErrEmpty
+	}
+	for _, id := range ids {
+		if err := checkID(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // byIDs builds a command that acts on messages named by full id and by nothing else:
 // the backend's filter flags (--from, --unread, --older-than ...), --all and
 // --yes have no builder, so a message is never chosen by a rule and nothing is
 // confirmed in advance.
 func (b Builder) byIDs(name Name, flags []string, ids []string) ([]string, error) {
-	if len(ids) == 0 {
-		return nil, ErrEmpty
-	}
-	for _, id := range ids {
-		if err := checkID(id); err != nil {
-			return nil, err
-		}
+	if err := CheckIDs(ids); err != nil {
+		return nil, err
 	}
 	return b.build(name, "json", flags, ids...), nil
 }
