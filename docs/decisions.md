@@ -695,6 +695,26 @@ sequence, that every draft is made and both replies read before the first send, 
 failure at every step, an answer that is not the result of its command, and each gate
 that stops the run before anything is sent.
 
+The send tools through a draft (2026-11-26, the same gremlins v0.6.0 and flags, Go
+1.27.3, the release archive checked by SHA-256 as above) on the changed code. The
+server's tool code is `internal/server` without `server.go` and `download.go`
+(`-E 'server\.go$' -E 'download\.go$'`), that is `changes.go`, `drafts.go` and the new
+`send.go`:
+
+| package | killed | lived | not covered | timed out | efficacy | mutant coverage |
+|---|---|---|---|---|---|---|
+| `internal/server` (`changes.go`, `drafts.go`, `send.go`) | 71 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 37 | 0 | 0 | 0 | 100.00% | 100.00% |
+
+None survived and none was left uncovered, so there is nothing to explain as
+equivalent. `internal/protoncmd` was not changed. Gremlins does not mutate string
+literals or remove calls, so four mutants were made by hand and each fails the tests
+of the package: the address id not passed as `--from`, the read of the draft left out, the
+sender and recipients returned with something added to the address, and the "nothing
+was sent, the draft stays in Drafts" text dropped. The wording of the descriptions
+(who a reply goes to, what to do after an unknown outcome) is checked by a test that
+names each sentence.
+
 ## Tests waiting for a test account
 
 The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
