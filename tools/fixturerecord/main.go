@@ -13,7 +13,7 @@
 //	fixturerecord [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
-//	fixturerecord --stage4 --parent ID [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord --stage4 --parent ID [--plus-parent ID] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --offline [--backend PATH] --out DIR
 //	fixturerecord --list-commands
 package main
@@ -34,7 +34,7 @@ import (
 const usage = `usage: fixturerecord [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
-       fixturerecord --stage4 --parent ID [--backend PATH] [--out DIR] PROFILE
+       fixturerecord --stage4 --parent ID [--plus-parent ID] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --offline [--backend PATH] --out DIR
        fixturerecord --list-commands
 `
@@ -61,6 +61,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	stage3 := fs.Bool("stage3", false, "record the commands for drafts: it makes drafts and SENDS MAIL to the profile's own address, and sends one reply draft")
 	stage4 := fs.Bool("stage4", false, "record the send and reply path through drafts (needs --parent): it makes drafts and SENDS MAIL to the profile's own addresses only")
 	parent := fs.String("parent", "", "with --stage4, the full id of the received message to reply to (one whose Reply-To is not its sender)")
+	plusParent := fs.String("plus-parent", "", "with --stage4, the full id of a second received message that arrived on a +tag form of one of the account's addresses: the run also replies to it from its address id and checks that the draft is from the address")
 	label := fs.String("label", "", "with --stage2, the existing label to attach (default: the first label of the account)")
 	// The profile may stand before or after the flags.
 	profile, rest := "", args
@@ -96,10 +97,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	if *stage4 && (*stage2 || *stage3 || *offline || *label != "") {
 		return usageError(stderr, "--stage4 cannot be combined with --stage2, --stage3, --offline or --label")
 	}
+	if *plusParent != "" && !*stage4 {
+		return usageError(stderr, "--plus-parent is only for --stage4")
+	}
 	if *stage4 != (*parent != "") {
 		return usageError(stderr, "--stage4 and --parent go together")
 	}
-	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Parent: *parent, Label: *label, Out: *out, Progress: stdout}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Parent: *parent, PlusParent: *plusParent, Label: *label, Out: *out, Progress: stdout}
 	if err := Run(ctx, cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
 		return 1

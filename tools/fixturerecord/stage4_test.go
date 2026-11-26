@@ -56,6 +56,7 @@ const (
 	stepCreateC
 	stepGetA
 	stepGetB
+	stepGetC
 	stepSendA
 	stepSendB
 	stepSendC
@@ -80,6 +81,7 @@ func stageFourRuns(t *testing.T, b protoncmd.Builder) []fakebackend.Run {
 		stepCreateC:   {Argv: create.Argv, Stdout: draftResult("created", subject+" draft", draftC)},
 		stepGetA:      {Argv: get(draftA), Stdout: fourMessage(draftA, person, own, nil, nil, m2)},
 		stepGetB:      {Argv: get(draftB), Stdout: fourMessage(draftB, person, own, nil, nil, m2)},
+		stepGetC:      {Argv: get(draftC), Stdout: fourMessage(draftC, person, own, nil, nil, m2)},
 		stepSendA:     {Argv: sendA, Stdout: result("sent", draftA)},
 		stepSendB:     {Argv: sendB, Stdout: result("sent", draftB)},
 		stepSendC:     {Argv: sendC, Stdout: result("sent", draftC)},
@@ -130,7 +132,7 @@ func TestStageFourMakesAllDraftsReadsThemAndOnlyThenSends(t *testing.T) {
 		}
 	}
 	want := []string{"mail settings addresses list", "mail messages get", "mail messages reply", "mail messages reply", "mail drafts create",
-		"mail messages get", "mail messages get", "mail drafts send", "mail drafts send", "mail drafts send"}
+		"mail messages get", "mail messages get", "mail messages get", "mail drafts send", "mail drafts send", "mail drafts send"}
 	if !slices.Equal(words, want) {
 		t.Fatalf("runs:\n got %q\nwant %q", words, want)
 	}
@@ -146,10 +148,10 @@ func TestStageFourMakesAllDraftsReadsThemAndOnlyThenSends(t *testing.T) {
 			t.Errorf("reply draft %d: --from is %v: %q", i, hasFrom, c.Argv)
 		}
 	}
-	// Every draft was made, and both replies read, before the first of them was sent,
-	// and each was sent by the id its own run printed.
-	for i, id := range []string{parent4, draftA, draftB} {
-		if got := last([]int{stepParent, stepGetA, stepGetB}[i]); got != id {
+	// Every draft was made, and all three read (the plain one too), before the first of
+	// them was sent, and each was sent by the id its own run printed.
+	for i, id := range []string{parent4, draftA, draftB, draftC} {
+		if got := last([]int{stepParent, stepGetA, stepGetB, stepGetC}[i]); got != id {
 			t.Errorf("read %d is of %q, want %q", i, got, id)
 		}
 	}
@@ -201,12 +203,12 @@ func TestStageFourMakesAllDraftsReadsThemAndOnlyThenSends(t *testing.T) {
 		}
 		reads = append(reads, m)
 	}
-	if len(reads) != 3 {
+	if len(reads) != 4 {
 		t.Fatalf("%d reads were recorded", len(reads))
 	}
 	// The parent is the one read whose sender is not its recipient (it came from the
-	// outside); both drafts are from the profile to the profile. The recipient of each
-	// draft is a placeholder other than the sender of the parent.
+	// outside); the three drafts are from the profile to the profile. The recipient of
+	// each draft is a placeholder other than the sender of the parent.
 	var parentFrom string
 	var draftTo []string
 	for _, m := range reads {
@@ -222,7 +224,7 @@ func TestStageFourMakesAllDraftsReadsThemAndOnlyThenSends(t *testing.T) {
 		}
 		draftTo = append(draftTo, m.To[0].Address)
 	}
-	if parentFrom == "" || len(draftTo) != 2 {
+	if parentFrom == "" || len(draftTo) != 3 {
 		t.Fatalf("the reads: parent from %q, %d drafts", parentFrom, len(draftTo))
 	}
 	for _, to := range draftTo {
@@ -258,6 +260,8 @@ func TestStageFourStopsBeforeSendingWhatTheDraftsDoNotShow(t *testing.T) {
 			"not one of the profile's own", 6},
 		"a reply from another address":      {get(draftA), fourMessage(draftA, otherOwn, own, nil, nil, m2), "not from the address the message it answers arrived on", 6},
 		"a reply from the sender's address": {get(draftB), fourMessage(draftB, external, own, nil, nil, m2), "not from the address the message it answers arrived on", 7},
+		"a plain draft to someone outside":  {get(draftC), fourMessage(draftC, person, []string{external}, nil, nil, m2), "not one of the profile's own", 8},
+		"a plain draft with a bcc outside":  {get(draftC), fourMessage(draftC, person, own, nil, []string{external}, m2), "not one of the profile's own", 8},
 		"a read of another message":         {get(draftB), fourMessage(draftA, person, own, nil, nil, m2), "is not that message", 7},
 		"a read with no sender":             {get(draftA), strings.Replace(fourMessage(draftA, person, own, nil, nil, m2), `"from":{"Address":"`+person+`","Name":"`+person+`"},`, ``, 1), "is not that message", 6},
 	} {
@@ -351,11 +355,11 @@ func TestStageFourRefusesAnAnswerThatIsNotTheResultOfTheCommand(t *testing.T) {
 	}{
 		"a reply draft that printed sent": {stepReplyA, result("sent", draftA), "nothing was kept", 3},
 		"a draft that printed sent":       {stepCreateC, result("sent", draftC), "nothing was kept", 5},
-		"a draft send of another id":      {stepSendA, result("sent", draftB), "may have been sent", 8},
-		"a draft send that was a dry run": {stepSendB, strings.Replace(result("sent", draftB), `"dry_run":false`, `"dry_run":true`, 1), "may have been sent", 9},
+		"a draft send of another id":      {stepSendA, result("sent", draftB), "may have been sent", 9},
+		"a draft send that was a dry run": {stepSendB, strings.Replace(result("sent", draftB), `"dry_run":false`, `"dry_run":true`, 1), "may have been sent", 10},
 		"a reply draft saved with two ids": {stepReplyB, `{"action":"saved","count":2,"dry_run":false,"ids":["` + draftA + `","` + draftB + `"],"kind":"draft"}`,
 			"nothing was kept", 4},
-		"a draft send that printed nothing": {stepSendC, ``, "may have been sent", 10},
+		"a draft send that printed nothing": {stepSendC, ``, "may have been sent", 11},
 	} {
 		tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
 		runs := stageFourRuns(t, b)
@@ -415,6 +419,254 @@ func TestStageFourRefusesAParentThatIsNotAFullIDBeforeRunningAnything(t *testing
 		cfg.Parent = parent
 		if err := Run(context.Background(), cfg); err == nil || len(f.Calls(t)) != 0 {
 			t.Errorf("%q: %v, %d runs", parent, err, len(f.Calls(t)))
+		}
+	}
+}
+
+// Synthetic: a second parent that arrived on a +tag form of the profile's address, and
+// the fourth draft, the reply to it from the address id.
+var (
+	plusParent4 = offlineID("c3ludGgtcGx1cy0wMDAxLWFiY2RlZmdoaWprbG0")
+	draftD      = offlineID("c3ludGgtZHJhZnQtZC0wMDAxLWFiY2RlZmdoaQ")
+)
+
+const plusForm = "dana.synthetic+tag@mail.synthetic.test"
+
+// The runs of a stage-4 recording with a plus-alias parent, in the order the recorder
+// runs them (the four sends come last).
+const (
+	plusAddresses = iota
+	plusParentRead
+	plusPlusRead
+	plusReplyA
+	plusReplyB
+	plusCreateC
+	plusReplyD
+	plusGetA
+	plusGetB
+	plusGetC
+	plusGetD
+	plusSendA
+	plusSendB
+	plusSendC
+	plusSendD
+	plusCount
+)
+
+func stageFourPlusRuns(t *testing.T, b protoncmd.Builder) []fakebackend.Run {
+	t.Helper()
+	base := stageFourRuns(t, b)
+	get := func(id string) []string { a, _ := b.Get(id); return a }
+	replyD, _ := b.ReplyDraft(plusParent4, protoncmd.ReplySpec{From: m2, Body: replyBody})
+	sendD, _ := b.DraftSend(draftD)
+	own := []string{person}
+	return []fakebackend.Run{
+		plusAddresses:  base[stepAddresses],
+		plusParentRead: base[stepParent],
+		plusPlusRead:   {Argv: get(plusParent4), Stdout: fourMessage(plusParent4, external, []string{plusForm}, nil, nil, m2)},
+		plusReplyA:     base[stepReplyA],
+		plusReplyB:     base[stepReplyB],
+		plusCreateC:    base[stepCreateC],
+		plusReplyD:     {Argv: replyD.Argv, Stdout: draftResult("saved", "Re: "+subject, draftD)},
+		plusGetA:       base[stepGetA],
+		plusGetB:       base[stepGetB],
+		plusGetC:       base[stepGetC],
+		plusGetD:       {Argv: get(draftD), Stdout: fourMessage(draftD, person, own, nil, nil, m2)},
+		plusSendA:      base[stepSendA],
+		plusSendB:      base[stepSendB],
+		plusSendC:      base[stepSendC],
+		plusSendD:      {Argv: sendD, Stdout: result("sent", draftD)},
+	}
+}
+
+func stageFourPlusConfig(f *fakebackend.Fake, tmp, out string) Config {
+	cfg := stageFourConfig(f, tmp, out, nil)
+	cfg.PlusParent = plusParent4
+	return cfg
+}
+
+// With a plus-alias parent the run reads it and makes a fourth draft, a reply to it from
+// the address id, reads that draft with the others before anything is sent, and sends
+// it last. No reply to the plus-alias parent names no sender.
+func TestStageFourWithAPlusAliasParentRepliesToItFromItsAddressID(t *testing.T) {
+	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	b := protoncmd.Builder{Profile: "test-profile"}
+	f := fakebackend.New(t, stageFourPlusRuns(t, b)...)
+	if err := Run(context.Background(), stageFourPlusConfig(f, tmp, out)); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.Calls(t)
+	var words []string
+	for _, c := range calls {
+		stageOne(t, c.Argv, true)
+		words = append(words, strings.Join(commandWords(c.Argv), " "))
+	}
+	want := []string{"mail settings addresses list", "mail messages get", "mail messages get", "mail messages reply", "mail messages reply", "mail drafts create",
+		"mail messages reply", "mail messages get", "mail messages get", "mail messages get", "mail messages get", "mail drafts send", "mail drafts send", "mail drafts send", "mail drafts send"}
+	if !slices.Equal(words, want) {
+		t.Fatalf("runs:\n got %q\nwant %q", words, want)
+	}
+	reply := calls[plusReplyD].Argv
+	if !slices.Contains(reply, "--from="+m2) || !slices.Contains(reply, "--draft=true") || !slices.Contains(reply, "--html=false") || reply[len(reply)-1] != plusParent4 {
+		t.Errorf("the reply to the plus-alias parent: %q", reply)
+	}
+	for i, id := range []string{parent4, plusParent4} {
+		if got := calls[[]int{plusParentRead, plusPlusRead}[i]].Argv; got[len(got)-1] != id {
+			t.Errorf("read %d is of %q, want %q", i, got[len(got)-1], id)
+		}
+	}
+	for i, id := range []string{draftA, draftB, draftC, draftD} {
+		if got := calls[plusGetA+i].Argv; got[len(got)-1] != id {
+			t.Errorf("read of draft %d is of %q, want %q", i, got[len(got)-1], id)
+		}
+		if got := calls[plusSendA+i].Argv; got[len(got)-1] != id {
+			t.Errorf("send %d is of %q, want %q", i, got[len(got)-1], id)
+		}
+	}
+	files := readFiles(t, out)
+	for _, o := range []string{plusParent4, draftD, plusForm, "+tag", person, external} {
+		if strings.Contains(files, o) {
+			t.Errorf("an original value reached the output: %q", o)
+		}
+	}
+	loaded, err := fixtures.Load(filepath.Join(out, fixtures.FixturesDir))
+	if err != nil || len(loaded.Entries()) != plusCount {
+		t.Fatalf("the output holds %d entries, %v", len(loaded.Entries()), err)
+	}
+	// The recording shows the property: the plus-alias parent is to one placeholder
+	// and the reply draft to it is from another, the address and not the +tag form.
+	var parentsTo, draftsFrom = map[string]bool{}, map[string]bool{}
+	for _, e := range loaded.Entries() {
+		if !slices.Contains(e, "get") {
+			continue
+		}
+		res, _ := loaded.Lookup(e)
+		var m struct {
+			From struct{ Address string }
+			To   []struct{ Address string }
+		}
+		if err := json.Unmarshal(res.Stdout, &m); err != nil || len(m.To) != 1 {
+			t.Fatalf("a read: %v", err)
+		}
+		if m.From.Address == m.To[0].Address {
+			draftsFrom[m.From.Address] = true
+		} else {
+			parentsTo[m.To[0].Address] = true
+		}
+	}
+	if len(draftsFrom) != 1 || len(parentsTo) != 2 {
+		t.Fatalf("drafts from %v, parents to %v", draftsFrom, parentsTo)
+	}
+}
+
+// What the plus-alias parent and its reply draft must show, or nothing is sent.
+func TestStageFourWithAPlusAliasParentStopsBeforeSendingWhatItDoesNotShow(t *testing.T) {
+	b := protoncmd.Builder{Profile: "test-profile"}
+	get := func(id string) []string { a, _ := b.Get(id); return a }
+	own := []string{person}
+	for name, c := range map[string]struct {
+		argv   []string
+		answer string
+		want   string
+		calls  int
+	}{
+		"a parent that arrived on the address itself":     {get(plusParent4), fourMessage(plusParent4, external, own, nil, nil, m2), "did not arrive on a +tag form", 3},
+		"a parent that arrived on another +tag form":      {get(plusParent4), fourMessage(plusParent4, external, []string{"other+tag@mail.synthetic.test"}, nil, nil, m2), "did not arrive on a +tag form", 3},
+		"a parent with the +tag form only in cc":          {get(plusParent4), fourMessage(plusParent4, external, own, []string{plusForm}, nil, m2), "did not arrive on a +tag form", 3},
+		"a parent from the profile's own address":         {get(plusParent4), fourMessage(plusParent4, person, []string{plusForm}, nil, nil, m2), "from one of the profile's own addresses", 3},
+		"a parent with no address id":                     {get(plusParent4), fourMessage(plusParent4, external, []string{plusForm}, nil, nil, ""), "carries no address id", 3},
+		"a parent that is another message":                {get(plusParent4), fourMessage(parent4, external, []string{plusForm}, nil, nil, m2), "is not that message", 3},
+		"a reply from the +tag form":                      {get(draftD), fourMessage(draftD, plusForm, own, nil, nil, m2), "not from the address the message it answers arrived on", 11},
+		"a reply to someone outside":                      {get(draftD), fourMessage(draftD, person, []string{external}, nil, nil, m2), "not one of the profile's own", 11},
+		"a reply to the +tag form that is not an address": {get(draftD), fourMessage(draftD, person, []string{plusForm}, nil, nil, m2), "not one of the profile's own", 11},
+	} {
+		tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+		runs := stageFourPlusRuns(t, b)
+		i := slices.IndexFunc(runs, func(r fakebackend.Run) bool { return slices.Equal(r.Argv, c.argv) })
+		runs[i].Stdout = c.answer
+		f := fakebackend.New(t, runs...)
+		err := Run(context.Background(), stageFourPlusConfig(f, tmp, out))
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "nothing was sent") {
+			t.Errorf("%s: %v", name, err)
+		}
+		calls := f.Calls(t)
+		if len(calls) != c.calls {
+			t.Errorf("%s: %d runs, want %d", name, len(calls), c.calls)
+		}
+		for _, call := range calls {
+			if strings.Join(commandWords(call.Argv), " ") == "mail drafts send" {
+				t.Errorf("%s: a draft was sent: %q", name, call.Argv)
+			}
+		}
+		if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+			t.Errorf("%s: something was written", name)
+		}
+		if entries, _ := os.ReadDir(tmp); len(entries) != 0 {
+			t.Errorf("%s: the temporary directory holds %v", name, entries)
+		}
+	}
+}
+
+// A step that fails ends a run with a plus-alias parent too, and runs nothing after it.
+func TestStageFourWithAPlusAliasParentThatFailsAtAnyStepRunsNothingAfterIt(t *testing.T) {
+	b := protoncmd.Builder{Profile: "test-profile"}
+	for step := range plusCount {
+		tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+		runs := stageFourPlusRuns(t, b)
+		runs[step].Stdout, runs[step].Stderr, runs[step].Exit = "", "Error: the backend said no\n", 5
+		f := fakebackend.New(t, runs...)
+		err := Run(context.Background(), stageFourPlusConfig(f, tmp, out))
+		if err == nil || !strings.Contains(err.Error(), "nothing was kept") {
+			t.Errorf("step %d: %v", step, err)
+			continue
+		}
+		if sends := step >= plusSendA; sends != strings.Contains(err.Error(), "may have been sent") {
+			t.Errorf("step %d: %v", step, err)
+		}
+		if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+			t.Errorf("step %d: something was written: %v", step, statErr)
+		}
+		if n := len(f.Calls(t)); n != step+1 {
+			t.Errorf("step %d: %d runs, the failing one must be the last", step, n)
+		}
+	}
+}
+
+// The plus-alias parent is only for a stage-4 run and has to be a full id, which is
+// checked before any run of the backend.
+func TestStageFourPlusParentIsOnlyForStageFourAndHasToBeAFullID(t *testing.T) {
+	if err := Run(context.Background(), Config{Backend: "x", Out: "x", Profile: "p", PlusParent: plusParent4}); err == nil {
+		t.Error("a plus-alias parent was accepted without --stage4")
+	}
+	code, out, errOut := cli(t, nil, "--plus-parent", plusParent4, "p")
+	if code != 2 || out != "" || !strings.Contains(errOut, "--plus-parent") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	b := protoncmd.Builder{Profile: "test-profile"}
+	for _, plus := range []string{"a subject to search for", "short", "-x"} {
+		f := fakebackend.New(t, stageFourPlusRuns(t, b)...)
+		cfg := stageFourPlusConfig(f, t.TempDir(), filepath.Join(t.TempDir(), "out"))
+		cfg.PlusParent = plus
+		if err := Run(context.Background(), cfg); err == nil || len(f.Calls(t)) != 0 {
+			t.Errorf("%q: %v, %d runs", plus, err, len(f.Calls(t)))
+		}
+	}
+}
+
+func TestIsPlusFormOf(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"me+tag@x.test":   true,
+		"ME+Tag@X.test":   true,
+		"me+a+b@x.test":   true,
+		"me@x.test":       false,
+		"me+@x.test":      false,
+		"you+tag@x.test":  false,
+		"me+tag@y.test":   false,
+		"meme+tag@x.test": false,
+		"not an address":  false,
+	} {
+		if got := isPlusFormOf(addr, "me@x.test"); got != want {
+			t.Errorf("%q: %v, want %v", addr, got, want)
 		}
 	}
 }

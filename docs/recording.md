@@ -396,8 +396,8 @@ request: the next pull request takes the commit in.
 
 `--stage4` records the path the send and reply tools take: a message sent through a
 draft, and a reply made as a draft, read and then sent from it. **It sends three
-messages, all to the account's own addresses**, and it needs a message in the mailbox
-that you prepare first. Run it only on a dedicated test account, signed in to a
+messages, all to the account's own addresses** (four with `--plus-parent`, below), and
+it needs a message in the mailbox that you prepare first (two with `--plus-parent`). Run it only on a dedicated test account, signed in to a
 profile, never on a personal account.
 
 ### What the mailbox must contain beforehand
@@ -429,39 +429,74 @@ The run cannot read `Reply-To` itself (`messages get` does not print it); it sho
 it by the draft: the reply draft of a message with a `Reply-To` is to that address, and
 one of a message without it is to the sender, which the run does not send.
 
+### A second message, for the `+tag` address (optional, `--plus-parent`)
+
+The audit requirement is that a reply to a message that arrived on a `+tag` form of an
+address leaves from the address itself (the `address_id` of the message), never from the
+`+tag` form. Without `--from` the pinned backend takes the sender from the
+`X-Original-To` header of the parent and, for a `+tag` form, leaves from that form; with
+`--from=<address id>` it leaves from the address. A run with a second message shows that
+by the read of the reply draft. Prepare it on the **test account only, never a personal
+account**:
+
+- A **received** message, from outside the account (its sender is not one of the
+  account's own addresses), sent to the account's address **with a `+tag` in the local
+  part** (for example `name+tag@example.org` for the account address `name@example.org`),
+  in the `To` header, not in `Cc` or `Bcc`. Proton delivers it to `name@example.org`;
+  the run reads `address_id` and `to` of the message and refuses it unless `address_id`
+  is that of an enabled address that can send and `to` has a `+tag` form of it.
+- Its `Reply-To` is one of the account's own addresses, as for the first message, for the
+  same reason (the run sends only to the account's own addresses). It is **the address
+  itself, not a `+tag` form**: a `+tag` form is not one of the account's addresses, and
+  the run stops before it sends.
+- It is not the message named by `--parent`, which must **not** have arrived on a
+  `+tag` form.
+
+Read its id as for the first message and give it as `--plus-parent`.
+
 ### The command
 
 ```sh
-go run ./tools/fixturerecord --stage4 --parent ID --out recorded-stage4 NAME
+go run ./tools/fixturerecord --stage4 --parent ID --plus-parent PLUSID --out recorded-stage4 NAME
 ```
 
-`ID` is the full id of that message. It prints the subject of the plain message
-first, `fixturerecord ` and twelve random hexadecimal digits. `--stage4` cannot be
+`ID` is the full id of that message and `PLUSID` the full id of the `+tag` message
+(`--plus-parent` is optional: without it the run does not touch a `+tag` message and
+does eleven runs). It prints the subject of the plain message first, `fixturerecord ` and twelve random hexadecimal digits. `--stage4` cannot be
 combined with `--stage2`, `--stage3`, `--offline` or `--label`, and needs `--parent`
-(which nothing else takes).
+(which nothing else takes); `--plus-parent` is only for `--stage4`.
 
 ### What it does to the account, in order
 
-Ten runs of the backend, each built by `internal/protoncmd`; it acts only on the
-message you named and on the drafts its own runs printed:
+Eleven runs of the backend, fifteen with `--plus-parent`, each built by
+`internal/protoncmd`; it acts only on the messages you named and on the drafts its own
+runs printed:
 
 1. Reads the account's addresses, then the message you named (`messages get`, always
    with `--dry-run=true`). It stops, having made nothing, unless the message is
    from an address that is not the account's own and carries the id of an enabled
-   address of the account that can send.
+   address of the account that can send. With `--plus-parent` it reads the `+tag`
+   message the same way and stops, having made nothing, unless `to` of it has a
+   `+tag` form of the address its `address_id` names.
 2. **Saves a reply draft** with no sender given (`messages reply --draft=true
    --html=false`, a fixed line on standard input).
 3. **Saves a second reply draft** with `--from=<the id of the address the message
    arrived on>`, the `address_id` of the message, and `--html=false`.
 4. **Saves a plain draft** (`drafts create`) to the address the message arrived on,
    with the subject followed by ` draft` and a fixed line.
-5. **Reads both reply drafts** (`messages get`). **Nothing has been sent so far.** It
-   stops, sending nothing, unless each reply draft is to the account's own addresses
-   and to no one else (also in Cc and Bcc), has a recipient, and is from the address
-   the message arrived on. A message with no `Reply-To` of another address makes its
+   With `--plus-parent`: **saves a fourth draft**, a reply to the `+tag` message with
+   `--from=<its address_id>` and `--html=false`. It has no sender-less twin: that
+   reply would leave from the `+tag` form.
+5. **Reads the drafts** (`messages get`), the two replies and the plain draft, and with
+   `--plus-parent` the fourth. **Nothing has been sent so far.** It stops, sending
+   nothing, unless each draft is to the account's own addresses and to no one else
+   (also in Cc and Bcc) and has a recipient, and each reply is from the address its
+   message arrived on; the reply to the `+tag` message has to be from that address and
+   not from the `+tag` form. A message with no `Reply-To` of another address makes its
    reply draft go to its sender, which fails here.
-6. **Sends the three drafts** (`drafts send`), the first reply, the second reply and
-   the plain draft, each of which has to print the id of the draft it was given.
+6. **Sends the drafts** (`drafts send`), the first reply, the second reply, the plain
+   draft and with `--plus-parent` the reply to the `+tag` message, each of which has to
+   print the id of the draft it was given.
 
 There is no `--yes`, no schedule, no filter, no delete and no attachment in any of
 the runs, and a body is only ever on standard input.
@@ -473,20 +508,22 @@ Nothing it makes can be deleted by it: there is no delete in the command map.
 - **In Sent, three messages:** the two replies (subject `Re:` and the subject of
   the message you named, plain text, the original quoted below the text, one from the
   address id and one without) and the plain message (the subject printed at the
-  start, followed by ` draft`). Sending moves a draft out of Drafts, and Proton keeps
-  a message an account sends to itself as one copy, in Sent.
+  start, followed by ` draft`). With `--plus-parent` a **fourth**: the reply to the
+  `+tag` message (`Re:` and its subject, from the address id). Sending moves a draft
+  out of Drafts, and Proton keeps a message an account sends to itself as one copy, in
+  Sent.
 - **In Drafts, nothing** when the run succeeded. If it stopped before step 6, the
   drafts it had made are there.
-- The message you named is **marked as replied to**, as any reply does; it is not moved,
-  labelled, marked read or trashed by the run.
+- The messages you named are **marked as replied to**, as any reply does; they are not
+  moved, labelled, marked read or trashed by the run.
 
-Delete the three messages in the mail app when you are done, if you want the account
-as it was; the replies carry the subject of the message you named.
+Delete the three messages (four) in the mail app when you are done, if you want the
+account as it was; the replies carry the subject of the message they answer.
 
 ### If a step fails
 
 Nothing is written to `--out`: the output is scrubbed, linted and written only when
-all ten runs have succeeded. **The account is not rolled back**; the run stops at the
+all the runs have succeeded. **The account is not rolled back**; the run stops at the
 first failure and runs nothing after it. A send of a draft that fails after the request
 went out says the message **may have been sent** and names the draft: look in Sent
 before you run again, and in Drafts (a failed `drafts send` keeps the draft, F12 in
@@ -498,13 +535,16 @@ Drafts.
 
 `recorded-stage4/fixtures`, as in the other runs: the same scrubber and leak lint, and
 every identifier, the subject, the addresses and the file names become numbered
-placeholders that do not depend on the original value. Ten entries, all different
-(each argument list differs: the drafts have different ids, the replies differ by
-`--from`), and no read after a send, so each read of a draft is the one made before
-it was sent. The two reads of the reply drafts show the recipient: a placeholder of
-the account's own address that is **not** the placeholder of the sender of the
-message you named, whose read is recorded too. That is what to check before you hand
-the fixtures over, and that every `reply --draft` entry has `--html=false`.
+placeholders that do not depend on the original value. Eleven entries (fifteen with
+`--plus-parent`), all different (each argument list differs: the drafts have different
+ids, the replies differ by `--from`), and no read after a send, so each read of a draft
+is the one made before it was sent. The reads of the reply drafts show the recipient: a
+placeholder of the account's own address that is **not** the placeholder of the sender
+of the message you named, whose read is recorded too. With `--plus-parent`, the read of
+the `+tag` message has a placeholder in `to` that is **not** the one of `from` in the
+read of the reply draft to it: the draft is from the address and not from the `+tag`
+form. That is what to check before you hand the fixtures over, and that every
+`reply --draft` entry has `--html=false`.
 
 Hand it over as the other runs are: copy `recorded-stage4/` to
 `testdata/backend/v5.6.0/recorded-stage4/`, commit it on a branch named

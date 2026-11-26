@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
@@ -100,12 +101,19 @@ func (m readMessage) recipients() []string {
 // It reads the profile's addresses and the parent, and makes three drafts before
 // it sends anything: a reply draft with no sender given, a reply draft from the
 // address the parent arrived on (--from=<its address id>), and a plain draft to
-// the profile's own address. It reads both reply drafts. Only when the drafts show
+// the profile's own address. It reads all three drafts. Only when the drafts show
 // that every one of them is to the profile's own addresses and no reply goes to the
 // sender of the parent, and that each reply is from the address of the parent, does
 // it send them, one after the other, with "drafts send". It acts only on the parent
 // and on the drafts it made, by the ids its own runs printed. docs/recording.md
 // says what it leaves behind.
+//
+// With a second parent (PlusParent), a message that arrived on a "+tag" form of one
+// of the profile's addresses, it makes, reads and sends a fourth draft: a reply to
+// it from its address id. A reply that names no sender leaves the backend from the
+// "+tag" form (the X-Original-To of the parent) and one that names the address id
+// from the address itself; nothing is sent unless the read of that draft shows the
+// address and not the "+tag" form.
 func (r *recorder) stageFour(ctx context.Context) error {
 	subject, err := r.subject()
 	if err != nil {
@@ -115,6 +123,11 @@ func (r *recorder) stageFour(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if r.cfg.PlusParent != "" { // an id that is not a full one is refused before anything runs
+		if _, err := r.b.ReplyDraft(r.cfg.PlusParent, protoncmd.ReplySpec{Body: replyBody}); err != nil {
+			return err
+		}
+	}
 	list, err := r.run(ctx, r.b.Addresses(), true)
 	if err != nil {
 		return err
@@ -123,20 +136,23 @@ func (r *recorder) stageFour(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	parent, err := r.readMessage(ctx, r.cfg.Parent)
+	parent, parentEmail, err := r.replyParent(ctx, r.cfg.Parent, acct)
 	if err != nil {
 		return err
 	}
-	if acct.emails[strings.ToLower(parent.From.Address)] {
-		return errors.New("the message to reply to is from one of the profile's own addresses, so a reply to it goes to its recipients and not to a Reply-To; nothing was sent")
-	}
-	parentEmail, ok := acct.emailByID[parent.AddressID]
-	if !ok || !acct.canSend[parent.AddressID] {
-		return errors.New("the message to reply to carries no address id of an enabled address of the profile that can send; nothing was sent")
+	var plus readMessage
+	var plusEmail string
+	if r.cfg.PlusParent != "" {
+		if plus, plusEmail, err = r.replyParent(ctx, r.cfg.PlusParent, acct); err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(plus.To, func(p party) bool { return isPlusFormOf(p.Address, plusEmail) }) {
+			return errors.New("the plus-alias message to reply to did not arrive on a +tag form of the address it carries the id of; nothing was sent")
+		}
 	}
 
 	// The drafts, all of them before anything is sent.
-	var drafts [3]string
+	drafts := make([]string, 3, 4)
 	made := func(i int, c protoncmd.Command, parse parser) error {
 		res, err := r.runResult(ctx, c, parse)
 		if err != nil {
@@ -162,14 +178,34 @@ func (r *recorder) stageFour(ctx context.Context) error {
 	if err := made(2, plain, protonerr.ParseDraftCreated); err != nil {
 		return err
 	}
+	if r.cfg.PlusParent != "" {
+		replyD, err := r.b.ReplyDraft(r.cfg.PlusParent, protoncmd.ReplySpec{From: plus.AddressID, Body: replyBody})
+		if err != nil {
+			return err
+		}
+		drafts = append(drafts, "")
+		if err := made(3, replyD, protonerr.ParseDraftSaved); err != nil {
+			return err
+		}
+	}
 
-	// What the two reply drafts say, read before any of them is sent.
-	for i, what := range []string{"the reply with no sender given", "the reply from the address id of the parent"} {
+	// What the drafts say, read before any of them is sent.
+	for i := range drafts {
 		d, err := r.readMessage(ctx, drafts[i])
 		if err != nil {
 			return err
 		}
-		if err := checkReply(what, d, parentEmail, acct); err != nil {
+		switch i {
+		case 0:
+			err = checkReply("the reply with no sender given", d, parentEmail, acct)
+		case 1:
+			err = checkReply("the reply from the address id of the parent", d, parentEmail, acct)
+		case 2:
+			err = checkOwnRecipients("the plain draft", d, acct)
+		default:
+			err = checkReply("the reply from the address id of the plus-alias parent (it must be the address, not the +tag form)", d, plusEmail, acct)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -200,6 +236,18 @@ func (r *recorder) stageFour(ctx context.Context) error {
 // address of the profile. A parent with no Reply-To of its own is answered to its
 // sender, which fails here.
 func checkReply(what string, d readMessage, parentEmail string, acct account) error {
+	if err := checkOwnRecipients(what, d, acct); err != nil {
+		return err
+	}
+	if !strings.EqualFold(d.From.Address, parentEmail) {
+		return fmt.Errorf("%s is not from the address the message it answers arrived on; nothing was sent", what)
+	}
+	return nil
+}
+
+// checkOwnRecipients stops the run, before anything is sent, unless the draft d has
+// a recipient and is to the profile's own addresses and to no one else.
+func checkOwnRecipients(what string, d readMessage, acct account) error {
 	if len(d.To) == 0 {
 		return fmt.Errorf("%s has no recipient; nothing was sent", what)
 	}
@@ -208,8 +256,34 @@ func checkReply(what string, d readMessage, parentEmail string, acct account) er
 			return fmt.Errorf("%s is to an address that is not one of the profile's own (a message with no Reply-To of its own is answered to its sender); nothing was sent", what)
 		}
 	}
-	if !strings.EqualFold(d.From.Address, parentEmail) {
-		return fmt.Errorf("%s is not from the address the message it answers arrived on; nothing was sent", what)
-	}
 	return nil
+}
+
+// replyParent reads a message to reply to and stops, before anything is made,
+// unless it is from outside the profile and carries the id of an enabled address of
+// the profile that can send. It returns the message and that address.
+func (r *recorder) replyParent(ctx context.Context, id string, acct account) (readMessage, string, error) {
+	m, err := r.readMessage(ctx, id)
+	if err != nil {
+		return readMessage{}, "", err
+	}
+	if acct.emails[strings.ToLower(m.From.Address)] {
+		return readMessage{}, "", errors.New("the message to reply to is from one of the profile's own addresses, so a reply to it goes to its recipients and not to a Reply-To; nothing was sent")
+	}
+	email, ok := acct.emailByID[m.AddressID]
+	if !ok || !acct.canSend[m.AddressID] {
+		return readMessage{}, "", errors.New("the message to reply to carries no address id of an enabled address of the profile that can send; nothing was sent")
+	}
+	return m, email, nil
+}
+
+// isPlusFormOf reports whether addr is base with a "+tag" in its local part
+// ("me+tag@x" of "me@x").
+func isPlusFormOf(addr, base string) bool {
+	at, baseAt := strings.LastIndex(addr, "@"), strings.LastIndex(base, "@")
+	if at < 0 || baseAt < 0 || !strings.EqualFold(addr[at:], base[baseAt:]) {
+		return false
+	}
+	local, baseLocal := addr[:at], base[:baseAt]
+	return len(local) > len(baseLocal)+1 && strings.EqualFold(local[:len(baseLocal)+1], baseLocal+"+")
 }
