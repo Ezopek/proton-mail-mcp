@@ -599,7 +599,7 @@ func pickLabel(list json.RawMessage, want string) (string, error) {
 		return "", errors.New("the label list has no labels array; nothing was sent")
 	}
 	for _, x := range l.Labels {
-		if x.ID != "" && x.Name != "" && (want == "" || want == x.Name || want == x.ID) {
+		if x.Name != "" && (want == "" || want == x.Name || want == x.ID) {
 			return x.ID, nil
 		}
 	}
