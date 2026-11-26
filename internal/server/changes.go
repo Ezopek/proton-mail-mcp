@@ -13,6 +13,11 @@ import (
 	"github.com/Ezopek/proton-mail-mcp/internal/protonerr"
 )
 
+// replyRecipientsHelp is what the tools that make a reply say about who it goes
+// to and from where; the recipients are the backend's to work out, and the
+// Reply-To of a message is not shown by get_message.
+const replyRecipientsHelp = "The reply goes to the Reply-To address of the message when it has one, otherwise to its sender (the Reply-To is set by whoever wrote the message, and get_message does not show it); a reply to a message from Sent goes to the message's original recipients; with all, to everyone who was on the message. It leaves from the address the message arrived on, never from a plus alias taken from a header; to reply from a plus alias, give from."
+
 // idsHelp is the description of every parameter that names messages.
 const idsHelp = "full message ids exactly as list_messages or get_message returned them; a subject, a sender or a shortened id is refused"
 
@@ -57,12 +62,12 @@ func (b *backend) addChangeTools(s *mcp.Server) {
 	}, b.trashMessages)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "send_message",
-		Description: "Send a new message. It goes out at once when the tool is called: the server does not ask for a confirmation, so check the recipients, the subject and the body first. At least one address in to, cc or bcc is needed. Attachments are paths of local files on the machine the server runs on, any file the server's user can read. Returns the id of the sent message. If the outcome is unknown the error says so: the message may have been sent, so check the Sent folder before trying again.",
+		Description: "Send a new message. It goes out at once when the tool is called: the server does not ask for a confirmation, so check the recipients, the subject and the body first. At least one address in to, cc or bcc is needed. Attachments are paths of local files on the machine the server runs on, any file the server's user can read. The server saves the message as a draft, reads the draft back and sends that draft. Returns the id of the sent message (the draft's own id) and the from, to, cc and bcc of the draft that was sent. If the outcome is unknown the error says so and names the draft: the message may have been sent, so check Sent and Drafts; if the draft is still in Drafts it was not sent, and the retry is send_draft with that id; if it is in Sent, do not send it again.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 	}, b.sendMessage)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "reply_to_message",
-		Description: "Reply to one message, named by its full id as list_messages or get_message returned it, in the same thread. The recipients are worked out from the message: its sender, or with all every address that was on it. It goes out at once when the tool is called, with no confirmation, so check the body first. Attachments are paths of local files on the machine the server runs on. Returns the id of the sent reply. If the outcome is unknown the error says so: the reply may have been sent, so check the Sent folder before trying again.",
+		Description: "Reply to one message, named by its full id as list_messages or get_message returned it, in the same thread. " + replyRecipientsHelp + " It goes out at once when the tool is called, with no confirmation, so check the body first; with an attachment, call save_reply_draft first and show the recipients it returns. Attachments are paths of local files on the machine the server runs on. The server saves the reply as a draft, reads the draft back and sends that draft. Returns the id of the sent reply (the draft's own id) and the from, to, cc and bcc of the draft that was sent. If the outcome is unknown the error says so and names the draft: the reply may have been sent, so check Sent and Drafts; if the draft is still in Drafts it was not sent, and the retry is send_draft with that id; if it is in Sent, do not send it again.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false), OpenWorldHint: ptr(true)},
 	}, b.replyToMessage)
 }
@@ -99,7 +104,7 @@ type sendInput struct {
 type replyInput struct {
 	ID          string   `json:"id" jsonschema:"message to reply to: its full id as list_messages or get_message returned it"`
 	Body        string   `json:"body" jsonschema:"reply text"`
-	From        string   `json:"from,omitempty" jsonschema:"sender address of the account; absent is the address the message arrived on"`
+	From        string   `json:"from,omitempty" jsonschema:"sender address of the account, as list_addresses shows it; absent is the address the message arrived on (the server passes its address_id); a plus alias such as name+tag@example.com is used only when given here"`
 	All         bool     `json:"all,omitempty" jsonschema:"reply to everyone who was on the message, not only to its sender"`
 	Attachments []string `json:"attachments,omitempty" jsonschema:"paths of local files to attach"`
 }
@@ -240,38 +245,10 @@ func (b *backend) trashMessages(ctx context.Context, _ *mcp.CallToolRequest, in 
 	return b.change(ctx, argv, "trashed", in.IDs)
 }
 
-func (b *backend) sendMessage(ctx context.Context, _ *mcp.CallToolRequest, in sendInput) (*mcp.CallToolResult, any, error) {
-	cmd, err := b.cmd.Send(protoncmd.SendSpec{
-		From: in.From, To: in.To, CC: in.CC, BCC: in.BCC, Subject: in.Subject, Body: in.Body, Attach: in.Attachments,
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	return b.send(ctx, cmd)
-}
-
-func (b *backend) replyToMessage(ctx context.Context, _ *mcp.CallToolRequest, in replyInput) (*mcp.CallToolResult, any, error) {
-	cmd, err := b.cmd.Reply(in.ID, protoncmd.ReplySpec{From: in.From, Body: in.Body, Attach: in.Attachments, Everyone: in.All})
-	if err != nil {
-		return nil, nil, err
-	}
-	return b.send(ctx, cmd)
-}
-
-// send runs a send or a reply and returns the id of the new message. A failure
-// that may have come after the request went out is the error of unknown outcome.
-func (b *backend) send(ctx context.Context, cmd protoncmd.Command) (*mcp.CallToolResult, any, error) {
-	return b.idResult(ctx, cmd, protonerr.ParseSend)
-}
-
 // idResult runs cmd, has parse judge the run, and returns the action and the one
 // id the backend reported.
 func (b *backend) idResult(ctx context.Context, cmd protoncmd.Command, parse func(code int, stdout, stderr []byte) (protonerr.Result, error)) (*mcp.CallToolResult, any, error) {
-	stdout, stderr, code, err := b.runWithStdin(ctx, cmd.Argv, cmd.Stdin)
-	if err != nil {
-		return nil, nil, err
-	}
-	r, err := parse(code, stdout, stderr)
+	r, err := b.runParsed(ctx, cmd, parse)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -283,6 +260,15 @@ func (b *backend) idResult(ctx context.Context, cmd protoncmd.Command, parse fun
 		return nil, nil, err
 	}
 	return textResult(out), nil, nil
+}
+
+// runParsed runs cmd and has parse judge the run.
+func (b *backend) runParsed(ctx context.Context, cmd protoncmd.Command, parse func(code int, stdout, stderr []byte) (protonerr.Result, error)) (protonerr.Result, error) {
+	stdout, stderr, code, err := b.runWithStdin(ctx, cmd.Argv, cmd.Stdin)
+	if err != nil {
+		return protonerr.Result{}, err
+	}
+	return parse(code, stdout, stderr)
 }
 
 // changeResult is what a tool that changes messages returns. Changed is the

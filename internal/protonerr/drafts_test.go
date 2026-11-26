@@ -167,13 +167,14 @@ func TestADraftSendThatMayHaveBeenSubmittedIsAnOutcomeUnknownError(t *testing.T)
 			}
 			continue
 		}
-		if e.Kind != protonerr.OutcomeUnknown || !strings.Contains(err.Error(), unknownOutcome) || !strings.Contains(err.Error(), "check the Sent folder before trying again") ||
+		if e.Kind != protonerr.OutcomeUnknown || !strings.Contains(err.Error(), unknownOutcome) || !strings.Contains(err.Error(), "check Sent and Drafts") ||
 			!strings.Contains(err.Error(), "exited with code") || !strings.HasSuffix(err.Error(), "proton said: "+somethingSaid) {
 			t.Errorf("exit %d: %q", code, err)
 		}
 		// The draft is kept by a failed "drafts send": its id is in the error, as a field
-		// and in the text the model reads, with where to look for the message.
-		if e.DraftID != draftSentRaw || !strings.Contains(err.Error(), "the draft "+draftSentRaw+", which stays in Drafts if it was not sent") {
+		// and in the text the model reads, with where to look for the message and what
+		// to do: still in Drafts means not sent, and the retry is send_draft with the id.
+		if e.DraftID != draftSentRaw || !strings.Contains(err.Error(), "the draft "+draftSentRaw+": if it is still in Drafts it was not sent, and the retry is send_draft with that id") {
 			t.Errorf("exit %d: draft id %q, text %q", code, e.DraftID, err)
 		}
 	}

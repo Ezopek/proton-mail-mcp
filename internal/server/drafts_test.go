@@ -27,15 +27,18 @@ func stage3Runs(t *testing.T) []fakebackend.Run {
 func savedID(t *testing.T, text, action string) string {
 	t.Helper()
 	m := decode(t, text)
-	if m["action"] != action || len(m) != 2 {
+	if m["action"] != action {
 		t.Fatalf("not a %s result: %s", action, text)
 	}
 	return m["id"].(string)
 }
 
-// The whole recorded sequence, through the tools: a draft saved, a message sent,
-// a reply and a reply-all saved as drafts to it, one of the drafts sent, and the
-// three messages read back. Every recorded run must be started by some call.
+// The recorded sequence of stage 3, through the tools: a draft saved, one of the reply
+// drafts sent, and the three messages read back. The message the recording sent, and
+// the two replies saved to it, were made by "messages send" and by "messages reply
+// --draft" with no sender: no tool starts either any more (send_message goes through a
+// draft and a reply names its sender, send_test.go), so those three runs are not started.
+// Every other recorded run must be started by some call.
 func TestTheDraftToolsAnswerFromTheRecordedStage3Set(t *testing.T) {
 	runs := stage3Runs(t)
 	f := fakebackend.New(t, runs...)
@@ -47,22 +50,18 @@ func TestTheDraftToolsAnswerFromTheRecordedStage3Set(t *testing.T) {
 	draft := savedID(t, ok(t, cs, "save_draft", map[string]any{
 		"to": []string{addr}, "subject": "name-1", "body": "Synthetic body.\n--flag-looking line", "attachments": []string{attach},
 	}), "created")
-	sent := sentID(t, ok(t, cs, "send_message", map[string]any{"to": []string{addr}, "subject": "name-2", "body": "Synthetic body."}))
-	reply := savedID(t, ok(t, cs, "save_reply_draft", map[string]any{"id": sent, "body": "Synthetic reply.", "attachments": []string{attach}}), "saved")
-	replyAll := savedID(t, ok(t, cs, "save_reply_draft", map[string]any{"id": sent, "body": "Synthetic reply.", "all": true, "attachments": []string{attach}}), "saved")
-	if draft != id(2) || sent != id(3) || reply != id(4) || replyAll != id(5) {
-		t.Errorf("ids: draft %s, sent %s, reply draft %s, reply-all draft %s; want %s %s %s %s", draft, sent, reply, replyAll, id(2), id(3), id(4), id(5))
+	if draft != id(2) {
+		t.Errorf("the id of the draft = %s, want %s", draft, id(2))
 	}
 	// The sent reply is the draft that was sent: the same id, and the kind of a message.
-	if got := sentID(t, ok(t, cs, "send_draft", map[string]any{"id": reply})); got != reply {
-		t.Errorf("send_draft returned %s, want the id of the draft %s", got, reply)
+	if got := sentID(t, ok(t, cs, "send_draft", map[string]any{"id": id(4)})); got != id(4) {
+		t.Errorf("send_draft returned %s, want the id of the draft %s", got, id(4))
 	}
-	for _, m := range []string{sent, reply, replyAll} {
+	for _, m := range []string{id(3), id(4), id(5)} {
 		decode(t, ok(t, cs, "get_message", map[string]any{"id": m}))
 	}
 
 	used := map[string]bool{}
-	var saves int
 	for _, c := range f.Calls(t) {
 		used[strings.Join(fixtures.Normalize(c.Argv), "\x00")] = true
 		if c.Argv[1] == "drafts" && c.Argv[2] == "send" || !slices.Contains(c.Argv, "--body=-") {
@@ -71,35 +70,18 @@ func TestTheDraftToolsAnswerFromTheRecordedStage3Set(t *testing.T) {
 			}
 			continue
 		}
-		wantBody := "Synthetic reply."
-		switch c.Argv[1] {
-		case "drafts":
-			wantBody = "Synthetic body.\n--flag-looking line"
-		case "messages":
-			if c.Argv[2] == "send" {
-				wantBody = "Synthetic body."
-			}
-		}
-		if c.Stdin != wantBody {
-			t.Errorf("%v: stdin %q, want %q", c.Argv, c.Stdin, wantBody)
+		if c.Stdin != "Synthetic body.\n--flag-looking line" || !slices.Contains(c.Argv, "--attach="+attach) {
+			t.Errorf("%v: stdin %q, want the body and the attachment", c.Argv, c.Stdin)
 		}
 		for _, a := range c.Argv {
 			if strings.Contains(a, "Synthetic") {
 				t.Errorf("the body is in an argument: %v", c.Argv)
 			}
 		}
-		if c.Argv[1] == "drafts" || slices.Contains(c.Argv, "--draft=true") {
-			saves++
-			if !slices.Contains(c.Argv, "--attach="+attach) {
-				t.Errorf("%v lacks the attachment", c.Argv)
-			}
-		}
-	}
-	if saves != 3 {
-		t.Errorf("%d saves started, want 3", saves)
 	}
 	for _, r := range runs {
-		if key := strings.Join(fixtures.Normalize(r.Argv), "\x00"); !used[key] {
+		notMade := r.Argv[1] == "messages" && (r.Argv[2] == "send" || r.Argv[2] == "reply")
+		if key := strings.Join(fixtures.Normalize(r.Argv), "\x00"); !used[key] && !notMade {
 			t.Errorf("no call started the recorded run %q", r.Argv)
 		}
 	}
@@ -124,12 +106,10 @@ func TestAReplyDraftAndTheSentReplyKeepTheConversationOfTheMessage(t *testing.T)
 	if orig != "id-6" {
 		t.Fatalf("the conversation of the message is %q, want the recorded id-6", orig)
 	}
-	reply := savedID(t, ok(t, cs, "save_reply_draft", map[string]any{"id": fullIDOf(3), "body": "Synthetic reply."}), "saved")
-	replyAll := savedID(t, ok(t, cs, "save_reply_draft", map[string]any{"id": fullIDOf(3), "body": "Synthetic reply.", "all": true}), "saved")
-	if c := conversation(replyAll); c != orig {
+	if c := conversation(fullIDOf(5)); c != orig {
 		t.Errorf("the reply-all draft is in conversation %s, the message in %s", c, orig)
 	}
-	sent := sentID(t, ok(t, cs, "send_draft", map[string]any{"id": reply}))
+	sent := sentID(t, ok(t, cs, "send_draft", map[string]any{"id": fullIDOf(4)}))
 	if c := conversation(sent); c != orig {
 		t.Errorf("the sent reply is in conversation %s, the message in %s", c, orig)
 	}
@@ -142,9 +122,12 @@ func TestTheDraftToolsPassWhatTheyAreGiven(t *testing.T) {
 	create, _ := b.DraftCreate(spec)
 	reply, _ := b.ReplyDraft(idA, protoncmd.ReplySpec{From: "me@example.test", Body: "Answer", Attach: []string{"/data/one.pdf"}, Everyone: true})
 	send, _ := b.DraftSend(idB)
+	saved := fullIDOf(8)
+	read, _ := b.Get(saved)
 	f := fakebackend.New(t,
 		fakebackend.Run{Argv: create.Argv, Stdout: `{"action":"created","count":1,"dry_run":false,"kind":"draft","ids":["new-1"],"name":"Hello"}`},
-		fakebackend.Run{Argv: reply.Argv, Stdout: `{"action":"saved","count":1,"dry_run":false,"kind":"draft","ids":["new-2"]}`},
+		fakebackend.Run{Argv: reply.Argv, Stdout: fmt.Sprintf(`{"action":"saved","count":1,"dry_run":false,"kind":"draft","ids":[%q]}`, saved)},
+		fakebackend.Run{Argv: read, Stdout: readOf(saved, "id-1", "me@example.test", []string{"a@example.test"}, nil, nil)},
 		fakebackend.Run{Argv: send, Stdout: fmt.Sprintf(`{"action":"sent","count":1,"dry_run":false,"kind":"message","ids":[%q]}`, idB)},
 	)
 	cs := connect(t, f, t.TempDir())
@@ -152,15 +135,15 @@ func TestTheDraftToolsPassWhatTheyAreGiven(t *testing.T) {
 		"subject": spec.Subject, "body": spec.Body, "attachments": spec.Attach}), "created"); id != "new-1" {
 		t.Errorf("save_draft id = %q", id)
 	}
-	if id := savedID(t, ok(t, cs, "save_reply_draft", map[string]any{"id": idA, "from": "me@example.test", "body": "Answer", "all": true,
-		"attachments": []string{"/data/one.pdf"}}), "saved"); id != "new-2" {
-		t.Errorf("save_reply_draft id = %q", id)
+	if got := answerOf(t, ok(t, cs, "save_reply_draft", map[string]any{"id": idA, "from": "me@example.test", "body": "Answer", "all": true,
+		"attachments": []string{"/data/one.pdf"}})); got.Action != "saved" || got.ID != saved || !slices.Equal(got.To, []string{"a@example.test"}) {
+		t.Errorf("save_reply_draft = %+v", got)
 	}
 	if id := sentID(t, ok(t, cs, "send_draft", map[string]any{"id": idB})); id != idB {
 		t.Errorf("send_draft id = %q", id)
 	}
 	calls := f.Calls(t)
-	if len(calls) != 3 || calls[0].Stdin != spec.Body || calls[1].Stdin != "Answer" || calls[2].Stdin != "" {
+	if len(calls) != 4 || calls[0].Stdin != spec.Body || calls[1].Stdin != "Answer" || calls[2].Stdin != "" || calls[3].Stdin != "" {
 		t.Fatalf("calls = %+v", calls)
 	}
 	for _, want := range []string{"--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test", "--subject=Hello", "--attach=/data/one.pdf", "--attach=/data/two.txt"} {
@@ -182,7 +165,7 @@ func draftCommands(t *testing.T) (create, reply protoncmd.Command, send []string
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply, err = b.ReplyDraft(idA, protoncmd.ReplySpec{Body: "b"})
+	reply, err = b.ReplyDraft(idA, protoncmd.ReplySpec{From: "id-1", Body: "b"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +177,7 @@ func draftCommands(t *testing.T) (create, reply protoncmd.Command, send []string
 
 var draftArgs = map[string]map[string]any{
 	"save_draft":       {"to": []string{"a@example.test"}, "subject": "s", "body": "b"},
-	"save_reply_draft": {"id": idA, "body": "b"},
+	"save_reply_draft": {"id": idA, "body": "b", "from": "id-1"},
 	"send_draft":       {"id": idA},
 }
 
@@ -267,7 +250,7 @@ func TestTheResultOfASendDraftNamesThatDraft(t *testing.T) {
 		"a saved result":  fmt.Sprintf(`{"action":"saved","count":1,"dry_run":false,"kind":"message","ids":[%q]}`, idA),
 	} {
 		f := fakebackend.New(t, fakebackend.Run{Argv: send, Stdout: out})
-		wantError(t, connect(t, f, t.TempDir()), "send_draft", draftArgs["send_draft"], "may have been sent", "check the Sent folder before trying again")
+		wantError(t, connect(t, f, t.TempDir()), "send_draft", draftArgs["send_draft"], "may have been sent", "check Sent and Drafts", idA, "the retry is send_draft with that id")
 		if n := len(f.Calls(t)); n != 1 {
 			t.Errorf("%s: %d runs, a failed send must not be retried", name, n)
 		}
@@ -290,7 +273,7 @@ func TestTheUnknownOutcomeOfASendDraftReachesTheClient(t *testing.T) {
 	} {
 		c.run.Argv = send
 		f := fakebackend.New(t, c.run)
-		wantError(t, connect(t, f, t.TempDir()), "send_draft", draftArgs["send_draft"], "may have been sent", "check the Sent folder before trying again")
+		wantError(t, connect(t, f, t.TempDir()), "send_draft", draftArgs["send_draft"], "may have been sent", "check Sent and Drafts", idA, "the retry is send_draft with that id")
 		if n := len(f.Calls(t)); n != 1 {
 			t.Errorf("%s: %d runs, a failed send must not be retried", c.name, n)
 		}
