@@ -1,0 +1,10 @@
+{
+  "action": "sent",
+  "count": 1,
+  "dry_run": false,
+  "ids": [
+    "id-4"
+  ],
+  "kind": "message",
+  "name": "name-4"
+}
