@@ -22,20 +22,25 @@ respect.
 - **Security scanners in the gate** (the operator asked for continuous security
   checks beyond Dependabot; this replaces the earlier decision of no
   govulncheck and nothing downloaded but Go modules):
-  - `gosec` v2.30.0 over `./...`: the static analyser that targets Go security
-    issues (staticcheck mostly does not). A reviewed false positive is
-    suppressed inline with `#nosec <rule> -- <reason>`; no rule is excluded in
-    configuration.
-  - `gitleaks` 8.30.1, a release binary checked by SHA-256 as `mutation.yml`
-    does for gremlins, over the checked-out tree with `testdata/` included. A
-    made-up value in a test is allowed inline with `gitleaks:allow`.
+  - `gosec` 2.30.0, a release binary checked by SHA-256 as `mutation.yml` does
+    for gremlins, over `./...`: the static analyser that targets Go security
+    issues (staticcheck mostly does not). The module form compiled gosec on
+    every run and added about 1.5 minutes to the gate; the binary takes about two
+    seconds and, run with the Go version of `go.mod`, loads and analyses the same
+    26 files as the module build. It runs without `-quiet`, because with that flag
+    gosec exits 0 on a package that does not type-check. A reviewed false
+    positive is suppressed inline with `#nosec <rule> -- <reason>`; no rule is
+    excluded in configuration.
+  - `gitleaks` 8.30.1, a release binary checked by SHA-256 the same way, over the
+    checked-out tree with `testdata/` included. A made-up value in a test is
+    allowed inline with `gitleaks:allow`.
   - `govulncheck` v1.10.0 over `./...`, run with `GOTOOLCHAIN=local` so that the
     standard library it checks is the one of the Go version in `go.mod`. It
     fails on a vulnerability that the code reaches, and has no ignore list.
-  - What the gate now fetches besides Go modules: the two scanner modules
-    (through the Go module proxy and its checksum database), the gitleaks
-    archive from its GitHub release, and the Go vulnerability database that
-    govulncheck reads on every run. A change in that database can turn a green
+  - What the gate now fetches besides Go modules: the govulncheck module
+    (through the Go module proxy and its checksum database), the gosec and
+    gitleaks archives from their GitHub releases, and the Go vulnerability
+    database that govulncheck reads on every run. A change in that database can turn a green
     `gate` red with no change in the repository; that is the point of the check.
   - CodeQL code scanning is not available while the repository is private; it is
     to be enabled when it goes public.

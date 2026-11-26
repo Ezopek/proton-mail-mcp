@@ -181,7 +181,7 @@ Every pull request, and every push to `main`, runs one job named `gate` on Linux
 
 - `go build ./...`, `go vet ./...`, `gofmt -l .` (must print nothing) and
   `go test ./...`;
-- **gosec** (pinned module version) over `./...`. A finding fails the gate; a
+- **gosec** (pinned release, checked by SHA-256) over `./...`. A finding fails the gate; a
   reviewed false positive is suppressed in the code with
   `#nosec <rule> -- <reason>`, never by a rule exclusion in configuration;
 - **gitleaks** (pinned release, checked by SHA-256) over the whole checked-out
