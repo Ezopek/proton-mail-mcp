@@ -533,29 +533,50 @@ func TestStageFourWithAPlusAliasParentRepliesToItFromItsAddressID(t *testing.T) 
 	if err != nil || len(loaded.Entries()) != plusCount {
 		t.Fatalf("the output holds %d entries, %v", len(loaded.Entries()), err)
 	}
-	// The recording shows the property: the plus-alias parent is to one placeholder
-	// and the reply draft to it is from another, the address and not the +tag form.
-	var parentsTo, draftsFrom = map[string]bool{}, map[string]bool{}
+	// The recording shows the property by a join the scrubber keeps: the address list
+	// names the address of the account by id and email; the plus-alias parent carries
+	// that id as its address_id and is to some other address (the +tag form, whatever
+	// its placeholder); the reply draft to it is from the email of that id.
+	var accountID, accountEmail string
+	type read struct {
+		From      struct{ Address string }
+		To        []struct{ Address string }
+		AddressID string `json:"address_id"`
+	}
+	var reads []read
 	for _, e := range loaded.Entries() {
-		if !slices.Contains(e, "get") {
-			continue
-		}
 		res, _ := loaded.Lookup(e)
-		var m struct {
-			From struct{ Address string }
-			To   []struct{ Address string }
-		}
-		if err := json.Unmarshal(res.Stdout, &m); err != nil || len(m.To) != 1 {
-			t.Fatalf("a read: %v", err)
-		}
-		if m.From.Address == m.To[0].Address {
-			draftsFrom[m.From.Address] = true
-		} else {
-			parentsTo[m.To[0].Address] = true
+		switch {
+		case slices.Contains(e, "addresses"):
+			var l struct{ Addresses []struct{ ID, Email string } }
+			if err := json.Unmarshal(res.Stdout, &l); err != nil || len(l.Addresses) != 1 {
+				t.Fatalf("the address list: %v", err)
+			}
+			accountID, accountEmail = l.Addresses[0].ID, l.Addresses[0].Email
+		case slices.Contains(e, "get"):
+			var m read
+			if err := json.Unmarshal(res.Stdout, &m); err != nil || len(m.To) != 1 {
+				t.Fatalf("a read: %v", err)
+			}
+			reads = append(reads, m)
 		}
 	}
-	if len(draftsFrom) != 1 || len(parentsTo) != 2 {
-		t.Fatalf("drafts from %v, parents to %v", draftsFrom, parentsTo)
+	var plusParents, draftsToIt int
+	for _, m := range reads {
+		switch {
+		case m.From.Address != accountEmail && m.To[0].Address != accountEmail:
+			plusParents++ // from outside, to something that is not the address of the account
+			if m.AddressID != accountID {
+				t.Errorf("the plus-alias parent has address_id %q, the account's id is %q", m.AddressID, accountID)
+			}
+		case m.From.Address == accountEmail && m.To[0].Address == accountEmail:
+			draftsToIt++
+		}
+	}
+	// Four reads of drafts, from the address, and one read of a parent to another
+	// address than the account's.
+	if plusParents != 1 || draftsToIt != 4 {
+		t.Fatalf("%d plus-alias parents, %d drafts from the account's address", plusParents, draftsToIt)
 	}
 }
 
