@@ -1,7 +1,7 @@
 # Decisions
 
 Decisions made for stage 1 (the read-only mail tools), stage 2 (mailbox
-changes, send and reply) and stage 3 (drafts, also as replies in the thread), with the reasons and what was given up. Findings F1 to F13 come
+changes, send and reply) and stage 3 (drafts, also as replies in the thread), with the reasons and what was given up. Findings F1 to F14 come
 from reading the source of the pinned backend; they are facts the tools must
 respect.
 
@@ -306,8 +306,13 @@ server never passes `--force`. There is no lock and no numbering in the server
   `Packages`, `ExpirationTime`, `DeliveryTime` and `ExpiresIn`. It makes no new
   message and does not touch `ParentID`; the draft, with the conversation it was
   given, is what is sent. (`messages send` and `reply` instead make a new draft and
-  send that one, `send.go:13-26`.) A failure of `drafts send` leaves the draft in
-  Drafts. **What a failed `drafts create` or `reply --draft` can leave:** `DraftCreate`
+  send that one, and delete it when the send fails, `send.go:13-26`, the call at
+  `:22`.) A failure of `drafts send` leaves the draft in Drafts: `discard` is called
+  in three places only, `DraftCreate` (`drafts.go:188`, `:197`) and `Service.Send`
+  (`send.go:22`), and not by `SendDraft`, `draftsSendCmd` or `kit.Mutate`. So after a
+  failed `drafts send` the draft keeps its id: if the message went out it is in Sent
+  under that id, and if not it is still in Drafts under it. The error mapping says
+  so and names the id (see "Error mapping"). **What a failed `drafts create` or `reply --draft` can leave:** `DraftCreate`
   posts the draft first and uploads each attachment after it (`internal/service/mail/drafts.go:147-202`).
   If an upload fails it asks Proton to delete the new draft and ignores the answer
   (`discard`, `:284-289`), so a failed delete leaves a draft with some of its
@@ -326,6 +331,26 @@ server never passes `--force`. There is no lock and no numbering in the server
   `Ordinary` (`internal/ui/result.go:56`), so with no such policy there is no question
   and the builders have no `--yes`. A policy that asks makes the backend exit 1
   (`--no-input`), one that refuses exit 6, both before anything is sent.
+- **F14. `--from` takes an address id, and a reply is only plain text with
+  `--html=false`.** `--from` of every composing command is "Address to send from, by
+  email or ID" (`internal/cli/mail/compose.go:63`). It reaches `resolveSender` as
+  `Explicit` (`buildAnswer`, `compose.go:475`; `answer.go:69-73`), and `matchSender`
+  accepts `a.ID == want` or the address (`internal/service/mail/addresses.go:518-521`),
+  so the `address_id` that `messages get` prints for a received message (`mail.go:178`)
+  can be passed as it is. Two consequences, wanted: `matchSender` looks only at the
+  addresses that can send, so an `address_id` that cannot send fails loudly (exit 3,
+  `unknownSender`, `addresses.go:569-577`) and does not fall back to the primary address; and with `Explicit`
+  set the backend skips the path that works the sender out from the `X-Original-To`
+  header, including its plus-alias handling (`addresses.go:493-498` return before `:500`), so the reply
+  leaves from the address the message was stored on and not from `me+tag@...`. Without
+  `--from` that path is what runs. `--html` is a boolean with the help "Compose in
+  HTML (default: match the original)": the backend sets the format only when the flag
+  was given (`if c.Changed("html")`, `compose.go:482`), so a reply to an HTML message
+  is composed as HTML unless `--html=false` is passed. The builders pass it on every
+  reply. A reply goes to the message's `Reply-To` addresses, or to its sender when it
+  has none, and to the recipients of a message that was sent by the account
+  (`quote.go:64-70`); `messages get` does not print `Reply-To`, so the recipient of
+  the reply draft, read with `messages get`, is how it is seen.
 
 ## Command map
 
@@ -337,7 +362,7 @@ search, with `--keyword`), `messages get` (JSON), `messages get` (text body),
 `messages move` (`--into=`), `messages label` and `messages unlabel`
 (`--label=`), `messages mark read` and `messages mark unread`, `messages trash`,
 `messages send` (`--from`, `--to`, `--cc`, `--bcc`, `--subject`, `--body=-`,
-`--attach`) and `messages reply` (`--from`, `--body=-`, `--attach`, `--everyone=true`,
+`--attach`) and `messages reply` (`--from`, `--body=-`, `--html=false`, `--attach`, `--everyone=true`,
 the message after `--`). Three are stage 3: `drafts create` (the flags of
 `messages send`; `DraftCreate`), `messages reply --draft=true` (the flags of
 `messages reply` and `--draft=true`; `ReplyDraft`, a name of its own with the path of
@@ -413,8 +438,10 @@ else as words to search for in the Drafts folder (`ResolveDraft`,
 `drafts.go:93-103`) and would send the draft that matches. None of the three has
 `--yes`, a filter flag or `--all`, and none has `--send-at`, `--expires`, a password
 for recipients outside Proton or `--dry-run`; a test checks the flags of every
-argument list built from hostile values. Not offered: `--eml`,
-`--html`, `--attach-inline`, `--send-at`, `--expires`, any password for recipients,
+argument list built from hostile values. **Replies are plain text:** `Reply` and
+`ReplyDraft` always carry `--html=false` (F14); no other command has any `--html`, and
+a test allows exactly that argument, once, on the two replies. Not offered: `--eml`,
+`--html` (but for that one value), `--attach-inline`, `--send-at`, `--expires`, any password for recipients,
 `--request-receipt`, `--no-quote`, `--no-signature`, `--draft` on send and on reply
 that sends, and, for drafts, `drafts update` (editing is for the phone), `drafts
 delete` (there is no permanent delete) and `drafts list`.
@@ -488,6 +515,14 @@ Stage 3 adds two more:
   the Sent folder before trying again (the draft stays in Drafts if it was not sent,
   F12); 1, 2, 3, 4, 6 and 8 are plain errors, for the reasons in F9. Nothing is
   repeated by the server. Given no id to check against it accepts no result.
+- **The unknown outcome of `drafts send` names its draft.** A failed `drafts send`
+  keeps the draft (F12), so the caller that holds a draft id must still be able to
+  say which message the doubt is about. `ParseSendDraft` sets `Error.DraftID` to the id
+  it was asked about on every unknown outcome, and the text of the error says: "(it
+  is the draft <id>, which stays in Drafts if it was not sent)". The error of a plain
+  failure of `drafts send` (the codes that were decided before the request) has no
+  `DraftID`: the draft is there and nothing went out. A one-shot send or reply has no
+  draft to name and has none.
 
 ## Facts found while building this
 
@@ -576,6 +611,25 @@ do not show is a changed string, a removed call or a flipped annotation; those a
 checked by the tests that name the error text, the argument list that is started
 and the `destructiveHint` of each tool.
 
+Send and reply through a draft (2026-11-26, the same gremlins v0.6.0 and flags,
+Go 1.27.3, the release archive checked by SHA-256 as above) on the changed code
+(`--html=false` on both reply builders, the address id as `--from`, the draft id of an
+unknown outcome of `drafts send`):
+
+| package | killed | lived | not covered | timed out | efficacy | mutant coverage |
+|---|---|---|---|---|---|---|
+| `internal/protoncmd` | 80 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protonerr` | 37 | 0 | 0 | 0 | 100.00% | 100.00% |
+
+None survived and none was left uncovered. Gremlins does not mutate string literals, so
+two mutants it cannot make were made by hand: `--html=false` changed to `--html=true`
+in the builder (six tests fail) and the draft id of the unknown outcome dropped
+(three tests fail). The recorder's `--stage4` run is not part of this measure (as for
+the other stages); `tools/fixturerecord/stage4_test.go` covers the exact command
+sequence, that every draft is made and both replies read before the first send, a
+failure at every step, an answer that is not the result of its command, and each gate
+that stops the run before anything is sent.
+
 ## Tests waiting for a test account
 
 The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
@@ -657,3 +711,11 @@ check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`,
     which keep no attachment path). Not shown by the fixtures: that the text on stdin
     is the body of the draft that is made (as for check 10). Not covered: a draft with
     `--from`, with Cc or Bcc, or edited in an app before `drafts send`.
+14. **Waiting for the run** (`fixturerecord --stage4`, [recording.md](recording.md)): a
+    reply draft and a reply sent from it to a message whose Reply-To is not its sender,
+    a reply draft with `--from=<address id>` and `--html=false`, and a send through
+    `drafts create` and `drafts send`, with the argument lists the send and reply tools
+    will build. The command map and the error mapping are tested on synthetic answers
+    and on the pinned source (F12, F14) until then; the recording is what shows that
+    the real backend accepts `--html=false` and an address id on `reply --draft`, and
+    that a reply draft to such a message is to the Reply-To address.

@@ -34,7 +34,7 @@ go run ./tools/fixturerecord --out recorded NAME
 
 It first checks that the executable is the locked one, then runs only commands of
 the command map, built by `internal/protoncmd`. This default run uses the read
-commands (stage 1); `--stage2` and `--stage3` are different runs, described [below](#stage-2-sending-and-changing-messages) and [further on](#stage-3-drafts-and-threaded-replies):
+commands (stage 1); `--stage2`, `--stage3` and `--stage4` are different runs, described [below](#stage-2-sending-and-changing-messages), [further on](#stage-3-drafts-and-threaded-replies) and [last](#stage-4-send-and-reply-through-a-draft):
 
 - the three settings lists (folders, labels, addresses);
 - a list of the inbox (5 messages) and a search (`--keyword=invoice` in all folders,
@@ -384,3 +384,119 @@ Hand it over as the other runs are: copy `recorded-stage3/` to
 `testdata/backend/v5.6.0/recorded-stage3/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage3-fixtures` and push the branch. Do not open a pull
 request: the next pull request takes the commit in.
+
+## Stage 4: send and reply through a draft
+
+`--stage4` records the path the send and reply tools take: a message sent through a
+draft, and a reply made as a draft, read and then sent from it. **It sends three
+messages, all to the account's own addresses**, and it needs a message in the mailbox
+that you prepare first. Run it only on a dedicated test account, signed in to a
+profile, never on a personal account.
+
+### What the mailbox must contain beforehand
+
+One **received** message whose `Reply-To` is not its `From`:
+
+- It comes from outside the account: its sender is not one of the account's own
+  addresses (a reply to a message the account sent goes to that message's
+  recipients and ignores `Reply-To`, so it would not show anything).
+- Its `Reply-To` is **one of the account's own addresses** (the run refuses to send
+  to any other, whatever the message says), so the replies of the run come back to
+  the account and to nobody else.
+- It arrived on an address of the account that can send, itself and not a `+tag`
+  form of it: the run checks the sender of the reply drafts against that address.
+
+To get one on a test account, send it from another mailbox you control with a mail
+client or a command line mail tool that can set the `Reply-To` header, to the
+account's address, with `Reply-To` set to the account's own address. The app of
+the account is not needed for this and is not used by the run. Wait until it is in
+the inbox. Then read its id; the recorded commands are the person's own to run, for
+example `backend/proton mail messages list --profile NAME --limit 5 --output json`,
+where `id` is the one that is wanted (a full id, not a subject: the run refuses
+anything else before it runs anything).
+
+The run cannot read `Reply-To` itself (`messages get` does not print it); it shows
+it by the draft: the reply draft of a message with a `Reply-To` is to that address, and
+one of a message without it is to the sender, which the run does not send.
+
+### The command
+
+```sh
+go run ./tools/fixturerecord --stage4 --parent ID --out recorded-stage4 NAME
+```
+
+`ID` is the full id of that message. It prints the subject of the plain message
+first, `fixturerecord ` and twelve random hexadecimal digits. `--stage4` cannot be
+combined with `--stage2`, `--stage3`, `--offline` or `--label`, and needs `--parent`
+(which nothing else takes).
+
+### What it does to the account, in order
+
+Ten runs of the backend, each built by `internal/protoncmd`; it acts only on the
+message you named and on the drafts its own runs printed:
+
+1. Reads the account's addresses, then the message you named (`messages get`, always
+   with `--dry-run=true`). It stops, having made nothing, unless the message is
+   from an address that is not the account's own and carries the id of an enabled
+   address of the account that can send.
+2. **Saves a reply draft** with no sender given (`messages reply --draft=true
+   --html=false`, a fixed line on standard input).
+3. **Saves a second reply draft** with `--from=<the id of the address the message
+   arrived on>`, the `address_id` of the message, and `--html=false`.
+4. **Saves a plain draft** (`drafts create`) to the address the message arrived on,
+   with the subject followed by ` draft` and a fixed line.
+5. **Reads both reply drafts** (`messages get`). **Nothing has been sent so far.** It
+   stops, sending nothing, unless each reply draft is to the account's own addresses
+   and to no one else (also in Cc and Bcc), has a recipient, and is from the address
+   the message arrived on. A message with no `Reply-To` of another address makes its
+   reply draft go to its sender, which fails here.
+6. **Sends the three drafts** (`drafts send`), the first reply, the second reply and
+   the plain draft, each of which has to print the id of the draft it was given.
+
+There is no `--yes`, no schedule, no filter, no delete and no attachment in any of
+the runs, and a body is only ever on standard input.
+
+### What it leaves on the account
+
+Nothing it makes can be deleted by it: there is no delete in the command map.
+
+- **In Sent, three messages:** the two replies (subject `Re:` and the subject of
+  the message you named, plain text, the original quoted below the text, one from the
+  address id and one without) and the plain message (the subject printed at the
+  start, followed by ` draft`). Sending moves a draft out of Drafts, and Proton keeps
+  a message an account sends to itself as one copy, in Sent.
+- **In Drafts, nothing** when the run succeeded. If it stopped before step 6, the
+  drafts it had made are there.
+- The message you named is **marked as replied to**, as any reply does; it is not moved,
+  labelled, marked read or trashed by the run.
+
+Delete the three messages in the mail app when you are done, if you want the account
+as it was; the replies carry the subject of the message you named.
+
+### If a step fails
+
+Nothing is written to `--out`: the output is scrubbed, linted and written only when
+all ten runs have succeeded. **The account is not rolled back**; the run stops at the
+first failure and runs nothing after it. A send of a draft that fails after the request
+went out says the message **may have been sent** and names the draft: look in Sent
+before you run again, and in Drafts (a failed `drafts send` keeps the draft, F12 in
+[decisions.md](decisions.md), so a draft that is still there was not sent). A save
+that fails can still have left a draft whose id was not printed; look in
+Drafts.
+
+### What it writes
+
+`recorded-stage4/fixtures`, as in the other runs: the same scrubber and leak lint, and
+every identifier, the subject, the addresses and the file names become numbered
+placeholders that do not depend on the original value. Ten entries, all different
+(each argument list differs: the drafts have different ids, the replies differ by
+`--from`), and no read after a send, so each read of a draft is the one made before
+it was sent. The two reads of the reply drafts show the recipient: a placeholder of
+the account's own address that is **not** the placeholder of the sender of the
+message you named, whose read is recorded too. That is what to check before you hand
+the fixtures over, and that every `reply --draft` entry has `--html=false`.
+
+Hand it over as the other runs are: copy `recorded-stage4/` to
+`testdata/backend/v5.6.0/recorded-stage4/`, commit it on a branch named
+`<ISSUE-ID>-recorded-stage4-fixtures` and push the branch. Do not open a pull request:
+the next pull request takes the commit in.
