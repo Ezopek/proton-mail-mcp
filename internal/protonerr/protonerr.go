@@ -61,11 +61,10 @@ func (e *Error) what() string {
 	case BadOutput:
 		return "proton exited 0 but its output is not JSON of the expected shape"
 	case OutcomeUnknown:
-		msg := fmt.Sprintf("the outcome of the send is unknown (%s): the message may have been sent; check the Sent folder before trying again", e.how())
 		if e.DraftID != "" {
-			msg += fmt.Sprintf(" (it is the draft %s, which stays in Drafts if it was not sent)", e.DraftID)
+			return fmt.Sprintf("the outcome of the send is unknown (%s): the message may have been sent; check Sent and Drafts for the draft %s: if it is still in Drafts it was not sent, and the retry is send_draft with that id; if it is in Sent it went out, and sending it again would be a duplicate", e.how(), e.DraftID)
 		}
-		return msg
+		return fmt.Sprintf("the outcome of the send is unknown (%s): the message may have been sent; check the Sent folder before trying again", e.how())
 	}
 	return fmt.Sprintf("proton failed with exit code %d (%s)", e.Code, codeName(e.Code))
 }

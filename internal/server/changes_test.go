@@ -29,16 +29,6 @@ func stage2Runs(t *testing.T) []fakebackend.Run {
 	if len(runs) != 11 {
 		t.Fatalf("the stage-2 set has %d runs, want 11", len(runs))
 	}
-	// The set was recorded when the server passed the label by name; it now passes
-	// the id of the label. The answers are the recorded ones, the argument list is
-	// the synthetic one, until the recorder's next run records it.
-	for i := range runs {
-		for j, a := range runs[i].Argv {
-			if a == "--label=name-1" {
-				runs[i].Argv[j] = "--label=id-2"
-			}
-		}
-	}
 	return runs
 }
 
@@ -62,7 +52,7 @@ func recordedRuns(t *testing.T, set string, lo, hi int) []fakebackend.Run {
 	}
 	var runs []fakebackend.Run
 	for _, e := range m.Entries {
-		r := fakebackend.Run{Argv: plainTextReply(mapIDs(e.Argv, lo, hi)), Exit: e.Exit}
+		r := fakebackend.Run{Argv: mapIDs(e.Argv, lo, hi), Exit: e.Exit}
 		for _, f := range []struct {
 			file string
 			dst  *string
@@ -79,23 +69,6 @@ func recordedRuns(t *testing.T, set string, lo, hi int) []fakebackend.Run {
 		runs = append(runs, r)
 	}
 	return runs
-}
-
-// plainTextReply adds the --html=false that the builder now puts on every reply to
-// the key of a recorded "messages reply", which was recorded before it did. It is a
-// stopgap, labelled as such: the answers are the recorded ones and only the request
-// they are looked up by is brought up to date, until the run of the recorder for the
-// send and reply path (fixturerecord --stage4) replaces these two sets, and the
-// change of the tools to that path removes this function with them.
-func plainTextReply(argv []string) []string {
-	if !strings.HasPrefix(strings.Join(argv, " "), "mail messages reply ") || slices.Contains(argv, "--html=false") {
-		return argv
-	}
-	i := slices.Index(argv, "--body=-")
-	if i < 0 {
-		return argv
-	}
-	return slices.Insert(slices.Clone(argv), i+1, "--html=false")
 }
 
 // mapIDs replaces id-lo to id-hi (the ids of the messages the recording changed or
@@ -115,12 +88,34 @@ func mapIDs(in []string, lo, hi int) []string {
 	return out
 }
 
-// ownLists are the account's own folders and labels as the tools read them, with
-// ids that are not names: the lists are synthetic, the shape is the recorded one.
-func ownLists(b protoncmd.Builder) []fakebackend.Run {
+// recordedRun is the run of a recorded set that answers argv.
+func recordedRun(t *testing.T, set string, argv []string) fakebackend.Run {
+	t.Helper()
+	for _, r := range recordedRuns(t, set, 1, 0) {
+		if slices.Equal(fixtures.Normalize(r.Argv), fixtures.Normalize(argv)) {
+			return r
+		}
+	}
+	t.Fatalf("the set %s has no run %v", set, argv)
+	return fakebackend.Run{}
+}
+
+// ownLists are the account's own folders and labels as the tools read them: the
+// lists that were recorded, the folders of stage 1 (the test account has none of
+// its own) and the labels of stage 2 (one, id-2, named name-1).
+func ownLists(t *testing.T, b protoncmd.Builder) []fakebackend.Run {
+	t.Helper()
+	return []fakebackend.Run{recordedRun(t, "recorded", b.Folders()), recordedRun(t, "recorded-stage2", b.Labels())}
+}
+
+// withFolders is ownLists with a synthetic list of folders in place of the empty
+// one that was recorded: no recorded account has a folder of its own, and a name
+// can only be told from a built-in one when there are some.
+func withFolders(t *testing.T, b protoncmd.Builder) []fakebackend.Run {
+	t.Helper()
 	return []fakebackend.Run{
 		{Argv: b.Folders(), Stdout: `{"folders":[{"id":"folder-1","name":"Receipts","path":"Receipts"},{"id":"folder-2","name":"Updates","path":"Receipts/Updates"}],"count":2,"total":2}`},
-		{Argv: b.Labels(), Stdout: `{"labels":[{"id":"id-2","name":"name-1","color":"#8080FF","type":1,"path":"name-1"}],"count":1,"total":1}`},
+		ownLists(t, b)[1],
 	}
 }
 
@@ -149,31 +144,24 @@ func sentID(t *testing.T, text string) string {
 	return m["id"].(string)
 }
 
-// The whole recorded sequence, through the tools: send, two replies, a move, a
-// label attached and detached, a mark read and unread, and the trash. Every
-// recorded run must be started by some call.
+// The recorded sequence of the changes, through the tools: a move, a label attached
+// and detached, a mark read and unread, and the trash, on the three messages the
+// recording sent (id-3 to id-5). The three runs that sent them, "messages send" and
+// two of "messages reply", are not started by any tool any more: send_message and
+// reply_to_message go through a draft (send_test.go), and the recorder still makes
+// those runs. Every other recorded run must be started by some call.
 func TestTheChangingToolsAnswerFromTheRecordedStage2Set(t *testing.T) {
 	runs := stage2Runs(t)
-	// The stage-2 set holds no folders list; one synthetic run lets list_folders_labels
-	// reach the recorded labels list.
+	// The stage-2 set holds no folders list; the recorded one of stage 1 lets
+	// list_folders_labels reach the recorded labels list.
 	b := protoncmd.Builder{Profile: "test"}
-	runs = append(runs, fakebackend.Run{Argv: b.Folders(), Stdout: `{"folders":[],"count":0,"total":0}`})
+	runs = append(runs, ownLists(t, b)[0])
 	f := fakebackend.New(t, runs...)
 	cs := connect(t, f, t.TempDir())
 
 	fl := decode(t, ok(t, cs, "list_folders_labels", nil))
 	label := fl["labels"].(map[string]any)["labels"].([]any)[0].(map[string]any)["name"].(string)
-	addr := decode(t, ok(t, cs, "list_addresses", nil))["addresses"].([]any)[0].(map[string]any)["email"].(string)
-	attach := filepath.Join(t.TempDir(), "report.txt")
-
-	sent := sentID(t, ok(t, cs, "send_message", map[string]any{
-		"to": []string{addr}, "subject": "name-2", "body": "Synthetic body.\n--flag-looking line", "attachments": []string{attach},
-	}))
-	reply := sentID(t, ok(t, cs, "reply_to_message", map[string]any{"id": sent, "body": "Synthetic reply.", "attachments": []string{attach}}))
-	replyAll := sentID(t, ok(t, cs, "reply_to_message", map[string]any{"id": sent, "body": "Synthetic reply.", "all": true, "attachments": []string{attach}}))
-	if sent != idA || reply != idB || replyAll != idC {
-		t.Errorf("ids of the new messages: %s %s %s, want %s %s %s", sent, reply, replyAll, idA, idB, idC)
-	}
+	decode(t, ok(t, cs, "list_addresses", nil))
 
 	check := func(tool string, args map[string]any, action string, ids ...string) {
 		t.Helper()
@@ -183,39 +171,24 @@ func TestTheChangingToolsAnswerFromTheRecordedStage2Set(t *testing.T) {
 			t.Errorf("%s = %+v, want %s of %v, complete", tool, r, action, ids)
 		}
 	}
+	sent, reply := idA, idB
 	check("move_messages", map[string]any{"ids": []string{sent}, "into": "archive"}, "moved", idA)
 	check("add_label", map[string]any{"ids": []string{sent, reply}, "label": label}, "labelled", idA, idB)
 	check("remove_label", map[string]any{"ids": []string{sent, reply}, "label": label}, "unlabelled", idA, idB)
 	check("mark_messages", map[string]any{"ids": []string{sent}, "state": "read"}, "marked_read", idA)
 	check("mark_messages", map[string]any{"ids": []string{sent}, "state": "unread"}, "marked_unread", idA)
-	check("trash_messages", map[string]any{"ids": []string{sent, reply, replyAll}}, "trashed", idA, idB, idC)
+	check("trash_messages", map[string]any{"ids": []string{sent, reply, idC}}, "trashed", idA, idB, idC)
 
-	// What was started: every recorded run, and for the three sends the body on
-	// stdin, never in the arguments, and the file to attach.
 	used := map[string]bool{}
 	for _, c := range f.Calls(t) {
 		used[strings.Join(fixtures.Normalize(c.Argv), "\x00")] = true
-		if !slices.Contains(c.Argv, "--body=-") {
-			if c.Stdin != "" {
-				t.Errorf("stdin %q for %v", c.Stdin, c.Argv)
-			}
-			continue
-		}
-		wantBody := "Synthetic reply."
-		if c.Argv[2] == "send" {
-			wantBody = "Synthetic body.\n--flag-looking line"
-		}
-		if c.Stdin != wantBody || !slices.Contains(c.Argv, "--attach="+attach) {
-			t.Errorf("%v: stdin %q, want %q with the attachment", c.Argv, c.Stdin, wantBody)
-		}
-		for _, a := range c.Argv {
-			if strings.Contains(a, "Synthetic") {
-				t.Errorf("the body is in an argument: %v", c.Argv)
-			}
+		if c.Stdin != "" {
+			t.Errorf("stdin %q for %v", c.Stdin, c.Argv)
 		}
 	}
-	for _, r := range runs[:11] {
-		if key := strings.Join(fixtures.Normalize(r.Argv), "\x00"); !used[key] {
+	for _, r := range runs {
+		sends := len(r.Argv) > 2 && r.Argv[1] == "messages" && (r.Argv[2] == "send" || r.Argv[2] == "reply")
+		if key := strings.Join(fixtures.Normalize(r.Argv), "\x00"); !used[key] && !sends {
 			t.Errorf("no call started the recorded run %q", r.Argv)
 		}
 	}
@@ -230,7 +203,7 @@ func TestAChangeThatReachedFewerMessagesSaysSo(t *testing.T) {
 	mark, _ := b.MarkRead(ids...)
 	label, _ := b.Label("id-2", ids...)
 	move, _ := b.Move("archive", ids...)
-	f := fakebackend.New(t, append(ownLists(b),
+	f := fakebackend.New(t, append(ownLists(t, b),
 		// two of three, as the backend prints a partial change
 		fakebackend.Run{Argv: trash, Stdout: fmt.Sprintf(`{"action":"trashed","count":2,"dry_run":false,"kind":"message","ids":[%q,%q]}`, idA, idC), Stderr: "Error: not found\n"},
 		// a count of two and no ids
@@ -288,27 +261,19 @@ func TestEveryFailureOfAChangeIsAToolError(t *testing.T) {
 	add("mark_messages", a, err, map[string]any{"ids": []string{idA}, "state": "unread"})
 	a, err = b.Trash(idA)
 	add("trash_messages", a, err, map[string]any{"ids": []string{idA}})
-	send, err := b.Send(protoncmd.SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"})
-	add("send_message", send.Argv, err, map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": "b"})
-	reply, err := b.Reply(idA, protoncmd.ReplySpec{Body: "b"})
-	add("reply_to_message", reply.Argv, err, map[string]any{"id": idA, "body": "b"})
 
 	cases := map[int]string{
 		1: "invalid use", 2: "not signed in", 3: "no such message", 4: "ambiguous", 6: "confirmation policy", 8: "unsupported",
 	}
 	for tool, argv := range argvs {
 		for code, want := range cases {
-			f := fakebackend.New(t, append(ownLists(b), fakebackend.Run{Argv: argv, Stderr: "Error: boom\n", Exit: code})...)
+			f := fakebackend.New(t, append(ownLists(t, b), fakebackend.Run{Argv: argv, Stderr: "Error: boom\n", Exit: code})...)
 			cs := connect(t, f, t.TempDir())
 			wantError(t, cs, tool, args[tool], want, "boom")
 		}
-		// An exit 5 is a network error for a change, and for a send it may be too late to tell.
-		f := fakebackend.New(t, append(ownLists(b), fakebackend.Run{Argv: argv, Stderr: "Error: late\n", Exit: 5})...)
-		want := "could not reach"
-		if tool == "send_message" || tool == "reply_to_message" {
-			want = "may have been sent"
-		}
-		wantError(t, connect(t, f, t.TempDir()), tool, args[tool], want, "late")
+		// An exit 5 is a network error.
+		f := fakebackend.New(t, append(ownLists(t, b), fakebackend.Run{Argv: argv, Stderr: "Error: late\n", Exit: 5})...)
+		wantError(t, connect(t, f, t.TempDir()), tool, args[tool], "could not reach", "late")
 
 		// Exit 0 with something that is not the result of this command.
 		for name, out := range map[string]string{
@@ -320,83 +285,11 @@ func TestEveryFailureOfAChangeIsAToolError(t *testing.T) {
 			"a list":      `[]`,
 			"a bad count": `{"action":"x","count":-1,"dry_run":false,"ids":[]}`,
 		} {
-			f := fakebackend.New(t, append(ownLists(b), fakebackend.Run{Argv: argv, Stdout: out})...)
+			f := fakebackend.New(t, append(ownLists(t, b), fakebackend.Run{Argv: argv, Stdout: out})...)
 			text, isErr := call(t, connect(t, f, t.TempDir()), tool, args[tool])
 			if !isErr {
 				t.Errorf("%s with %s: not a tool error: %s", tool, name, text)
 			}
-		}
-	}
-}
-
-func TestTheUnknownOutcomeOfASendReachesTheClient(t *testing.T) {
-	b := protoncmd.Builder{Profile: "test"}
-	send, _ := b.Send(protoncmd.SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b"})
-	reply, _ := b.Reply(idA, protoncmd.ReplySpec{Body: "b"})
-	for _, c := range []struct {
-		name string
-		run  fakebackend.Run
-	}{
-		{"exit 5", fakebackend.Run{Stderr: "Error: timeout\n", Exit: 5}},
-		{"exit 7", fakebackend.Run{Stderr: "Error: odd\n", Exit: 7}},
-		{"interrupted", fakebackend.Run{Exit: 130}},
-		{"unlisted code", fakebackend.Run{Exit: 99}},
-		{"unreadable success", fakebackend.Run{Stdout: "sent\n"}},
-		{"not one message", fakebackend.Run{Stdout: `{"action":"sent","count":2,"dry_run":false,"ids":["a","b"]}`}},
-		{"no id", fakebackend.Run{Stdout: `{"action":"sent","count":1,"dry_run":false,"ids":[]}`}},
-	} {
-		for tool, argv := range map[string][]string{"send_message": send.Argv, "reply_to_message": reply.Argv} {
-			c.run.Argv = argv
-			f := fakebackend.New(t, c.run)
-			args := map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": "b"}
-			if tool == "reply_to_message" {
-				args = map[string]any{"id": idA, "body": "b"}
-			}
-			wantError(t, connect(t, f, t.TempDir()), tool, args, "may have been sent", "check the Sent folder before trying again")
-			if n := len(f.Calls(t)); n != 1 {
-				t.Errorf("%s %s: %d runs, a failed send must not be retried", tool, c.name, n)
-			}
-		}
-	}
-	// A failure that happened before the request is a plain error.
-	f := fakebackend.New(t, fakebackend.Run{Argv: send.Argv, Stderr: "Error: attachment missing\n", Exit: 1})
-	text, _ := call(t, connect(t, f, t.TempDir()), "send_message", map[string]any{"to": []string{"a@example.test"}, "subject": "s", "body": "b"})
-	if strings.Contains(text, "may have been sent") || !strings.Contains(text, "attachment missing") {
-		t.Errorf("exit 1: %s", text)
-	}
-}
-
-func TestSendAndReplyPassWhatTheyAreGiven(t *testing.T) {
-	b := protoncmd.Builder{Profile: "test"}
-	spec := protoncmd.SendSpec{From: "me@example.test", To: []string{"a@example.test", "b@example.test"}, CC: []string{"c@example.test"},
-		BCC: []string{"d@example.test"}, Subject: "Hello", Body: "Line one\nLine two", Attach: []string{"/data/one.pdf", "/data/two.txt"}}
-	send, _ := b.Send(spec)
-	reply, _ := b.Reply(idA, protoncmd.ReplySpec{From: "me@example.test", Body: "Answer", Attach: []string{"/data/one.pdf"}, Everyone: true})
-	f := fakebackend.New(t,
-		fakebackend.Run{Argv: send.Argv, Stdout: `{"action":"sent","count":1,"dry_run":false,"kind":"message","ids":["new-1"],"name":"Hello"}`},
-		fakebackend.Run{Argv: reply.Argv, Stdout: `{"action":"sent","count":1,"dry_run":false,"kind":"message","ids":["new-2"]}`},
-	)
-	cs := connect(t, f, t.TempDir())
-	if id := sentID(t, ok(t, cs, "send_message", map[string]any{"from": spec.From, "to": spec.To, "cc": spec.CC, "bcc": spec.BCC,
-		"subject": spec.Subject, "body": spec.Body, "attachments": spec.Attach})); id != "new-1" {
-		t.Errorf("send id = %q", id)
-	}
-	if id := sentID(t, ok(t, cs, "reply_to_message", map[string]any{"id": idA, "from": "me@example.test", "body": "Answer", "all": true,
-		"attachments": []string{"/data/one.pdf"}})); id != "new-2" {
-		t.Errorf("reply id = %q", id)
-	}
-	calls := f.Calls(t)
-	if len(calls) != 2 || calls[0].Stdin != spec.Body || calls[1].Stdin != "Answer" {
-		t.Fatalf("calls = %+v", calls)
-	}
-	for _, want := range []string{"--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test", "--subject=Hello", "--attach=/data/one.pdf", "--attach=/data/two.txt"} {
-		if !slices.Contains(calls[0].Argv, want) {
-			t.Errorf("send argv lacks %s: %v", want, calls[0].Argv)
-		}
-	}
-	for _, want := range []string{"--from=me@example.test", "--everyone=true", "--attach=/data/one.pdf"} {
-		if !slices.Contains(calls[1].Argv, want) {
-			t.Errorf("reply argv lacks %s: %v", want, calls[1].Argv)
 		}
 	}
 }
@@ -508,7 +401,7 @@ func TestANameIsResolvedToTheIDOfAnOwnFolderOrLabel(t *testing.T) {
 	move := func(into string) []string { a, _ := b.Move(into, idA); return a }
 	label := func(l string) []string { a, _ := b.Label(l, idA); return a }
 	unlabel := func(l string) []string { a, _ := b.Unlabel(l, idA); return a }
-	f := fakebackend.New(t, append(ownLists(b),
+	f := fakebackend.New(t, append(withFolders(t, b),
 		fakebackend.Run{Argv: move("folder-1"), Stdout: done("moved", idA)},
 		fakebackend.Run{Argv: move("folder-2"), Stdout: done("moved", idA)},
 		fakebackend.Run{Argv: move("archive"), Stdout: done("moved", idA)},
@@ -552,7 +445,7 @@ func TestANameIsResolvedToTheIDOfAnOwnFolderOrLabel(t *testing.T) {
 func TestABuiltInOrUnknownNameIsRefusedBeforeAnythingChanges(t *testing.T) {
 	b := protoncmd.Builder{Profile: "test"}
 	two := `{"labels":[{"id":"a1","name":"Work","path":"Work"},{"id":"a2","name":"work","path":"work"}],"count":2,"total":2}`
-	f := fakebackend.New(t, ownLists(b)[0], fakebackend.Run{Argv: b.Labels(), Stdout: two})
+	f := fakebackend.New(t, ownLists(t, b)[0], fakebackend.Run{Argv: b.Labels(), Stdout: two})
 	cs := connect(t, f, t.TempDir())
 	for _, c := range []struct {
 		tool string
@@ -597,7 +490,7 @@ func TestAnIDNobodyAskedForIsAnError(t *testing.T) {
 	trashOne, _ := b.Trash(idC)
 	mark, _ := b.MarkRead(idA)
 	label, _ := b.Unlabel("id-2", idA)
-	f := fakebackend.New(t, append(ownLists(b),
+	f := fakebackend.New(t, append(ownLists(t, b),
 		fakebackend.Run{Argv: trash, Stdout: fmt.Sprintf(`{"action":"trashed","count":3,"dry_run":false,"kind":"message","ids":[%q,%q,"x1"]}`, idA, idB)},
 		// only unasked ids: this used to be reported as "nothing was changed"
 		fakebackend.Run{Argv: trashOne, Stdout: `{"action":"trashed","count":2,"dry_run":false,"kind":"message","ids":["x1","x2"]}`},
