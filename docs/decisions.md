@@ -696,7 +696,7 @@ failure at every step, an answer that is not the result of its command, and each
 that stops the run before anything is sent.
 
 The send tools through a draft (2026-11-26, the same gremlins v0.6.0 and flags, Go
-1.27.3, the release archive checked by SHA-256 as above) on the changed code. The
+1.27.4 (the version of `go.mod`), the release archive checked by SHA-256 as above) on the changed code. The
 server's tool code is `internal/server` without `server.go` and `download.go`
 (`-E 'server\.go$' -E 'download\.go$'`), that is `changes.go`, `drafts.go` and the new
 `send.go`:
