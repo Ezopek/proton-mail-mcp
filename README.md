@@ -34,10 +34,10 @@ id is refused before anything runs.
 | `remove_label` | detach the label `label` (the same rule) from the messages `ids` |
 | `mark_messages` | mark the messages `ids` as `state` `read` or `unread` |
 | `trash_messages` | move the messages `ids` to the trash |
-| `send_message` | send a new message: `to`, `cc`, `bcc` (at least one address in all), `subject`, `body`, optional `from` and `attachments` (paths of local files) |
-| `reply_to_message` | reply to the message `id` in its thread: `body`, optional `from`, `attachments` and `all` (reply to everyone who was on it) |
+| `send_message` | send a new message: `to`, `cc`, `bcc` (at least one address in all), `subject`, `body`, optional `from` and `attachments` (paths of local files); it makes a draft, reads it back and sends it |
+| `reply_to_message` | reply to the message `id` in its thread: `body`, optional `from`, `attachments` and `all` (reply to everyone who was on it); it makes the reply draft, reads it back and sends it. The reply goes to the message's `Reply-To` address when it has one, otherwise to its sender, and a reply to a message from Sent goes to its original recipients |
 | `save_draft` | save a new message as a draft, without sending it: the properties of `send_message`; returns the id of the draft |
-| `save_reply_draft` | save a reply to the message `id` as a draft in the thread of that message, without sending it: `body`, optional `from`, `attachments` and `all`; returns the id of the draft |
+| `save_reply_draft` | save a reply to the message `id` as a draft in the thread of that message, without sending it: `body`, optional `from`, `attachments` and `all`; returns the id of the draft and who it goes to. Use it to show the recipients before a reply with an attachment |
 | `send_draft` | send the draft `id`, as it is stored in Drafts; returns the id of the sent message |
 
 Each of the five tools that change messages reports which ids the backend
@@ -45,9 +45,18 @@ changed. If it changed fewer than were asked, or did not say which, the result h
 `"complete": false`, lists `not_changed_ids` and says so in `warning`; if it
 confirmed none, the tool returns an error. `send_message`, `reply_to_message`
 and `send_draft` return the id of the new message, and the two save tools the id of
-the draft, which is what `send_draft` takes. A saved draft can be opened and edited in the
+the draft, which is what `send_draft` takes. `send_message`, `reply_to_message` and
+`save_reply_draft` also return the `from`, `to`, `cc` and `bcc` of the draft, as
+addresses, read back from Proton after the draft was made and before it was sent:
+the `Reply-To` of a message is not shown by `get_message`, and this is where the
+recipient of a reply can be seen. A reply with no `from` leaves from the address the
+message arrived on (its `address_id`), never from a plus alias taken from a header;
+to reply from a plus alias, give `from`. A saved draft can be opened and edited in the
 Proton apps. If a send fails after the request may have gone out, the error says
-the message may have been sent, and to look in the Sent folder before trying again.
+the message may have been sent and names the draft: check Sent and Drafts; a draft
+that is still in Drafts was not sent, and the retry is `send_draft` with its id. A
+send that fails for a plain reason (no session, a refusal) leaves the draft in
+Drafts, and the error says so.
 
 No tool takes a command or a provider, and none chooses where a file is written.
 The one path a tool takes is a file to attach.
@@ -122,8 +131,9 @@ directory is left as it is.
 
 - **It never deletes for good, empties anything or changes a setting.** The
   backend commands the server can start are fixed in `internal/protoncmd`: the
-  reads above, move, label, unlabel, mark read and unread, trash, send, reply, and
-  for drafts the save of a draft, the save of a reply draft and the send of a draft.
+  reads above, move, label, unlabel, mark read and unread, trash, and for drafts the
+  save of a draft, the save of a reply draft, the read of a draft and the send of a
+  draft; a send and a reply are made as a draft and then sent.
   There is no way to name another command, so there is no permanent delete (a draft
   included), no emptying of the trash or of spam, no listing or editing of a draft,
   and no change of a setting, a folder, a label or the account, and nothing touches
