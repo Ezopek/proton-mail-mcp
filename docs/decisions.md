@@ -7,8 +7,10 @@ respect.
 
 ## Language and tools
 
-- **Go 1.27.3** (`go.mod`), the same language as the backend, so that its source
-  can be read at every pin bump, and one executable to install.
+- **Go 1.27.4** (`go.mod`; raised from 1.27.3 for GO-2026-6859, a `net/http`
+  `MaxBytesReader` header race fixed in 1.27.4), the same language as the
+  backend, so that its source can be read at every pin bump, and one
+  executable to install.
 - **MCP SDK:** `github.com/modelcontextprotocol/go-sdk` v1.8.0, with its
   in-memory transport for tests. It is the module's only direct dependency.
 - **Tests and checks:** `go test`, `go vet`, `gofmt -l`. No golangci-lint and no
