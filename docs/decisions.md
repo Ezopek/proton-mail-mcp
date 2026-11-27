@@ -395,9 +395,16 @@ server never passes `--force`. There is no lock and no numbering in the server
   `mail drafts create`, in `testdata/backend/v5.6.0/`, lists no such flag, and none of
   the help texts there mentions `Reply-To`; [recording.md](recording.md)). The same recording shows that the reply
   draft made with `--from=<address_id>` is from the address the parent arrived on.
-  `X-Original-To` is not printed by `messages get` either, so a plus-alias header
-  cannot be recorded; what the tests show is that every reply the server starts
-  carries `--from=<address_id>` of the message it read.
+  The recording also holds a message that arrived on a `+tag` form (its `to` is a
+  `+tag` placeholder, user-3, and its `address_id` is `id-1`): its reply draft, made
+  with `--from=id-1`, is from user-1, the address that `id-1` names in the recorded
+  address list, and not from the `+tag` form. The server's test of that case shows the
+  server's side: the reply carries `--from=<address_id>` of the message it read, and
+  the answer's `from` is the address that id names. What no recording shows is the
+  backend's choice of sender **without** `--from` (the `X-Original-To` path): `messages
+  get` does not print that header, and no reply with no sender was recorded for the
+  `+tag` message, so that part comes from reading the backend's source (above), not
+  from a recording.
 
 ## Command map
 
@@ -715,6 +722,16 @@ was sent, the draft stays in Drafts" text dropped. The wording of the descriptio
 (who a reply goes to, what to do after an unknown outcome) is checked by a test that
 names each sentence.
 
+The send path on the stage-4 recording of fifteen runs (2026-11-27, the same gremlins
+v0.6.0 and flags, Go 1.27.4, the release archive checked by SHA-256 as above), with the
+server's tool code limited to `send.go` (`-E 'server\.go$' -E 'download\.go$' -E
+'changes\.go$' -E 'drafts\.go$'`): 24 killed, 0 lived, 0 not covered, 0 timed out
+(all 24 are condition negations). Two mutants were made by hand in `send.go` and each
+fails `TestAReplyToAPlusTagMessageLeavesFromTheAddressTheAddressIDNames`: the
+`--from` left out of a reply (`spec.From = ""`) and the first address of the message's
+`to` used as `--from` (`spec.From = parent.To[0]`; the `+tag` form for the recorded
+`+tag` message). The raw output of the earlier run (2026-11-26) was not kept.
+
 ## Tests waiting for a test account
 
 The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
@@ -796,17 +813,19 @@ check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`,
     which keep no attachment path). Not shown by the fixtures: that the text on stdin
     is the body of the draft that is made (as for check 10). Not covered: a draft with
     `--from`, with Cc or Bcc, or edited in an app before `drafts send`.
-14. **Settled** (`testdata/backend/v5.6.0/recorded-stage4/`, ten runs, all exit 0, leak
-    lint clean, by `fixturerecord --stage4`, see [recording.md](recording.md)): the
+14. **Settled** (`testdata/backend/v5.6.0/recorded-stage4/`, fifteen runs, all exit 0, leak
+    lint clean, by `fixturerecord --stage4 --plus-parent`, see [recording.md](recording.md)): the
     argument lists of a reply draft with no sender, a reply draft with
     `--from=<address id>` (the `address_id` of the message, here `id-1`), both with
     `--html=false`, and of a send through `drafts create` and `drafts send` are accepted
     and exit 0, and the reply drafts of a message whose `Reply-To` is not its sender
-    are to the `Reply-To` address (F14); the reply drafts were read back with
-    `messages get` before they were sent. The parent message was sent from another
-    mail client, because `proton-cli` cannot set a `Reply-To`. Not covered: a plain
-    draft read back (the recorder reads the reply drafts only; the tests answer the
-    read of the plain draft with the recorded read of a reply draft, re-keyed to the
-    plain draft's id), a reply to a message whose `X-Original-To` is a plus alias (not
-    printed by `messages get`, so not recordable), a reply to a message from Sent, and
-    `--everyone` on a reply with a `Reply-To`.
+    are to the `Reply-To` address (F14); the reply drafts and the plain draft were read
+    back with `messages get` before they were sent, and the tests use those recorded
+    reads as they are. A message that arrived on a `+tag` form has a reply draft made
+    with `--from=<address id>`, which is from the address that id names in the recorded
+    address list and not from the `+tag` form. The parent message was sent from another
+    mail client, because `proton-cli` cannot set a `Reply-To`. Not covered: the
+    backend's own choice of sender for a reply with no `--from` to a message that
+    arrived on a `+tag` form (`messages get` does not print `X-Original-To`, and no such
+    reply was recorded; it comes from the source, F14), a reply to a message from Sent,
+    and `--everyone` on a reply with a `Reply-To`.
