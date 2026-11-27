@@ -15,18 +15,20 @@ import (
 // of the account's address and stays as it is: it is what --from carries.
 //
 //	id-2  the received message whose Reply-To is not its From (from user-2, address_id id-1)
-//	id-4  the reply draft made with no sender given (to user-1)
-//	id-5  the reply draft made with --from=id-1 (to user-1)
-//	id-6  the plain draft made by "drafts create"
-var parentID, plainReplyID, replyDraftID, plainDraftID = fullIDOf(2), fullIDOf(4), fullIDOf(5), fullIDOf(6)
+//	id-4  the received message that arrived on a +tag form (to user-3, address_id id-1)
+//	id-6  the reply draft to id-2 made with no sender given (to user-1)
+//	id-7  the reply draft to id-2 made with --from=id-1 (to user-1)
+//	id-8  the plain draft made by "drafts create"
+//	id-9  the reply draft to id-4 made with --from=id-1 (from user-1)
+var parentID, plusParentID, plainReplyID, replyDraftID, plainDraftID, plusReplyID = fullIDOf(2), fullIDOf(4), fullIDOf(6), fullIDOf(7), fullIDOf(8), fullIDOf(9)
 
-// stage4Runs reads the set recorded for stage 4 (ten runs), with the placeholders
-// of messages and drafts (id-2 to id-6) replaced by full synthetic ids.
+// stage4Runs reads the set recorded for stage 4 (fifteen runs), with the placeholders
+// of messages and drafts (id-2 to id-9) replaced by full synthetic ids.
 func stage4Runs(t *testing.T) []fakebackend.Run {
 	t.Helper()
-	runs := recordedRuns(t, "recorded-stage4", 2, 6)
-	if len(runs) != 10 {
-		t.Fatalf("the stage-4 set has %d runs, want 10", len(runs))
+	runs := recordedRuns(t, "recorded-stage4", 2, 9)
+	if len(runs) != 15 {
+		t.Fatalf("the stage-4 set has %d runs, want 15", len(runs))
 	}
 	return runs
 }
@@ -97,10 +99,12 @@ func recorded(t *testing.T, runs []fakebackend.Run, group, verb, id string) fake
 // neverFromTheHeader checks that no reply a tool started lacks --from: with no
 // sender the backend works the sender out from X-Original-To, which whoever wrote
 // the message may have chosen, so the server always names the address id. It reads
-// the argument lists of the calls, which is all that a test can see: "messages get"
-// prints no headers, so a plus-alias X-Original-To cannot be recorded, and what
-// is shown is that the reply carries the address_id of the read message and never
-// leaves the choice to the backend.
+// the argument lists of the calls. "messages get" prints no headers, so an
+// X-Original-To cannot be recorded, and the backend's own choice of sender without
+// --from comes from reading its source (docs/decisions.md, F14), not from a
+// recording. What the recording shows is the server's side: the reply carries the
+// address_id of the message it read, and the draft made with it is from that address,
+// also for a message that arrived on a +tag form (the test of that case).
 func neverFromTheHeader(t *testing.T, calls []fakebackend.Call, wantFrom string) {
 	t.Helper()
 	for _, c := range calls {
@@ -167,6 +171,66 @@ func TestSaveReplyDraftReturnsTheRecipientsAndSendsNothing(t *testing.T) {
 	neverFromTheHeader(t, f.Calls(t), "id-1")
 }
 
+// The second case of the audit: the message arrived on a +tag form of the account's
+// address. The recorded parent (id-4) has the +tag placeholder user-3 in its "to" and
+// the address_id id-1; in the recorded address list id-1 is the address user-1. The
+// tools must pass --from=<that address_id> and answer with the address it names,
+// never with the +tag form. The recording shows that for the reply draft the backend
+// made with --from=id-1 (id-9, from user-1); that the backend without --from would
+// choose the +tag form is from its source (docs/decisions.md, F14), not from a recording.
+func TestAReplyToAPlusTagMessageLeavesFromTheAddressTheAddressIDNames(t *testing.T) {
+	runs := stage4Runs(t)
+	var parent struct {
+		AddressID string `json:"address_id"`
+		To        []struct{ Address string }
+	}
+	if err := json.Unmarshal([]byte(recorded(t, runs, "messages", "get", plusParentID).Stdout), &parent); err != nil || len(parent.To) != 1 {
+		t.Fatalf("the recorded +tag parent is not readable: %v %+v", err, parent)
+	}
+	var list struct {
+		Addresses []struct{ ID, Email string }
+	}
+	for _, r := range runs {
+		if slices.Contains(r.Argv, "addresses") && slices.Contains(r.Argv, "list") {
+			if err := json.Unmarshal([]byte(r.Stdout), &list); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var named string
+	for _, a := range list.Addresses {
+		if a.ID == parent.AddressID {
+			named = a.Email
+		}
+	}
+	plus := parent.To[0].Address
+	if parent.AddressID == "" || named == "" || plus == named || plus != "user-3@example.test" || named != "user-1@example.test" {
+		t.Fatalf("the recording does not show a +tag parent: address_id %q names %q, the parent's to is %q", parent.AddressID, named, plus)
+	}
+	for _, tool := range []string{"reply_to_message", "save_reply_draft"} {
+		f := fakebackend.New(t, runs...)
+		cs := connect(t, f, t.TempDir())
+		got := answerOf(t, ok(t, cs, tool, map[string]any{"id": plusParentID, "body": "Synthetic reply."}))
+		if got.ID != plusReplyID || got.From != named || got.From == plus {
+			t.Errorf("%s: answer = %+v, want a draft from %s (the address of address_id %s) and not from %s", tool, got, named, parent.AddressID, plus)
+		}
+		calls := f.Calls(t)
+		if len(calls) < 2 || verbs(calls)[0] != "messages get" || verbs(calls)[1] != "messages reply" ||
+			idOf(calls[0]) != plusParentID || idOf(calls[1]) != plusParentID {
+			t.Fatalf("%s: started %v, want the read of the +tag parent and then its reply draft", tool, verbs(calls))
+		}
+		if !slices.Contains(calls[1].Argv, "--from="+parent.AddressID) {
+			t.Errorf("%s: the reply lacks --from=%s: %v", tool, parent.AddressID, calls[1].Argv)
+		}
+		for _, c := range calls {
+			if slices.Contains(c.Argv, "--from="+plus) {
+				t.Errorf("%s: the reply was made from the +tag form: %v", tool, c.Argv)
+			}
+		}
+		neverFromTheHeader(t, calls, parent.AddressID)
+	}
+}
+
 // A sender that is given is passed as it is and the message is not read first.
 func TestAGivenSenderIsPassedAndTheParentIsNotRead(t *testing.T) {
 	f := fakebackend.New(t, stage4Runs(t)...)
@@ -181,25 +245,10 @@ func TestAGivenSenderIsPassedAndTheParentIsNotRead(t *testing.T) {
 	neverFromTheHeader(t, f.Calls(t), "id-1")
 }
 
-// The read of a plain draft was not recorded (the recorder reads the reply drafts
-// only), so the read of the draft that "drafts create" made is the recorded read of
-// the reply draft id-5 with that id: the shape is the recorded one, and what is
-// tested is that the tool sends the draft it made and returns what the read of it
-// shows.
-func plainDraftRead(t *testing.T, runs []fakebackend.Run) fakebackend.Run {
-	t.Helper()
-	r := recorded(t, runs, "messages", "get", replyDraftID)
-	argv := slices.Clone(r.Argv)
-	argv[len(argv)-1] = plainDraftID
-	r.Argv, r.Stdout = argv, strings.ReplaceAll(r.Stdout, replyDraftID, plainDraftID)
-	return r
-}
-
 func TestSendMessageGoesThroughADraftAndReturnsItsAddresses(t *testing.T) {
-	runs := append(stage4Runs(t), plainDraftRead(t, stage4Runs(t)))
-	f := fakebackend.New(t, runs...)
+	f := fakebackend.New(t, stage4Runs(t)...)
 	cs := connect(t, f, t.TempDir())
-	got := answerOf(t, ok(t, cs, "send_message", map[string]any{"to": []string{"user-1@example.test"}, "subject": "name-5", "body": "Synthetic message body."}))
+	got := answerOf(t, ok(t, cs, "send_message", map[string]any{"to": []string{"user-1@example.test"}, "subject": "name-6", "body": "Synthetic message body."}))
 	if got.Action != "sent" || got.ID != plainDraftID || got.From != "user-1@example.test" || !slices.Equal(got.To, []string{"user-1@example.test"}) {
 		t.Errorf("answer = %+v", got)
 	}
@@ -297,7 +346,7 @@ func TestAnUnknownOutcomeOfASendNamesTheDraft(t *testing.T) {
 		args  map[string]any
 		draft string
 	}{
-		{"send_message", map[string]any{"to": []string{"user-1@example.test"}, "subject": "name-5", "body": "Synthetic message body."}, plainDraftID},
+		{"send_message", map[string]any{"to": []string{"user-1@example.test"}, "subject": "name-6", "body": "Synthetic message body."}, plainDraftID},
 		{"reply_to_message", map[string]any{"id": parentID, "body": "Synthetic reply."}, replyDraftID},
 	} {
 		send, _ := b.DraftSend(tool.draft)
@@ -316,7 +365,7 @@ func TestAnUnknownOutcomeOfASendNamesTheDraft(t *testing.T) {
 			runs := stage4Runs(t)
 			runs = except(runs, func(r fakebackend.Run) bool { return isRun(r, "drafts", "send", tool.draft) })
 			c.run.Argv = send
-			f := fakebackend.New(t, append(append(runs, plainDraftRead(t, stage4Runs(t))), c.run)...)
+			f := fakebackend.New(t, append(runs, c.run)...)
 			text, isErr := call(t, connect(t, f, t.TempDir()), tool.name, tool.args)
 			if !isErr {
 				t.Fatalf("%s, %s: not an error: %s", tool.name, c.name, text)
@@ -342,7 +391,7 @@ func TestAnUnknownOutcomeOfASendNamesTheDraft(t *testing.T) {
 		// A failure that was decided before the request is a plain error, and says
 		// that the draft is still there.
 		runs := except(stage4Runs(t), func(r fakebackend.Run) bool { return isRun(r, "drafts", "send", tool.draft) })
-		f := fakebackend.New(t, append(append(runs, plainDraftRead(t, stage4Runs(t))), fakebackend.Run{Argv: send, Stderr: "Error: no such draft\n", Exit: 3})...)
+		f := fakebackend.New(t, append(runs, fakebackend.Run{Argv: send, Stderr: "Error: no such draft\n", Exit: 3})...)
 		text, _ := call(t, connect(t, f, t.TempDir()), tool.name, tool.args)
 		for _, want := range []string{"no such draft", "nothing was sent", tool.draft, "stays in Drafts"} {
 			if !strings.Contains(text, want) {
@@ -407,7 +456,7 @@ func TestNothingIsSentWhenAStepBeforeTheSendFails(t *testing.T) {
 	}
 
 	// The draft of a send_message that cannot be made, or made and not read.
-	sendArgs := map[string]any{"to": []string{"user-1@example.test"}, "subject": "name-5", "body": "Synthetic message body."}
+	sendArgs := map[string]any{"to": []string{"user-1@example.test"}, "subject": "name-6", "body": "Synthetic message body."}
 	var create fakebackend.Run
 	for _, r := range stage4Runs(t) {
 		if len(r.Argv) > 2 && r.Argv[1] == "drafts" && r.Argv[2] == "create" {
