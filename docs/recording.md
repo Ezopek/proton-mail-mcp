@@ -725,7 +725,9 @@ go run ./tools/fixturerecord --stage6 --parent ID --out recorded-stage6 NAME
    sender given), **reads it back**, and stops unless it is to the account's own addresses
    only, from the address the message arrived on, and in the same conversation as the
    message.
-3. **Saves a second reply draft** to it, from the address id of the message.
+3. **Saves a second reply draft** to it, from the address id of the message and with
+   `--no-signature` (so the live recording holds that option on a reply draft; the run
+   does not read its body, which step 4 replaces).
 4. **Updates the second reply draft** (`drafts update`): a new body and a new subject.
    The result must name that very draft: an update keeps the id.
 5. **Reads it back** and stops unless it is still in the message's conversation, has the
