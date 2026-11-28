@@ -875,6 +875,23 @@ read that must stop the run (a reply draft outside its thread or to someone outs
 account, a signature that is there or is not, a recipient list that was added to, an
 attachment that stayed or did not arrive).
 
+Stage 5 (2026-11-28, the same gremlins v0.6.0, Go 1.27.4) on the filter commands and the
+filter tools:
+
+| code | killed | lived | not covered | timed out | efficacy | mutant coverage |
+|---|---|---|---|---|---|---|
+| `internal/protoncmd` (all of it, 29 of the mutants are in `filters.go`) | 110 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/server`: `filters.go` (38) and `changes.go` (42), the other files of the package left out with `-E` | 80 | 0 | 0 | 0 | 100.00% | 100.00% |
+
+The server run is `gremlins unleash ./internal/server -E 'download\.go' -E 'drafts\.go'
+-E 'send\.go' -E 'server\.go' --timeout-coefficient 1000 --workers 2`. The
+coefficient is 1000 and not 30 because the tests of that package take over a minute
+and gremlins sets its timeout from the coverage run, which a cached test result makes
+under a second: with 30, 35 of the 80 mutants were reported as timed out, which says
+nothing about whether a test kills them. Cases of a `switch` with no tag were not
+counted as covered, so the three checks of a condition's value in `filters.go`
+(`conditionString`) are `if`s.
+
 ## Tests waiting for a test account
 
 The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
