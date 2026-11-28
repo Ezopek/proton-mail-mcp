@@ -359,8 +359,8 @@ func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
 			}
 		}
 		if strings.Contains(tool.Name, "draft") {
-			if !slices.Contains([]string{"save_draft", "save_reply_draft", "send_draft"}, tool.Name) {
-				t.Errorf("tool %q is about drafts and is not one of the three allowed", tool.Name)
+			if !slices.Contains([]string{"save_draft", "save_reply_draft", "update_draft", "send_draft"}, tool.Name) {
+				t.Errorf("tool %q is about drafts and is not one of the four allowed", tool.Name)
 			}
 			drafts++
 			continue
@@ -389,8 +389,8 @@ func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
 	if seen != len(five) {
 		t.Errorf("%d of the five changing tools are there", seen)
 	}
-	if drafts != 3 {
-		t.Errorf("%d tools about drafts, want exactly save_draft, save_reply_draft and send_draft", drafts)
+	if drafts != 4 {
+		t.Errorf("%d tools about drafts, want exactly save_draft, save_reply_draft, update_draft and send_draft", drafts)
 	}
 }
 

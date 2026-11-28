@@ -117,11 +117,13 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 			"body": "string", "attachments": "array"},
 		"reply_to_message": {"id": "string", "body": "string", "from": "string", "all": "boolean", "attachments": "array"},
 		"save_draft": {"from": "string", "to": "array", "cc": "array", "bcc": "array", "subject": "string",
-			"body": "string", "attachments": "array"},
-		"save_reply_draft": {"id": "string", "body": "string", "from": "string", "all": "boolean", "attachments": "array"},
-		"send_draft":       {"id": "string"},
-		"list_filters":     {},
-		"get_filter":       {"id": "string"},
+			"body": "string", "attachments": "array", "no_signature": "boolean"},
+		"save_reply_draft": {"id": "string", "body": "string", "from": "string", "all": "boolean", "attachments": "array", "no_signature": "boolean"},
+		"update_draft": {"id": "string", "from": "string", "to": "array", "cc": "array", "bcc": "array", "subject": "string",
+			"body": "string", "attachments": "array", "remove_attachments": "array"},
+		"send_draft":   {"id": "string"},
+		"list_filters": {},
+		"get_filter":   {"id": "string"},
 		"create_filter": {"name": "string", "match": "string", "conditions": "array", "into": "string", "labels": "array",
 			"mark_read": "boolean", "star": "boolean"},
 		"update_filter": {"id": "string", "name": "string", "match": "string", "conditions": "array", "into": "string",
@@ -134,7 +136,7 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 		"move_messages": {"ids", "into"}, "add_label": {"ids", "label"}, "remove_label": {"ids", "label"},
 		"mark_messages": {"ids", "state"}, "trash_messages": {"ids"},
 		"send_message": {"body", "subject"}, "reply_to_message": {"body", "id"},
-		"save_draft": {"body", "subject"}, "save_reply_draft": {"body", "id"}, "send_draft": {"id"},
+		"save_draft": {"body", "subject"}, "save_reply_draft": {"body", "id"}, "update_draft": {"id"}, "send_draft": {"id"},
 		"get_filter": {"id"}, "create_filter": {"conditions", "name"}, "update_filter": {"conditions", "id"},
 		"enable_filters": {"ids"}, "disable_filters": {"ids"}, "reorder_filters": {"ids"}, "apply_filters": {"ids"},
 	}
@@ -183,7 +185,7 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 	if len(got) != len(want) || len(list.Tools) != len(want) {
 		t.Errorf("tools are %v, want %d of %v", got, len(want), want)
 	}
-	// No tool takes a command, a provider or a place to write. Only a message to send or to save as a draft
+	// No tool takes a command, a provider or a place to write. Only a message to send, to save as a draft or to change
 	// takes paths, in "attachments", and they are read, never written.
 	for name, props := range want {
 		for p := range props {
