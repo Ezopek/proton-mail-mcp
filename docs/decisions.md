@@ -163,7 +163,10 @@ server never passes `--force`. There is no lock and no numbering in the server
   `Archive`, so the server passes `Inbox`, `Archive`, `Spam` and `Trash`. That `Inbox`,
   `Spam` and `Trash` are taken in that spelling is not confirmed against the live
   service (the recording used an own folder and an own label); an own folder is
-  passed by its name as the account's list shows it. `get_filter` returns what the
+  passed by its name as the account's list shows it. The backend reads a filter back
+  with the folder and the labels in one list (`labels` of the `rule`), the folder first
+  when there is one; nothing in it tells a folder from a label, so a rule with only
+  labels reads back as a list of labels, and the tool descriptions say so. `get_filter` returns what the
   backend printed, which includes the filter's script (`sieve`) for reading; nothing
   takes it back. The result of `create_filter` and `update_filter` is `{"action",
   "id","name"}`, and it is an error unless the backend reports exactly the one filter

@@ -34,7 +34,7 @@ func (b *backend) addFilterTools(s *mcp.Server) {
 	}, b.listFilters)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "get_filter",
-		Description: "Read one filter by the id that list_filters shows: what it matches and what it does as a rule (conditions, folder and labels, the folder first, flags) and whether it is enabled (status 1) or disabled (status 0). The result also holds the filter's script as the backend reads it back; it is for reading only, no tool takes a script. A filter written by hand in a mail app may have no rule.",
+		Description: "Read one filter by the id that list_filters shows: what it matches and what it does as a rule (conditions, the match, `labels` and the flags). `labels` is the one list the backend reads back for every place the filter files mail into: the folder, when the rule has one, comes first and the labels follow, and the list does not say which entry is the folder, so a rule with no folder has only labels and a label must not be reported as a move and whether it is enabled (status 1) or disabled (status 0). The result also holds the filter's script as the backend reads it back; it is for reading only, no tool takes a script. A filter written by hand in a mail app may have no rule.",
 		Annotations: readOnly(),
 	}, b.getFilter)
 	mcp.AddTool(s, &mcp.Tool{

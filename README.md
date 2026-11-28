@@ -71,7 +71,7 @@ script itself from the conditions and the actions. A filter is named by its full
 | tool | what it does |
 |---|---|
 | `list_filters` | the account's filters in the order they run: `id`, `name` and `status` (1 enabled, 0 disabled) |
-| `get_filter` | read the filter `id`: what it matches and does (`rule`: the conditions, then the folder and the labels, the folder first) and whether it is enabled. The result also holds the script as the backend reads it back, for reading only |
+| `get_filter` | read the filter `id`: what it matches and does (`rule`: the conditions and, under `labels`, one list of everything the filter files mail into: the folder first when the rule has one, then the labels; the list does not say which entry is the folder, and a rule with no folder has only labels) and whether it is enabled. The result also holds the script as the backend reads it back, for reading only |
 | `create_filter` | make a filter from `name` and a rule; it is enabled when it is made. Returns the id |
 | `update_filter` | **replace the whole rule** of the filter `id`; it is not a patch (see below). Optional `name`, empty keeps the name. The filter keeps its place in the order and whether it is enabled |
 | `enable_filters` | turn the filters `ids` on |
