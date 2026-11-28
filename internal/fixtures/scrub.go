@@ -329,8 +329,8 @@ func detectIn(s string, m mode) []span {
 			if k == "" || js.end <= js.start {
 				continue
 			}
-			if k == KindID && js.end-js.start < minLearned {
-				continue // the short IDs of the system folders ("0", "5") are structure
+			if k == KindID && js.end-js.start < minLearned && isDigits(s[js.start:js.end]) {
+				continue // the short IDs of the system folders ("0", "5") are structure; "Fz" is a name
 			}
 			if k == KindName && wholeEmailRe.MatchString(s[js.start:js.end]) {
 				k = KindEmail // an address under any key is scrubbed as an address
@@ -384,6 +384,10 @@ func resolve(all []span) []span {
 	}
 	sort.Slice(kept, func(i, j int) bool { return kept[i].start < kept[j].start })
 	return kept
+}
+
+func isDigits(s string) bool {
+	return s != "" && !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' })
 }
 
 func isAlnum(b byte) bool {
