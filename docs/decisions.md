@@ -115,16 +115,30 @@ server never passes `--force`. There is no lock and no numbering in the server
   permission file or cap.
   Stage 3 adds three (in `internal/server/drafts.go`): `save_draft` (the
   properties of `send_message`), `save_reply_draft` (the properties of
-  `reply_to_message`) and `send_draft` (id). A test lists exactly these three as the
-  tools whose names contain "draft", and still fails on any name for delete (a draft
-  included), empty or settings. There is no tool to list or delete a draft: a
+  `reply_to_message`) and `send_draft` (id); stage 6 adds `update_draft` (below). A test lists
+  exactly these four as the tools whose names contain "draft", and still fails on any name for
+  delete (a draft included), empty or settings. There is no tool to list or delete a draft: a
   draft the server saves stays until it is sent or deleted in a mail app. **Changed
   2026-11-28:** this entry used to say that editing an existing draft was out of
   scope. The operator decided otherwise: "a new `update_draft` tool (body, subject,
   recipients, attachments; the draft stays in its thread), plus a 'no signature'
   option when a draft is saved or edited. No delete tool for drafts, no gates,
-  `send_draft` unchanged." The tool comes after the recording of stage 6; what the
-  backend does for it is in F15, and the command-building part is in "Command map".
+  `send_draft` unchanged." The tool is `update_draft` (`internal/server/drafts.go`): it
+  takes the draft's full `id` and, each optional, `from`, `to`, `cc`, `bcc`, `subject`,
+  `body`, `attachments` (to add) and `remove_attachments` (by name or id); a field not given
+  is not changed, a call that gives none is refused before anything runs, and it is
+  one `drafts update`. It returns `{"action": "updated", "id", "from", "to", "cc", "bcc",
+  "subject"}`, the last five read back from Proton as `save_reply_draft` reads them. It has
+  **no no-signature option** (a review decision of 2026-11-28): the backend ignores `--no-signature`
+  on `drafts update` and an update never adds a signature (F15), so a tool must not offer
+  what does nothing; the option is on `save_draft` and `save_reply_draft`, as
+  `no_signature`, which `send_message` and `reply_to_message` do not take. Changing the
+  subject is allowed, with a warning in the description and not a block (a review decision,
+  2026-11-28): a body-only update kept a reply draft in its thread and a subject-only
+  update took it out (F15). `update_draft` is annotated destructive (it overwrites the
+  body, replaces recipient lists and removes attachments, and the old text is not kept) and not
+  open-world. What the backend does for it is in F15, and the command-building part is in
+  "Command map".
   The save tools are annotated not destructive and
   not open-world (nothing leaves the account); `send_draft` is open-world, as send
   is. Sending a draft has no gate of the server either, by the same decision.
@@ -482,8 +496,8 @@ server never passes `--force`. There is no lock and no numbering in the server
   (`applyTo` starts from the loaded draft, `compose.go:157-167`; `DraftLoad` reads the three lists,
   `service/mail/drafts.go:249-251`). The payload of the update has no `ParentID` and no `Action`
   (`draftPayload`, `drafts.go:125-142`; those are set only by `DraftCreate`, `drafts.go:161-166`), so
-  the update does not touch the draft's parent. That the draft stays in its thread is Proton's
-  behaviour for a `PUT` of a draft, which the source cannot show, so the stage-6 recording
+  the update does not touch the draft's parent. Whether a reply draft stays in its thread after
+  a `PUT` is Proton's behaviour, which the source cannot show, so the stage-6 recording
   reads a reply draft back after each update. After the update of its body it stops unless
   its `conversation_id` is still the parent's. After the update of its subject it only says
   whether it is (`still in the thread: yes|no`). **Result, on the test account, 2026-11-28:

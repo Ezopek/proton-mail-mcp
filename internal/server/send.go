@@ -30,7 +30,7 @@ type addresses struct {
 	BCC  []string `json:"bcc"`
 }
 
-// draftResult is what the three tools return: the action, the id of the draft
+// draftResult is what the three tools that save or send a draft return: the action, the id of the draft
 // (which is the id of the message once it is sent) and the addresses of the draft.
 type draftResult struct {
 	Action string `json:"action"`
