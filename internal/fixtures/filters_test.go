@@ -186,3 +186,27 @@ func TestANumberOfAFilterListThatIsNotKnownStopsTheRecording(t *testing.T) {
 		t.Errorf("an unknown number: %v", err)
 	}
 }
+
+// A folder or a label of one or two characters, read back under "labels" of a
+// rule, is a name and not one of Proton's system ids ("0", "5", "15"): it is a
+// placeholder, and the lint refuses it when it is not.
+func TestAShortFolderOrLabelNameInTheLabelsOfARuleIsScrubbedAndLinted(t *testing.T) {
+	get := `{"id":"` + filterIDOne + `","name":"Nm","status":1,"version":2,"rule":{"conditions":[{"field":"subject","comparator":"contains","value":"zz"}],"labels":["Fz","Lb","15"]}}`
+	r := NewRecorder()
+	if err := r.Record(filtersArgv.get, []byte(get), nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	dir := writeSet(t, r)
+	for _, o := range []string{`"Fz"`, `"Lb"`} {
+		if strings.Contains(readAll(t, dir), o) {
+			t.Errorf("%s reached disk", o)
+		}
+	}
+	if !strings.Contains(readAll(t, dir), `"15"`) {
+		t.Error("a system id was replaced")
+	}
+	// What a recorder that did not scrub would write is found by the lint.
+	if got := check("x", `{"rule":{"labels":["Fz","15"]}}`, modeJSON, nil); len(got) != 1 || got[0].Kind != KindID || got[0].Len != 2 {
+		t.Errorf("the lint found %v", got)
+	}
+}

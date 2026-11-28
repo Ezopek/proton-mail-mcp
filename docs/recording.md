@@ -103,7 +103,7 @@ Everything else that comes from the mailbox is kept, for these reasons:
 | `dry_run`, `action`, `kind` | what the run did, fixed words of the backend (`kind` is a noun the backend's source writes literally for every command of the map, as `message` or `attachment`) |
 | `mime_type`, `disposition`, `color` | the sort of a part, a label colour from Proton's palette |
 | `DisplaySenderImage`, `IsProton`, `IsSimpleLogin` (in the raw map of a sender or recipient) | a flag of one bit each, `0` or `1` (`true` or `false` is also taken); it says what kind of address this is, not whose. Any other number under these keys stops the recording |
-| label ids shorter than three characters (`"0"`, `"5"`, `"15"`) | Proton's fixed system labels; every longer id is a placeholder |
+| label ids of one or two digits (`"0"`, `"5"`, `"15"`) | Proton's fixed system labels; every other id, and any short value that is not only digits, is a placeholder |
 
 `signature` of a message is one of four words (`verified`, `unsigned`,
 `unverified`, `invalid`); it is scrubbed like any other value under its key, as a
@@ -575,6 +575,9 @@ account, signed in to a profile, never on a personal account.
 - **A label of its own**, the same as for stage 2: the first of `settings labels list`, or
   the one named by `--label NAME`. The run never makes a folder or a label (those
   commands are not in the command map); with none it stops before it changes anything.
+  Give the folder and the label names of at least three characters that are not only
+  digits: a one or two digit value under `labels` of a rule reads as a system id and is
+  kept.
 - **A plan that lets two filters be enabled at once.** When Proton will not have
   another filter running, `create` leaves the new filter **disabled** and fails, and the
   run stops there, with its first filter on the account.
