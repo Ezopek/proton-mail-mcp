@@ -199,7 +199,7 @@ directory is left as it is.
   enabled filter runs on every incoming message that matches it, and `apply_filters`
   runs filters over the mail that is already there; the server asks no confirmation
   for either (the filters it makes begin with a check that stops them on mail Proton
-  has already classed as spam, so a filter cannot rescue mail from spam), and a filter that moves mail to the trash or to spam can hide mail or
+  has already classed as spam, so such a filter cannot rescue mail from spam; a filter written by hand in a mail app may have no such check, and `enable_filters` turns it on like any other), and a filter that moves mail to the trash or to spam can hide mail or
   lose it. Filters are structured rules; there is no way to give the backend a
   script, and none to delete a filter. A new filter is enabled. Proton's plan may
   allow only a few enabled filters, and then the creation fails.
