@@ -808,6 +808,26 @@ fails `TestAReplyToAPlusTagMessageLeavesFromTheAddressTheAddressIDNames`: the
 `to` used as `--from` (`spec.From = parent.To[0]`; the `+tag` form for the recorded
 `+tag` message). The raw output of the earlier run (2026-11-26) was not kept.
 
+Stage 6, `drafts update` and the option that leaves the signature out (2026-11-28, the
+same gremlins v0.6.0 and flags, Go 1.27.4, the release archive checked by SHA-256 as
+above), `internal/protoncmd`: 124 killed, 0 lived, 2 not covered, 0 timed out, test
+efficacy 100.00%, mutator coverage 98.41%. The two not covered are in `filters.go`
+(lines 275 and 279, stage 5; nothing of stage 6 is uncovered). A first run left four mutants
+alive, the `+` that adds the lengths of the five lists in `DraftUpdate`'s "names
+nothing" check (they cancel out for one list at a time, so only two lists given
+together show it); a test with each pair of neighbouring lists kills them. Gremlins
+does not mutate string literals or remove calls, so eight mutants were made by hand and
+each fails the tests of the package: `--html=false` changed to `--html=true` and left
+out of the update with a body, `--no-signature=true` left out of `drafts create`, of
+the reply draft and of the update, the refusal of `NoSignature` left out of `Send` and
+of `Reply`, and the check of the full id left out of `DraftUpdate`. The recorder's
+`--stage6` run is not part of this measure (as for the other stages);
+`tools/fixturerecord/stage6_test.go` covers the exact command sequence and that no step
+sends, a failure at every step, an answer that is not the result of its command, and each
+read that must stop the run (a reply draft outside its thread or to someone outside the
+account, a signature that is there or is not, a recipient list that was added to, an
+attachment that stayed or did not arrive).
+
 ## Tests waiting for a test account
 
 The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
