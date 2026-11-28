@@ -1,15 +1,18 @@
 # proton-mail-mcp
 
 A stdio [MCP](https://modelcontextprotocol.io) server that lets an MCP client
-read a Proton Mail account, change its messages, save drafts in it and send mail from it. It is a thin layer over the official
+read a Proton Mail account, change its messages, save drafts in it, send mail from it and manage its mail filters. It is a thin layer over the official
 [`proton-cli`](https://github.com/roman-16/proton-cli) command line, which does
 the talking to Proton: the server starts that executable for each tool call and
 returns what it printed.
 
 It reads, moves, labels, marks and trashes messages, sends and replies with
 attachments, and saves drafts, also as replies that sit in the thread of the
-message they answer, so that they can be finished in the Proton apps. **A send,
-and the send of a draft, go out at once**; read "What it will not do" below.
+message they answer, so that they can be finished in the Proton apps. It also
+lists, reads, creates, rewrites, turns on and off, reorders and applies the account's
+**filters**, which are rules of conditions and actions. **A send, and the send of a
+draft, go out at once, and an enabled filter acts on all future incoming mail**; read
+"What it will not do" below.
 
 ## Tools
 
@@ -60,6 +63,40 @@ Drafts, and the error says so.
 
 No tool takes a command or a provider, and none chooses where a file is written.
 The one path a tool takes is a file to attach.
+
+Filters. A filter is a **structured rule**, never a script: the backend writes the
+script itself from the conditions and the actions. A filter is named by its full
+`id`, as `list_filters` returns it.
+
+| tool | what it does |
+|---|---|
+| `list_filters` | the account's filters in the order they run: `id`, `name` and `status` (1 enabled, 0 disabled) |
+| `get_filter` | read the filter `id`: what it matches and does (`rule`: the conditions, then the folder and the labels, the folder first) and whether it is enabled. The result also holds the script as the backend reads it back, for reading only |
+| `create_filter` | make a filter from `name` and a rule; it is enabled when it is made. Returns the id |
+| `update_filter` | **replace the whole rule** of the filter `id`; it is not a patch (see below). Optional `name`, empty keeps the name. The filter keeps its place in the order and whether it is enabled |
+| `enable_filters` | turn the filters `ids` on |
+| `disable_filters` | turn the filters `ids` off; they are kept |
+| `reorder_filters` | put the filters `ids` first, in that order; the others keep their order after them |
+| `apply_filters` | run the filters `ids` over the mail that is already in the mailbox; the backend does it in the background |
+
+A rule is `conditions` (each `field`: `subject`, `sender`, `recipient` or
+`attachments`; `not`; `comparator`: `contains`, `is`, `starts`, `ends` or `matches`;
+`value`), `match` (`all`, the default, or `any`) and the actions `into` (a folder),
+`labels`, `mark_read` and `star`. At least one condition and one action are needed.
+An `attachments` condition asks whether the message has an attachment: `contains`
+with no value. `into` is `inbox`, `archive`, `spam`, `trash` or the name or id of a
+folder of the account's own, and each label is the name or id of a label of the
+account's own, resolved as `move_messages` and `add_label` do; any other name is
+refused before a filter command runs. The backend takes the folder and the label by
+name, so the server passes the name of the folder or label it found (`Inbox`,
+`Archive`, `Spam` and `Trash` for the system folders).
+`update_filter` gives the whole rule again: an action that is not given is cleared,
+and `match` goes back to `all`. **A filter that moves mail to the trash or to spam can
+hide mail or lose it.** `create_filter`, `update_filter`, `enable_filters`,
+`disable_filters`, `reorder_filters` and `apply_filters` are annotated destructive;
+the two reads are read-only. `enable_filters`, `disable_filters` and `reorder_filters`
+report which ids changed in the same shape as the tools that change messages.
+`apply_filters` reports the count.
 
 ## Install
 
@@ -129,11 +166,15 @@ directory is left as it is.
 
 ## What it will not do
 
-- **It never deletes for good, empties anything or changes a setting.** The
+- **It never deletes for good, empties anything or changes a setting other than
+  the filters.** The
   backend commands the server can start are fixed in `internal/protoncmd`: the
-  reads above, move, label, unlabel, mark read and unread, trash, and for drafts the
+  reads above, move, label, unlabel, mark read and unread, trash, for drafts the
   save of a draft, the save of a reply draft, the read of a draft and the send of a
-  draft; a send and a reply are made as a draft and then sent.
+  draft (a send and a reply are made as a draft and then sent), and for filters
+  list, get, create, update, enable, disable, reorder and apply. **No tool deletes a
+  filter, and none takes or builds a script:** a filter you no longer want is turned
+  off with `disable_filters` and deleted in the mail app.
   There is no way to name another command, so there is no permanent delete (a draft
   included), no emptying of the trash or of spam, no listing or editing of a draft,
   and no change of a setting, a folder, a label or the account, and nothing touches
@@ -149,10 +190,18 @@ directory is left as it is.
   conversation, and `send_draft` sends that very draft, so the reply keeps the
   thread. The thread was confirmed by the conversation id the backend reports, not
   by looking at it in the Proton app.
-- **Trash, move, label and mark name messages by id only.** There is no filter,
-  no "all messages" and no rule that chooses messages: the five tools take a list
+- **Trash, move, label and mark name messages by id only.** There is no search
+  filter, no "all messages" and no rule that chooses messages: the five tools take a list
   of full ids and the one value they apply. A message changes only because its id
-  was named.
+  was named. The one way a message changes without being named is a filter of the
+  account (below).
+- **A filter acts without being asked, on mail that has not arrived yet.** An
+  enabled filter runs on every incoming message that matches it, and `apply_filters`
+  runs filters over the mail that is already there; the server asks no confirmation
+  for either, and a filter that moves mail to the trash or to spam can hide mail or
+  lose it. Filters are structured rules; there is no way to give the backend a
+  script, and none to delete a filter. A new filter is enabled. Proton's plan may
+  allow only a few enabled filters, and then the creation fails.
 - **Attachments can be any file the server's user can read.** The path is
   passed to the backend as given, with no restriction on the directory, so a
   client that can call `send_message` or `save_draft` can put any such file on a
