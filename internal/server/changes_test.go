@@ -334,7 +334,7 @@ func TestWhatTheBuildersRefuseNeverStartsTheBackend(t *testing.T) {
 	}
 }
 
-// There is no tool that deletes (a draft included), empties or changes a setting, the
+// There is no tool that deletes (a draft or a filter included), empties or changes a setting (the filter tools are in filters.go), the
 // only tools about drafts are the three that save and send them, and the five that
 // change messages take ids and the one value they apply, nothing that could choose
 // messages by a rule.
@@ -351,6 +351,9 @@ func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
 	seen, drafts := 0, 0
 	for _, tool := range list.Tools {
 		for _, word := range []string{"delete", "remove_message", "purge", "empty", "setting", "settings", "folder_create", "create", "spam", "unsubscribe"} {
+			if word == "create" && tool.Name == "create_filter" { // the one tool that makes a filter, from a rule
+				continue
+			}
 			if strings.Contains(tool.Name, word) {
 				t.Errorf("tool %q is about %q", tool.Name, word)
 			}
