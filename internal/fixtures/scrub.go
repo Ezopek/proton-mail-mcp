@@ -99,9 +99,10 @@ func secretKey(key string) bool {
 type mode int
 
 const (
-	modeArgv mode = iota // one argument: no JSON, no quoting
-	modeText             // free text: quoted strings are names
-	modeJSON             // a JSON document: values are classified by their key
+	modeArgv    mode = iota // one argument: no JSON, no quoting
+	modeOperand             // one argument after "--": as modeArgv, but never a flag, whatever it starts with
+	modeText                // free text: quoted strings are names
+	modeJSON                // a JSON document: values are classified by their key
 )
 
 func modeOf(s string, argv bool) mode {
@@ -241,6 +242,21 @@ func jsonScalars(s string) []jstr {
 			valueDone()
 		}
 	}
+}
+
+// argModes is the mode of every argument of argv: an argument after the first "--"
+// is an operand (an id, which may start with "-"), never a flag.
+func argModes(argv []string) []mode {
+	out := make([]mode, len(argv))
+	for i := range out {
+		out[i] = modeArgv
+	}
+	if i := slices.Index(argv, "--"); i >= 0 {
+		for j := i + 1; j < len(out); j++ {
+			out[j] = modeOperand
+		}
+	}
+	return out
 }
 
 // flagPrefix is the `--name=` of an argument. The Backend is always called with
@@ -399,7 +415,7 @@ func isAlnum(b byte) bool {
 func occurrences(s string, m mode, learned map[string]Kind) []span {
 	// In an argument a flag's name is never a value.
 	pri, off := 5, 0
-	if m == modeArgv {
+	if m == modeArgv || m == modeOperand {
 		pri, off = 3, valueStart(s, m)
 	}
 	var allowed []jstr

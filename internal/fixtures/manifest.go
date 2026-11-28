@@ -290,8 +290,8 @@ func (r *Recorder) Record(argv []string, stdout, stderr []byte, exit int) error 
 		return err
 	}
 	var texts []text
-	for _, a := range argv {
-		texts = append(texts, text{a, modeArgv})
+	for i, m := range argModes(argv) {
+		texts = append(texts, text{argv[i], m})
 	}
 	texts = append(texts, text{sOut, modeOf(sOut, false)}, text{sErr, modeOf(sErr, false)})
 	r.sc.pending = map[string]Kind{}
