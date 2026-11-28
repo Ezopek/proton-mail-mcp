@@ -1,0 +1,10 @@
+Show what a filter matches and does
+
+Usage:
+  proton mail settings filters get REF [flags]
+
+Examples:
+  proton mail settings filters get Receipts
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#filters-get

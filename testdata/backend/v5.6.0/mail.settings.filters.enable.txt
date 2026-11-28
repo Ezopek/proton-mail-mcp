@@ -1,0 +1,10 @@
+Enable filters
+
+Usage:
+  proton mail settings filters enable REF... [flags]
+
+Examples:
+  proton mail settings filters enable Receipts
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#filters-enable

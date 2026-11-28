@@ -1,0 +1,16 @@
+Run filters over mail that is already in the mailbox.
+
+A filter normally runs once, as mail arrives, so a rule written today does
+nothing about yesterday's mail.
+
+With no filter named, every enabled filter runs.
+
+Usage:
+  proton mail settings filters apply [REF...] [flags]
+
+Examples:
+  proton mail settings filters apply
+  proton mail settings filters apply Newsletters
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#filters-apply
