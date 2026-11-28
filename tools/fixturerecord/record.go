@@ -62,10 +62,20 @@ type Config struct {
 	// on a "+tag" form of one of the profile's addresses; a stage-4 run then also
 	// replies to it from its address id and checks the sender. See stageFour.
 	PlusParent string
+	// Stage5 records the filter commands, on the profile: it makes two filters of
+	// its own, changes, orders and applies them, and sends one message to the
+	// profile's own address. See stageFive.
+	Stage5 bool
+	// Folder is the name (or the id) of a folder of the profile's own that a stage-5
+	// run files into. Empty means the first folder the account has.
+	Folder string
 	// Label is the name of an existing label of the profile that a stage-2 run
-	// attaches to the messages it made and detaches again. Empty means the first
-	// label the account has.
+	// attaches to the messages it made and detaches again, and that a stage-5 run
+	// adds with its filter. Empty means the first label the account has.
 	Label string
+	// Sleep waits between two looks for the effect of a filter in a stage-5 run;
+	// nil means time.Sleep. Tests give a function that does not wait.
+	Sleep func(time.Duration)
 	// Rand is where the random part of a stage-2 subject comes from; nil means
 	// crypto/rand. Tests give it a fixed one.
 	Rand io.Reader
@@ -107,14 +117,20 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Stage2 && cfg.Offline {
 		return errors.New("a stage-2 recording needs a signed-in profile; it cannot be offline")
 	}
-	if cfg.Label != "" && !cfg.Stage2 {
-		return errors.New("a label is only used by a stage-2 recording")
+	if cfg.Label != "" && !cfg.Stage2 && !cfg.Stage5 {
+		return errors.New("a label is only used by a stage-2 or a stage-5 recording")
+	}
+	if cfg.Folder != "" && !cfg.Stage5 {
+		return errors.New("a folder is only used by a stage-5 recording")
 	}
 	if cfg.Stage3 && (cfg.Offline || cfg.Stage2 || cfg.Label != "") {
 		return errors.New("a stage-3 recording needs a signed-in profile and cannot be combined with --offline, --stage2 or --label")
 	}
 	if cfg.Stage4 && (cfg.Offline || cfg.Stage2 || cfg.Stage3 || cfg.Label != "") {
 		return errors.New("a stage-4 recording needs a signed-in profile and cannot be combined with --offline, --stage2, --stage3 or --label")
+	}
+	if cfg.Stage5 && (cfg.Offline || cfg.Stage2 || cfg.Stage3 || cfg.Stage4) {
+		return errors.New("a stage-5 recording needs a signed-in profile and cannot be combined with --offline, --stage2, --stage3 or --stage4")
 	}
 	if cfg.Stage4 != (cfg.Parent != "") {
 		return errors.New("a stage-4 recording needs the id of the message to reply to (--parent), and only a stage-4 recording takes one")
@@ -152,6 +168,8 @@ func Run(ctx context.Context, cfg Config) error {
 		err = r.stageThree(ctx)
 	case cfg.Stage4:
 		err = r.stageFour(ctx)
+	case cfg.Stage5:
+		err = r.stageFive(ctx)
 	default:
 		err = r.online(ctx)
 	}
@@ -197,7 +215,7 @@ func (r *recorder) offline(ctx context.Context) error {
 	if err := os.WriteFile(attach, []byte(attachmentText), 0o600); err != nil {
 		return err
 	}
-	for _, c := range append(offlineStageTwo(r.b, attach), offlineStageThree(r.b, attach)...) {
+	for _, c := range append(append(offlineStageTwo(r.b, attach), offlineStageThree(r.b, attach)...), offlineStageFive(r.b)...) {
 		if _, err := r.runWith(ctx, c.Argv, c.Stdin, false, nil); err != nil {
 			return err
 		}
@@ -227,6 +245,24 @@ func offlineStageThree(b protoncmd.Builder, attach string) []protoncmd.Command {
 	reply, _ := b.ReplyDraft(offlineID("OfflineMessage"), protoncmd.ReplySpec{Body: "Offline body.", Attach: []string{attach}, Everyone: true})
 	send := must(b.DraftSend(offlineID("OfflineDraft")))
 	return []protoncmd.Command{create, reply, {Argv: send}}
+}
+
+// offlineStageFive is the same for the eight filter commands of stage 5.
+func offlineStageFive(b protoncmd.Builder) []protoncmd.Command {
+	id, other := offlineID("OfflineFilter"), offlineID("OfflineFilterTwo")
+	rule := protoncmd.FilterSpec{
+		Name:       "Offline filter",
+		Conditions: []protoncmd.FilterCondition{{Field: protoncmd.FieldSubject, Comparator: protoncmd.Contains, Value: "Offline subject"}},
+		Into:       "OfflineFolder", Labels: []string{"OfflineLabel"}, MarkRead: true,
+	}
+	var out []protoncmd.Command
+	for _, argv := range [][]string{
+		b.FiltersList(), must(b.FilterGet(id)), must(b.FilterCreate(rule)), must(b.FilterUpdate(id, rule)),
+		must(b.FilterEnable(id)), must(b.FilterDisable(id)), must(b.FilterReorder(other, id)), must(b.FilterApply(id)),
+	} {
+		out = append(out, protoncmd.Command{Argv: argv})
+	}
+	return out
 }
 
 // offlineID is a made-up message id of the form the commands that change messages

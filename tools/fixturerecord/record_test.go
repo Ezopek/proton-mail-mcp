@@ -345,7 +345,8 @@ func offlineRuns(b protoncmd.Builder, tmp string) []fakebackend.Run {
 	for _, argv := range [][]string{b.Folders(), b.Labels(), b.Addresses(), list, search, get, text, dl} {
 		runs = append(runs, fakebackend.Run{Argv: argv, Stderr: notSignedIn, Exit: 2})
 	}
-	for _, c := range append(offlineStageTwo(b, filepath.Join(tmp, offlineAttachment)), offlineStageThree(b, filepath.Join(tmp, offlineAttachment))...) {
+	attach := filepath.Join(tmp, offlineAttachment)
+	for _, c := range append(append(offlineStageTwo(b, attach), offlineStageThree(b, attach)...), offlineStageFive(b)...) {
 		runs = append(runs, fakebackend.Run{Argv: c.Argv, Stderr: notSignedIn, Exit: 2})
 	}
 	return runs
@@ -360,7 +361,7 @@ func TestTheOfflineRecordingRunsInAnEmptyHomeWithNoApi(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := f.Calls(t)
-	if len(calls) != 19 {
+	if len(calls) != 27 {
 		t.Fatalf("%d runs", len(calls))
 	}
 	wantEnv := []string{"HOME", "NO_COLOR", "PATH", "PROTON_API_URL", "TERM", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"}
@@ -378,7 +379,7 @@ func TestTheOfflineRecordingRunsInAnEmptyHomeWithNoApi(t *testing.T) {
 	}
 	set := filepath.Join(out, fixtures.FixturesDir)
 	loaded, err := fixtures.Load(set)
-	if err != nil || len(loaded.Entries()) != 19 {
+	if err != nil || len(loaded.Entries()) != 27 {
 		t.Fatalf("%v %v", loaded, err)
 	}
 	if findings, err := fixtures.LintSet(set); err != nil || len(findings) != 0 {

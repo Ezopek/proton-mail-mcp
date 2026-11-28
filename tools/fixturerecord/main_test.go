@@ -24,7 +24,9 @@ func TestListCommandsPrintsTheCommandMapOnePathPerLine(t *testing.T) {
 	code, out, _ := cli(t, nil, "--list-commands")
 	want := "mail drafts create\nmail drafts send\nmail messages attachments download\nmail messages get\nmail messages label\nmail messages list\nmail messages mark read\nmail messages mark unread\n" +
 		"mail messages move\nmail messages reply\nmail messages send\nmail messages trash\nmail messages unlabel\n" +
-		"mail settings addresses list\nmail settings folders list\nmail settings labels list\n"
+		"mail settings addresses list\nmail settings filters apply\nmail settings filters create\nmail settings filters disable\nmail settings filters enable\n" +
+		"mail settings filters get\nmail settings filters list\nmail settings filters reorder\nmail settings filters update\n" +
+		"mail settings folders list\nmail settings labels list\n"
 	if code != 0 || out != want {
 		t.Errorf("exit %d, output %q, want %q", code, out, want)
 	}

@@ -287,6 +287,143 @@
       "argv": [
         "mail",
         "settings",
+        "filters",
+        "apply",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineFilterAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-apply-faba55f9.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "create",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--name=name-2",
+        "--match=all",
+        "--if=subject contains name-3",
+        "--into=name-4",
+        "--label=name-1",
+        "--mark-read=true"
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-create-77553827.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "disable",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineFilterAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-disable-54f2d271.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "enable",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineFilterAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-enable-d843dd2a.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "get",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineFilterAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-get-68abb119.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-list-8d5fa53b.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "reorder",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "OfflineFilterTwoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "OfflineFilterAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-reorder-9d0f6751.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "update",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--name=name-2",
+        "--match=all",
+        "--if=subject contains name-3",
+        "--into=name-4",
+        "--label=name-1",
+        "--mark-read=true",
+        "--",
+        "OfflineFilterAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-settings-filters-update-e2d39fb1.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
         "folders",
         "list",
         "--output=json",
@@ -317,7 +454,10 @@
       "user-1@example.test"
     ],
     "name": [
-      "name-1"
+      "name-1",
+      "name-2",
+      "name-3",
+      "name-4"
     ]
   }
 }

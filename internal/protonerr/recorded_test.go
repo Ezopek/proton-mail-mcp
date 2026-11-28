@@ -28,8 +28,8 @@ func TestTheRecordedNoSessionAnswersAreAuthenticationErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := set.Entries()
-	if len(entries) != 19 {
-		t.Fatalf("%d recorded shapes, want 19 (the 17 commands, the search and the text read)", len(entries))
+	if len(entries) != 27 {
+		t.Fatalf("%d recorded shapes, want 27 (the 25 commands, the search and the text read)", len(entries))
 	}
 	seen := map[string]bool{}
 	for _, argv := range entries {
