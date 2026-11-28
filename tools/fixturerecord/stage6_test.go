@@ -16,12 +16,14 @@ import (
 )
 
 // Synthetic: the drafts a stage-6 run makes, an address that is the profile's second
-// one, and a signature.
+// one, and a signature. Every draft id starts with "-" and a letter, as some real ids
+// do: an operand after "--" is never a flag, however it starts, and the run must
+// scrub each of them.
 var (
-	reply1D, reply2D = offlineID("c3ludGgtc2l4LXJlcGx5LTAwMDEtYWJjZGVmZ2g"), offlineID("c3ludGgtc2l4LXJlcGx5LTAwMDItYWJjZGVmZ2g")
-	noSigD, sigD     = offlineID("c3ludGgtc2l4LW5vc2lnLTAwMDEtYWJjZGVmZ2g"), offlineID("c3ludGgtc2l4LXNpZ25lZC0wMDAxLWFiY2RlZmc")
-	recipD, attachD  = offlineID("c3ludGgtc2l4LXJlY2lwLTAwMDEtYWJjZGVmZ2g"), offlineID("c3ludGgtc2l4LWF0dGFjaC0wMDAxLWFiY2RlZmc")
-	detachD          = offlineID("c3ludGgtc2l4LWRldGFjaC0wMDAxLWFiY2RlZmc")
+	reply1D, reply2D = offlineID("-c3ludGgtc2l4LXJlcGx5LTAwMDEtYWJjZGVmZ2g"), offlineID("-c3ludGgtc2l4LXJlcGx5LTAwMDItYWJjZGVmZ2g")
+	noSigD, sigD     = offlineID("-c3ludGgtc2l4LW5vc2lnLTAwMDEtYWJjZGVmZ2g"), offlineID("-c3ludGgtc2l4LXNpZ25lZC0wMDAxLWFiY2RlZmc")
+	recipD, attachD  = offlineID("-c3ludGgtc2l4LXJlY2lwLTAwMDEtYWJjZGVmZ2g"), offlineID("-c3ludGgtc2l4LWF0dGFjaC0wMDAxLWFiY2RlZmc")
+	detachD          = offlineID("-c3ludGgtc2l4LWRldGFjaC0wMDAxLWFiY2RlZmc")
 )
 
 const (
