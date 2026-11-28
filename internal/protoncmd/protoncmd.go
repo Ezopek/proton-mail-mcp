@@ -15,9 +15,10 @@ type Name string
 // original MIME type. The first seven read; the next eight are stage 2 and change
 // the mailbox (move, label, unlabel, mark, trash) or send mail (send, reply); the
 // next three are stage 3 and make drafts (create, reply as a draft) or send one
-// (drafts send); the last eight are stage 5 and manage the account's filters. There is
-// no entry for deleting, emptying, listing or changing a draft, for deleting a
-// filter, or for settings other than the three lists and the filters.
+// (drafts send); the next eight are stage 5 and manage the account's filters; the
+// last one is stage 6 and changes a draft that is already saved (drafts update). There
+// is no entry for deleting, emptying or listing drafts, for deleting a filter, or for
+// settings other than the three lists and the filters.
 const (
 	MessagesList       Name = "messages-list"
 	MessagesGet        Name = "messages-get"
@@ -48,6 +49,8 @@ const (
 	FiltersDisable Name = "filters-disable"
 	FiltersReorder Name = "filters-reorder"
 	FiltersApply   Name = "filters-apply"
+
+	DraftsUpdate Name = "drafts-update"
 )
 
 // paths is the command map: the words that follow the program name.
@@ -81,6 +84,8 @@ var paths = map[Name][]string{
 	FiltersDisable: {"mail", "settings", "filters", "disable"},
 	FiltersReorder: {"mail", "settings", "filters", "reorder"},
 	FiltersApply:   {"mail", "settings", "filters", "apply"},
+
+	DraftsUpdate: {"mail", "drafts", "update"},
 }
 
 // Paths returns a copy of the command map.
@@ -124,6 +129,13 @@ var ErrNotID = errors.New("protoncmd: a message reference that is not a full mes
 
 // ErrNoRecipient is returned for a message with no To, Cc or Bcc address.
 var ErrNoRecipient = errors.New("protoncmd: a message with no recipient")
+
+// ErrNoSignatureOnSend is returned for a message that sends and is asked to leave
+// the signature out: the option is for the two commands that save a draft only.
+var ErrNoSignatureOnSend = errors.New("protoncmd: no-signature is offered for drafts only, not for a message that is sent")
+
+// ErrNoChange is returned for a draft update that names nothing to change.
+var ErrNoChange = errors.New("protoncmd: a draft update that changes nothing")
 
 // ErrNegative is returned for a negative limit or page.
 var ErrNegative = errors.New("protoncmd: a negative limit or page")
@@ -309,11 +321,20 @@ type SendSpec struct {
 	Subject     string
 	Body        string
 	Attach      []string
+	// NoSignature leaves out the address's signature and Proton's footer, which the
+	// backend otherwise adds. Only DraftCreate takes it; Send refuses it.
+	NoSignature bool
 }
 
 // Send builds "messages send". The body is Stdin, read by the backend from
-// "--body=-"; every other value follows its flag in the one argument.
-func (b Builder) Send(m SendSpec) (Command, error) { return b.compose(MessagesSend, m) }
+// "--body=-"; every other value follows its flag in the one argument. It refuses
+// NoSignature: the option is for a draft that is saved.
+func (b Builder) Send(m SendSpec) (Command, error) {
+	if m.NoSignature {
+		return Command{}, ErrNoSignatureOnSend
+	}
+	return b.compose(MessagesSend, m)
+}
 
 // DraftCreate builds "drafts create": the same message as Send, saved in Drafts
 // and not sent. It refuses what Send refuses, so a draft always has a subject, a
@@ -346,6 +367,9 @@ func (b Builder) compose(name Name, m SendSpec) (Command, error) {
 	if err != nil {
 		return Command{}, err
 	}
+	if m.NoSignature {
+		flags = append(flags, "--no-signature=true")
+	}
 	return Command{Argv: b.build(name, "json", flags), Stdin: m.Body}, nil
 }
 
@@ -361,11 +385,18 @@ type ReplySpec struct {
 	Body     string
 	Attach   []string
 	Everyone bool
+	// NoSignature leaves out the address's signature and Proton's footer. Only
+	// ReplyDraft takes it; Reply refuses it.
+	NoSignature bool
 }
 
 // Reply builds "messages reply" to one message, named by its full id. The body is Stdin, as for Send.
-// It always sends: it never has --draft. Like every reply it is plain text.
+// It always sends: it never has --draft. Like every reply it is plain text. It
+// refuses NoSignature: the option is for a reply that is saved as a draft.
 func (b Builder) Reply(ref string, r ReplySpec) (Command, error) {
+	if r.NoSignature {
+		return Command{}, ErrNoSignatureOnSend
+	}
 	return b.answer(MessagesReply, ref, r, nil)
 }
 
@@ -402,6 +433,9 @@ func (b Builder) answer(name Name, ref string, r ReplySpec, extra []string) (Com
 	if r.Everyone {
 		flags = append(flags, "--everyone=true")
 	}
+	if r.NoSignature {
+		flags = append(flags, "--no-signature=true")
+	}
 	flags = append(flags, extra...)
 	return Command{Argv: b.build(name, "json", flags, ref), Stdin: r.Body}, nil
 }
@@ -414,6 +448,71 @@ func (b Builder) DraftSend(id string) ([]string, error) {
 		return nil, err
 	}
 	return b.build(DraftsSend, "json", nil, id), nil
+}
+
+// UpdateSpec is what "drafts update" is asked to replace. A field left empty is not
+// passed, so the backend keeps what the draft has: there is no way to empty a field.
+// To, CC and BCC each replace the whole list of the draft, they do not add to it;
+// Attach adds files; Detach removes attachments, by name or by id.
+type UpdateSpec struct {
+	From        string // an address of the account, by address or id
+	Subject     string
+	Body        string
+	To, CC, BCC []string
+	Attach      []string // paths of local files, as for Send
+	Detach      []string
+	// NoSignature is passed on as the backend takes it. The pinned backend reads it
+	// on no code path of "drafts update" (docs/decisions.md): an update neither adds
+	// a signature nor takes one out.
+	NoSignature bool
+}
+
+// DraftUpdate builds "drafts update": the draft, named by its full id, gets what u
+// names and keeps the rest. It refuses an update that names nothing, and an id that
+// is not a full one: the backend takes anything else as words to search for in the
+// Drafts folder. The body is Stdin, as for Send, and with it goes --html=false, so
+// that the new text is plain text whatever format the draft had (docs/decisions.md);
+// with no body there is no --html, so a draft is never switched to another format by
+// a change of its subject.
+func (b Builder) DraftUpdate(id string, u UpdateSpec) (Command, error) {
+	if err := checkID(id); err != nil {
+		return Command{}, err
+	}
+	if u.From == "" && u.Subject == "" && u.Body == "" && len(u.To)+len(u.CC)+len(u.BCC)+len(u.Attach)+len(u.Detach) == 0 {
+		return Command{}, ErrNoChange
+	}
+	var flags []string
+	if u.From != "" {
+		flags = append(flags, "--from="+u.From)
+	}
+	for _, g := range []struct {
+		name   string
+		values []string
+	}{{"to", u.To}, {"cc", u.CC}, {"bcc", u.BCC}} {
+		var err error
+		if flags, err = appendEach(flags, g.name, g.values); err != nil {
+			return Command{}, err
+		}
+	}
+	if u.Subject != "" {
+		flags = append(flags, "--subject="+u.Subject)
+	}
+	if u.Body != "" {
+		flags = append(flags, "--body=-", "--html=false")
+	}
+	for _, g := range []struct {
+		name   string
+		values []string
+	}{{"attach", u.Attach}, {"detach", u.Detach}} {
+		var err error
+		if flags, err = appendEach(flags, g.name, g.values); err != nil {
+			return Command{}, err
+		}
+	}
+	if u.NoSignature {
+		flags = append(flags, "--no-signature=true")
+	}
+	return Command{Argv: b.build(DraftsUpdate, "json", flags, id), Stdin: u.Body}, nil
 }
 
 // appendEach adds one --name=value for every value; an empty value is refused.
