@@ -15,7 +15,7 @@ import (
 
 // filterActsOnFutureMail is what every tool that makes, changes or turns on a
 // filter says about what a filter does.
-const filterActsOnFutureMail = "A filter acts on all future incoming mail, not only on mail that is already there, for as long as it is enabled. A filter that moves mail to the trash or to spam can hide mail or lose it; the server never asks for a confirmation."
+const filterActsOnFutureMail = "A filter acts on all future incoming mail, not only on mail that is already there, for as long as it is enabled, except mail Proton has already classed as spam: every filter this server makes begins with a check that stops it on spam, so a filter cannot rescue mail from spam. A filter that moves mail to the trash or to spam can hide mail or lose it; the server never asks for a confirmation."
 
 // ruleHelp is what the tools that take a rule say about its parts.
 const ruleHelp = "The rule is structured: conditions (field subject, sender, recipient or attachments; not; comparator contains, is, starts, ends or matches; value), whether all of them or any one must hold, and the actions: a folder to move into, labels to attach, mark read, star. At least one condition and one action are needed. An attachments condition asks whether the message has an attachment: comparator contains, no value. The folder is inbox, archive, spam, trash or one of the account's own folders, and each label is one of the account's own, by name or id as list_folders_labels shows it; any other name is refused before anything runs. No tool takes a script."
@@ -49,7 +49,7 @@ func (b *backend) addFilterTools(s *mcp.Server) {
 	}, b.updateFilter)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "enable_filters",
-		Description: "Turn filters on, named by id. From then on they act on all future incoming mail; a filter that moves mail to the trash or to spam can hide mail or lose it. Reports which ids were changed; if fewer than asked were, the result says so.",
+		Description: "Turn filters on, named by id. From then on they act on all future incoming mail, except mail Proton has already classed as spam; a filter that moves mail to the trash or to spam can hide mail or lose it. Reports which ids were changed; if fewer than asked were, the result says so.",
 		Annotations: change(),
 	}, b.enableFilters)
 	mcp.AddTool(s, &mcp.Tool{
