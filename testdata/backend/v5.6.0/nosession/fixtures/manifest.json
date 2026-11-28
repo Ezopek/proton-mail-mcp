@@ -21,6 +21,23 @@
       "argv": [
         "mail",
         "drafts",
+        "create",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--to=user-1@example.test",
+        "--subject=name-3",
+        "--body=-",
+        "--no-signature=true"
+      ],
+      "exit": 2,
+      "stderr": "mail-drafts-create-b352ff4e.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "drafts",
         "send",
         "--output=json",
         "--quiet=true",
@@ -31,6 +48,30 @@
       ],
       "exit": 2,
       "stderr": "mail-drafts-send-47618788.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "drafts",
+        "update",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--from=user-1@example.test",
+        "--to=user-1@example.test",
+        "--cc=user-1@example.test",
+        "--bcc=user-1@example.test",
+        "--subject=name-3",
+        "--body=-",
+        "--html=false",
+        "--detach=offline-attachment.txt",
+        "--no-signature=true",
+        "--",
+        "OfflineDraftAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-drafts-update-4491a144.stderr"
     },
     {
       "argv": [
@@ -219,6 +260,25 @@
       ],
       "exit": 2,
       "stderr": "mail-messages-reply-527f3545.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "reply",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--body=-",
+        "--html=false",
+        "--no-signature=true",
+        "--draft=true",
+        "--",
+        "OfflineMessageAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      ],
+      "exit": 2,
+      "stderr": "mail-messages-reply-d89df0b0.stderr"
     },
     {
       "argv": [

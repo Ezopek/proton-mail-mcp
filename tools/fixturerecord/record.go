@@ -56,7 +56,8 @@ type Config struct {
 	// is not its sender), on the profile, to one received message that is named by
 	// Parent. See stageFour.
 	Stage4 bool
-	// Parent is the full id of the received message that a stage-4 run replies to.
+	// Parent is the full id of the received message that a stage-4 or a stage-6 run
+	// replies to.
 	Parent string
 	// PlusParent, optional, is the full id of a second received message that arrived
 	// on a "+tag" form of one of the profile's addresses; a stage-4 run then also
@@ -66,6 +67,11 @@ type Config struct {
 	// its own, changes, orders and applies them, and sends one message to the
 	// profile's own address. See stageFive.
 	Stage5 bool
+	// Stage6 records the commands that change a saved draft, and the option that
+	// leaves the signature out, on the profile: it makes drafts of its own, changes
+	// them and reads them back, and sends nothing. It replies, as a draft, to the one
+	// received message that Parent names. See stageSix.
+	Stage6 bool
 	// Folder is the name (or the id) of a folder of the profile's own that a stage-5
 	// run files into. Empty means the first folder the account has.
 	Folder string
@@ -132,8 +138,11 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.Stage5 && (cfg.Offline || cfg.Stage2 || cfg.Stage3 || cfg.Stage4) {
 		return errors.New("a stage-5 recording needs a signed-in profile and cannot be combined with --offline, --stage2, --stage3 or --stage4")
 	}
-	if cfg.Stage4 != (cfg.Parent != "") {
-		return errors.New("a stage-4 recording needs the id of the message to reply to (--parent), and only a stage-4 recording takes one")
+	if cfg.Stage6 && (cfg.Offline || cfg.Stage2 || cfg.Stage3 || cfg.Stage4 || cfg.Stage5 || cfg.Label != "" || cfg.Folder != "" || cfg.PlusParent != "") {
+		return errors.New("a stage-6 recording needs a signed-in profile and cannot be combined with --offline, --stage2, --stage3, --stage4, --stage5, --label, --folder or --plus-parent")
+	}
+	if (cfg.Stage4 || cfg.Stage6) != (cfg.Parent != "") {
+		return errors.New("a stage-4 or a stage-6 recording needs the id of the message to reply to (--parent), and only those take one")
 	}
 	if cfg.PlusParent != "" && !cfg.Stage4 {
 		return errors.New("a plus-alias message to reply to (--plus-parent) is only used by a stage-4 recording")
@@ -170,6 +179,8 @@ func Run(ctx context.Context, cfg Config) error {
 		err = r.stageFour(ctx)
 	case cfg.Stage5:
 		err = r.stageFive(ctx)
+	case cfg.Stage6:
+		err = r.stageSix(ctx)
 	default:
 		err = r.online(ctx)
 	}
@@ -215,7 +226,7 @@ func (r *recorder) offline(ctx context.Context) error {
 	if err := os.WriteFile(attach, []byte(attachmentText), 0o600); err != nil {
 		return err
 	}
-	for _, c := range append(append(offlineStageTwo(r.b, attach), offlineStageThree(r.b, attach)...), offlineStageFive(r.b)...) {
+	for _, c := range append(append(append(offlineStageTwo(r.b, attach), offlineStageThree(r.b, attach)...), offlineStageFive(r.b)...), offlineStageSix(r.b, attach)...) {
 		if _, err := r.runWith(ctx, c.Argv, c.Stdin, false, nil); err != nil {
 			return err
 		}
@@ -263,6 +274,17 @@ func offlineStageFive(b protoncmd.Builder) []protoncmd.Command {
 		out = append(out, protoncmd.Command{Argv: argv})
 	}
 	return out
+}
+
+// offlineStageSix is the same for the new shapes of stage 6: the two drafts that leave
+// the signature out and the update of a draft.
+func offlineStageSix(b protoncmd.Builder, attach string) []protoncmd.Command {
+	create, _ := b.DraftCreate(protoncmd.SendSpec{To: []string{"offline@example.test"}, Subject: "Offline subject", Body: "Offline body.", Attach: []string{attach}, NoSignature: true})
+	reply, _ := b.ReplyDraft(offlineID("OfflineMessage"), protoncmd.ReplySpec{Body: "Offline body.", NoSignature: true})
+	update, _ := b.DraftUpdate(offlineID("OfflineDraft"), protoncmd.UpdateSpec{
+		From: "offline@example.test", To: []string{"offline@example.test"}, CC: []string{"offline@example.test"}, BCC: []string{"offline@example.test"},
+		Subject: "Offline subject", Body: "Offline body.", Attach: []string{attach}, Detach: []string{offlineAttachment}, NoSignature: true})
+	return []protoncmd.Command{create, reply, update}
 }
 
 // offlineID is a made-up message id of the form the commands that change messages
