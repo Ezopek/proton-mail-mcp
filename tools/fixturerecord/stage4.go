@@ -53,8 +53,8 @@ type party struct {
 	Address string `json:"Address"`
 }
 
-// readMessage is what a stage-4 run reads of a message: who it is from and to, the
-// address it arrived on or was made on, and its conversation.
+// readMessage is what a stage-4 or a stage-6 run reads of a message: who it is from
+// and to, and the address it arrived on or was made on.
 type readMessage struct {
 	ID        string  `json:"id"`
 	From      party   `json:"from"`
@@ -62,6 +62,17 @@ type readMessage struct {
 	CC        []party `json:"cc"`
 	BCC       []party `json:"bcc"`
 	AddressID string  `json:"address_id"`
+
+	// What a stage-6 run reads of a draft besides that: its conversation, subject and
+	// body, and its attachments.
+	ConversationID string `json:"conversation_id"`
+	Subject        string `json:"subject"`
+	Body           string `json:"body"`
+	Attachments    []struct {
+		ID          string `json:"id"`
+		Name        string `json:"name"`
+		Disposition string `json:"disposition"`
+	} `json:"attachments"`
 }
 
 // read runs "messages get" of one message and returns what it says.
