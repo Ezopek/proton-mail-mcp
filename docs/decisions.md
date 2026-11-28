@@ -225,7 +225,12 @@ server never passes `--force`. There is no lock and no numbering in the server
   as `--from=<address id>` (F14), so the backend never works the sender out from
   the `X-Original-To` header, which whoever sent the message may have chosen; a
   message with no `address_id` is an error that asks for `from`. A reply from a plus
-  alias needs an explicit `from`, and the description of `from` says so. No
+  alias needs an explicit `from`, and the description of `from` says so. For
+  `send_message` and `save_draft` the description of `from` says what the backend accepts (any
+  sender address of the account, a connected external one such as Gmail included, or a
+  `name+tag@domain` form of one) and gives no advice on which to choose; a `from` the
+  backend refuses (exit 3, "No address matching … can send mail") is reported as a refused
+  sender address, with the backend's own line. No
   approval step, preview token, permission file or cap was added: the tools still
   send at once (operator decisions of 2026-11-24 above). The save tools of stage 3
   (`save_draft`) return `{"action": "created", "id"}` (errors of `ParseDraftCreated`,

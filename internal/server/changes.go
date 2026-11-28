@@ -92,7 +92,7 @@ type trashInput struct {
 }
 
 type sendInput struct {
-	From        string   `json:"from,omitempty" jsonschema:"sender address of the account, as list_addresses shows it; absent is the primary address"`
+	From        string   `json:"from,omitempty" jsonschema:"sender address of the account: any address list_addresses shows, including a connected external address such as Gmail, or a name+tag@domain form of one of them; absent is the primary address"`
 	To          []string `json:"to,omitempty" jsonschema:"recipient addresses"`
 	CC          []string `json:"cc,omitempty" jsonschema:"copy recipient addresses"`
 	BCC         []string `json:"bcc,omitempty" jsonschema:"blind copy recipient addresses"`

@@ -321,3 +321,26 @@ func TestWhatTheBuildersRefuseNeverStartsTheBackendForDrafts(t *testing.T) {
 		t.Errorf("the backend was started: %v", calls)
 	}
 }
+
+// A from that the account cannot send from is refused by the backend with exit 3,
+// as it does for a message that is not found; the error must name the sender, and
+// still carry the backend's own words.
+func TestASenderTheAccountCannotSendFromIsNamedAsTheProblem(t *testing.T) {
+	const from = "someone@elsewhere.test"
+	create, err := protoncmd.Builder{Profile: "test"}.DraftCreate(protoncmd.SendSpec{From: from, To: []string{"a@example.test"}, Subject: "s", Body: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusal := "Error: No address matching \"" + from + "\" can send mail\n"
+	for _, tool := range []string{"send_message", "save_draft"} {
+		f := fakebackend.New(t, fakebackend.Run{Argv: create.Argv, Stderr: refusal, Exit: 3})
+		args := map[string]any{"from": from, "to": []string{"a@example.test"}, "subject": "s", "body": "b"}
+		wantError(t, connect(t, f, t.TempDir()), tool, args, "refused the sender address", "from", "can send mail (exit 3)", "No address matching \""+from+"\" can send mail")
+		if v := verbs(f.Calls(t)); !slices.Equal(v, []string{"drafts create"}) {
+			t.Errorf("%s started %v", tool, v)
+		}
+		if text, _ := call(t, connect(t, fakebackend.New(t, fakebackend.Run{Argv: create.Argv, Stderr: refusal, Exit: 3}), t.TempDir()), tool, args); strings.Contains(text, "no such message") {
+			t.Errorf("%s: still says no such message: %s", tool, text)
+		}
+	}
+}
