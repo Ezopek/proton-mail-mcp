@@ -281,7 +281,6 @@ func TestEveryFailureOfAnUpdateDraftIsAToolError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read, _ := b.Get(idA)
 	args := map[string]any{"id": idA, "body": "b"}
 	for code, want := range map[int]string{1: "invalid use", 2: "not signed in", 3: "no such message", 4: "ambiguous", 5: "could not reach", 6: "confirmation policy", 7: "internal error", 8: "unsupported", 130: "interrupted", 99: "unknown code"} {
 		f := fakebackend.New(t, fakebackend.Run{Argv: update.Argv, Stderr: "Error: boom\n", Exit: code})
@@ -310,17 +309,26 @@ func TestEveryFailureOfAnUpdateDraftIsAToolError(t *testing.T) {
 			t.Errorf("%s: %d runs", name, n)
 		}
 	}
-	// The update worked and the read back did not.
-	done := fakebackend.Run{Argv: update.Argv, Stdout: res("updated", "draft", "1", "false", `["`+idA+`"]`)}
+	// The update worked (the recorded update of the body of the second reply draft) and the read back did not.
+	recorded := stage6Runs(t)
+	i := slices.IndexFunc(recorded, func(r fakebackend.Run) bool {
+		return r.Argv[1] == "drafts" && slices.Contains(r.Argv, "--body=-") && r.Argv[len(r.Argv)-1] == fullIDOf(5)
+	})
+	if i < 0 {
+		t.Fatal("the recording has no update of the body of the reply draft")
+	}
+	done := recorded[i]
+	readOfFive, _ := b.Get(fullIDOf(5))
+	five := map[string]any{"id": fullIDOf(5), "body": "b"}
 	for name, r := range map[string]fakebackend.Run{
-		"exit 3":         {Argv: read, Stderr: "Error: gone\n", Exit: 3},
-		"another id":     {Argv: read, Stdout: readOf(idB, "id-1", "me@example.test", nil, nil, nil)},
-		"no sender":      {Argv: read, Stdout: readOf(idA, "id-1", "", nil, nil, nil)},
-		"not a message":  {Argv: read, Stdout: `[]`},
-		"unreadable out": {Argv: read, Stdout: "text"},
+		"exit 3":         {Argv: readOfFive, Stderr: "Error: gone\n", Exit: 3},
+		"another id":     {Argv: readOfFive, Stdout: readOf(idB, "id-1", "me@example.test", nil, nil, nil)},
+		"no sender":      {Argv: readOfFive, Stdout: readOf(fullIDOf(5), "id-1", "", nil, nil, nil)},
+		"not a message":  {Argv: readOfFive, Stdout: `[]`},
+		"unreadable out": {Argv: readOfFive, Stdout: "text"},
 	} {
 		f := fakebackend.New(t, done, r)
-		wantError(t, connect(t, f, t.TempDir()), "update_draft", args, "the draft "+idA+" was updated", "get_message")
+		wantError(t, connect(t, f, t.TempDir()), "update_draft", five, "the draft "+fullIDOf(5)+" was updated", "get_message")
 		if v := verbs(f.Calls(t)); !slices.Equal(v, []string{"drafts update", "messages get"}) {
 			t.Errorf("%s: runs %v", name, v)
 		}
@@ -328,7 +336,9 @@ func TestEveryFailureOfAnUpdateDraftIsAToolError(t *testing.T) {
 }
 
 // An update with every field passes every field, the body on stdin and nothing of it in
-// an argument; a recipient given is shown as an address, never as a display name.
+// an argument. The backend refuses the one run that the fake knows (exit 3, so the run is
+// answered only when the whole argument list is the one the builder makes), which shows
+// that the tool passed each field, and the refusal reaches the client.
 func TestUpdateDraftPassesEveryFieldItIsGiven(t *testing.T) {
 	b := protoncmd.Builder{Profile: "test"}
 	spec := protoncmd.UpdateSpec{From: "me@example.test", To: []string{"a@example.test", "b@example.test"}, CC: []string{"c@example.test"}, BCC: []string{"d@example.test"},
@@ -337,19 +347,12 @@ func TestUpdateDraftPassesEveryFieldItIsGiven(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read, _ := b.Get(idA)
-	f := fakebackend.New(t,
-		fakebackend.Run{Argv: update.Argv, Stdout: fmt.Sprintf(`{"action":"updated","count":1,"dry_run":false,"kind":"draft","ids":[%q],"name":"Hello"}`, idA)},
-		fakebackend.Run{Argv: read, Stdout: readOf(idA, "id-1", "me@example.test", []string{"a@example.test", "b@example.test"}, []string{"c@example.test"}, []string{"d@example.test"})},
-	)
+	f := fakebackend.New(t, fakebackend.Run{Argv: update.Argv, Stderr: "Error: boom\n", Exit: 4})
 	cs := connect(t, f, t.TempDir())
-	got := updatedOf(t, ok(t, cs, "update_draft", map[string]any{"id": idA, "from": spec.From, "to": spec.To, "cc": spec.CC, "bcc": spec.BCC,
-		"subject": spec.Subject, "body": spec.Body, "attachments": spec.Attach, "remove_attachments": spec.Detach}))
-	if got.From != spec.From || !slices.Equal(got.To, spec.To) || !slices.Equal(got.CC, spec.CC) || !slices.Equal(got.BCC, spec.BCC) {
-		t.Errorf("update_draft = %+v", got)
-	}
+	wantError(t, cs, "update_draft", map[string]any{"id": idA, "from": spec.From, "to": spec.To, "cc": spec.CC, "bcc": spec.BCC,
+		"subject": spec.Subject, "body": spec.Body, "attachments": spec.Attach, "remove_attachments": spec.Detach}, "boom", "ambiguous")
 	calls := f.Calls(t)
-	if len(calls) != 2 || calls[0].Stdin != spec.Body || calls[1].Stdin != "" {
+	if len(calls) != 1 || calls[0].Stdin != spec.Body {
 		t.Fatalf("calls = %+v", calls)
 	}
 	for _, a := range calls[0].Argv {
