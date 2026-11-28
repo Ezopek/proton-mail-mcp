@@ -41,6 +41,8 @@ type draftResult struct {
 // read is one message read with "messages get".
 type read struct {
 	addresses
+	// Subject is the subject of the message or draft.
+	Subject string
 	// AddressID is the id of the address of the account the message was received
 	// on, or sent from.
 	AddressID string
@@ -64,6 +66,7 @@ func (b *backend) readMessage(ctx context.Context, id string) (read, error) {
 	var m struct {
 		ID        string   `json:"id"`
 		AddressID string   `json:"address_id"`
+		Subject   string   `json:"subject"`
 		From      person   `json:"from"`
 		To        []person `json:"to"`
 		CC        []person `json:"cc"`
@@ -72,7 +75,7 @@ func (b *backend) readMessage(ctx context.Context, id string) (read, error) {
 	if err := json.Unmarshal(raw, &m); err != nil || m.ID != id || m.From.Address == "" {
 		return read{}, fmt.Errorf("proton returned for message %s something that is not that message with a sender", id)
 	}
-	r := read{AddressID: m.AddressID}
+	r := read{AddressID: m.AddressID, Subject: m.Subject}
 	r.From, r.To, r.CC, r.BCC = m.From.Address, []string{}, []string{}, []string{}
 	for _, g := range []struct {
 		from []person
@@ -133,8 +136,8 @@ func (b *backend) sendNow(ctx context.Context, id string) error {
 // sender it passes the address id of the message, read from the message itself:
 // the backend would otherwise work the sender out from the X-Original-To header,
 // which whoever sent the message may have chosen (docs/decisions.md, F14).
-func (b *backend) reply(ctx context.Context, in replyInput) (id string, shown addresses, err error) {
-	spec := protoncmd.ReplySpec{From: in.From, Body: in.Body, Attach: in.Attachments, Everyone: in.All}
+func (b *backend) reply(ctx context.Context, in replyInput, noSignature bool) (id string, shown addresses, err error) {
+	spec := protoncmd.ReplySpec{From: in.From, Body: in.Body, Attach: in.Attachments, Everyone: in.All, NoSignature: noSignature}
 	// What the builder refuses is refused before the message is read.
 	if _, err := b.cmd.ReplyDraft(in.ID, spec); err != nil {
 		return "", addresses{}, err
@@ -162,8 +165,8 @@ func (b *backend) reply(ctx context.Context, in replyInput) (id string, shown ad
 	return id, shown, err
 }
 
-func (b *backend) saveReplyDraft(ctx context.Context, _ *mcp.CallToolRequest, in replyInput) (*mcp.CallToolResult, any, error) {
-	id, shown, err := b.reply(ctx, in)
+func (b *backend) saveReplyDraft(ctx context.Context, _ *mcp.CallToolRequest, in saveReplyInput) (*mcp.CallToolResult, any, error) {
+	id, shown, err := b.reply(ctx, in.replyInput, in.NoSignature)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -171,7 +174,7 @@ func (b *backend) saveReplyDraft(ctx context.Context, _ *mcp.CallToolRequest, in
 }
 
 func (b *backend) replyToMessage(ctx context.Context, _ *mcp.CallToolRequest, in replyInput) (*mcp.CallToolResult, any, error) {
-	id, shown, err := b.reply(ctx, in)
+	id, shown, err := b.reply(ctx, in, false)
 	if err != nil {
 		return nil, nil, err
 	}
