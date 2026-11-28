@@ -907,6 +907,23 @@ read that must stop the run (a reply draft outside its thread or to someone outs
 account, a signature that is there or is not, a recipient list that was added to, an
 attachment that stayed or did not arrive).
 
+The `update_draft` tool and the `no_signature` option (2026-11-28, the same gremlins v0.6.0 and
+flags, Go 1.27.4, the release archive checked by SHA-256 as above). Nothing in `internal/protoncmd`
+changed, so its run above (stage 6) stands. `internal/protonerr` (`ParseDraftUpdated`): 39
+killed, 0 lived, 0 not covered, 0 timed out, test efficacy 100.00%, mutator coverage 100.00%.
+The server's tool code limited to `drafts.go` and `send.go` (`-E 'server\.go$' -E
+'download\.go$' -E 'changes\.go$' -E 'filters\.go$'`): 37 killed, 0 lived, 0 not covered, 0 timed
+out, 100.00% and 100.00%. Gremlins does not mutate struct fields, string literals or
+annotations, so eleven mutants were made by hand and each fails a test: `NoSignature` left out
+of `save_draft` and of the reply draft, passed by `reply_to_message`, `RemoveAttachments`, `Attachments` and
+`From` left out of the update, the destructive hint of `update_draft` turned off, its open-world
+hint turned on, the subject and the addresses left out of its answer, the id of the result not
+compared with the draft's, and the result of a save (`saved`) accepted for an update. The thread
+of a reply draft after a body-only update is not shown by the tool test: the recording keys a
+read by its argument list, so the one read of the second reply draft is the later one, after
+the subject was changed; the test shows that the update passes the body and nothing that could
+move the draft, and the thread itself is the recording's own check (F15).
+
 Stage 5 (2026-11-28, the same gremlins v0.6.0, Go 1.27.4) on the filter commands and the
 filter tools:
 
