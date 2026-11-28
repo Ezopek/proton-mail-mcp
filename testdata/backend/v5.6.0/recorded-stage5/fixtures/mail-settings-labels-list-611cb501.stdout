@@ -1,0 +1,13 @@
+{
+  "count": 1,
+  "labels": [
+    {
+      "id": "id-3",
+      "name": "name-2",
+      "color": "#8080FF",
+      "type": 1,
+      "path": "name-2"
+    }
+  ],
+  "total": 1
+}
