@@ -346,6 +346,20 @@ func TestDraftUpdatePassesOnlyTheFieldsItIsGiven(t *testing.T) {
 	}
 }
 
+// Two lists that are given are a change, whichever two they are: the check that an
+// update names something adds the lengths of the five lists up.
+func TestDraftUpdateWithAnyTwoListsIsAChange(t *testing.T) {
+	one := []string{"x"}
+	for name, u := range map[string]UpdateSpec{
+		"to and cc": {To: one, CC: one}, "cc and bcc": {CC: one, BCC: one}, "bcc and attach": {BCC: one, Attach: one},
+		"attach and detach": {Attach: one, Detach: one}, "to and detach": {To: one, Detach: one}, "every list": {To: one, CC: one, BCC: one, Attach: one, Detach: one},
+	} {
+		if got, err := (Builder{}).DraftUpdate(id1, u); err != nil || got.Argv == nil {
+			t.Errorf("%s: %q, %v", name, got.Argv, err)
+		}
+	}
+}
+
 // NoSignature alone is not a change: the pinned backend ignores it on an update, so an
 // update that names nothing else would do nothing, and is refused like any other.
 func TestDraftUpdateRefusesWhatChangesNothingOrCannotMean(t *testing.T) {
