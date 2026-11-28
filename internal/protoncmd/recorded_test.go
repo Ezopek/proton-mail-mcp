@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -95,5 +96,30 @@ func TestTheRecordedHelpIsExactlyTheCommandMapPlusTheRootAndTheVersion(t *testin
 	}
 	for n := range want {
 		t.Errorf("%s is not recorded", n)
+	}
+}
+
+// --no-signature is on the recorded help of the two commands that save a draft with
+// it, as well as on that of drafts update, which the check above covers.
+func TestNoSignatureIsInTheRecordedHelpOfTheTwoDraftSaves(t *testing.T) {
+	b := Builder{Profile: "p"}
+	create, err := b.DraftCreate(SendSpec{To: []string{"a@example.test"}, Subject: "s", Body: "b", NoSignature: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply, err := b.ReplyDraft(refID, ReplySpec{Body: "b", NoSignature: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[Name]Command{DraftsCreate: create, MessagesReplyDraft: reply} {
+		help := recorded(t, strings.Join(Paths()[name], ".")+".txt")
+		if !slices.Contains(Flags(c.Argv), "--no-signature") {
+			t.Errorf("%s: no --no-signature in %q", name, c.Argv)
+		}
+		for _, f := range Flags(c.Argv) {
+			if !hasFlag(help, f) && !hasFlag(recorded(t, "root.txt"), f) {
+				t.Errorf("%s: %s is in neither the help of the command nor the global flags", name, f)
+			}
+		}
 	}
 }
