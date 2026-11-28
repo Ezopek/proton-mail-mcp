@@ -130,6 +130,48 @@ server never passes `--force`. There is no lock and no numbering in the server
   is. Sending a draft has no gate of the server either, by the same decision.
   Message and draft ids are the full ids earlier tools returned: the builders refuse
   anything else (F4) before the backend is started.
+  Stage 5 adds eight (in `internal/server/filters.go`), all for the account's
+  filters and none for a script: `list_filters`, `get_filter` (id), `create_filter`
+  (name, match, conditions, into, labels, mark_read, star), `update_filter` (id, name
+  and the same rule), `enable_filters`, `disable_filters` and `reorder_filters` (ids)
+  and `apply_filters` (ids). Each maps to one backend command built by
+  `internal/protoncmd` (`settings filters list|get|create|update|enable|disable|reorder|apply`).
+  There is no tool that deletes a filter, none that takes a script, and no builder
+  that could start `filters delete`, `--sieve`, `--disabled` or `--yes`; a test
+  starts every filter tool with values that spell those and checks every argument
+  that reaches the backend. The conditions are an array of objects (field, not,
+  comparator, value) and the match is `all` or `any`: a structured rule, never a
+  free-form string. `create_filter`, `update_filter`, `enable_filters`,
+  `disable_filters`, `reorder_filters` and `apply_filters` are annotated destructive
+  (a hint, as for the change tools), the two reads are read-only. Their descriptions
+  say that a filter acts on all future incoming mail and that a filter that moves
+  mail to the trash or to spam can hide mail or lose it, and that `update_filter`
+  replaces the whole rule (the backend clears the actions that are not given
+  again and goes back to `all`, and with no conditions it drops the actions and
+  changes only the name, so the builder never sends an update without them).
+  **The folder and the label are resolved like those of the change tools:** a name or
+  an id of the account's own wins, `inbox`, `archive`, `spam` and `trash` are the
+  only built-in names, and any other name (`Updates`, `Starred`, a name nobody has) is
+  refused before a filter command runs, as is a name two of the account's labels
+  share. Unlike a message move, the backend takes the folder and the label **by
+  name**, not by id (`--into` and `--label` write the name into the filter's script as
+  given and look nothing up; read in `internal/cli/mail/settings_filters.go` and
+  `internal/service/mail/filterrules.go` of the pinned `v5.6.0`), so the server passes
+  the name of the folder or label it found. For `--into` the backend accepts
+  `archive`, `inbox`, `spam` and `trash` as plain words and does not map them to
+  anything: its completion lists them in lower case and its help and live tests use
+  `Archive`, so the server passes `Inbox`, `Archive`, `Spam` and `Trash`. That `Inbox`,
+  `Spam` and `Trash` are taken in that spelling is not confirmed against the live
+  service (the recording used an own folder and an own label); an own folder is
+  passed by its name as the account's list shows it. `get_filter` returns what the
+  backend printed, which includes the filter's script (`sieve`) for reading; nothing
+  takes it back. The result of `create_filter` and `update_filter` is `{"action",
+  "id","name"}`, and it is an error unless the backend reports exactly the one filter
+  (for an update, the one asked for); the three that name several filters report as a
+  change tool does, with "filters" in place of "messages"; `apply_filters` returns
+  `{"action","count","name"}` and is an error when the count is not the number of
+  distinct ids asked for (it prints no ids, and runs in the background, so a count
+  says the run was started).
 - **What a change tool returns.** `{"action","requested","changed","changed_ids",
   "not_changed_ids","complete","warning"}`: `changed` is the backend's own count,
   `changed_ids` the ids it named that were asked for, `not_changed_ids` the asked
@@ -468,16 +510,21 @@ send and reply go through a draft); the recorder still does. Three are stage 3: 
 `messages send`; `DraftCreate`), `messages reply --draft=true` (the flags of
 `messages reply` and `--draft=true`; `ReplyDraft`, a name of its own with the path of
 `reply`, as the text read of a message has the path of `get`) and `drafts send` (the
-draft after `--` and no flag of its own; `DraftSend`). The flag names are the ones in the recorded help of the
+draft after `--` and no flag of its own; `DraftSend`). Eight are stage 5, the filters:
+`settings filters list`, `get`, `create`, `update` (`--name`, `--match=`, one `--if=`
+per condition as `FIELD [not] COMPARATOR VALUE`, `--into=`, `--label=`,
+`--mark-read=true`, `--star=true`), `enable`, `disable`, `reorder` and `apply`
+(the filters after `--`). There is no `filters delete`, no `--sieve`, no `--disabled`,
+and no `apply` without a filter named. The flag names are the ones in the recorded help of the
 pinned binary, and a test checks every flag a builder emits against it. There is
 no way to name any other command: nothing in the map deletes, empties, lists or
 deletes or lists a draft (`drafts delete` and `list` are not in it; `drafts
 update` is, since stage 6), forwards,
 stars, answers an invitation, marks a message phishing or legitimate, or changes a
-setting other than by the three lists. The map-exclusion test allows exactly `drafts
+setting other than by the three lists and the filters. The map-exclusion test allows exactly `drafts
 create`, `drafts send` and `drafts update` among the `drafts` commands and `create` nowhere else, and
 fails for `drafts delete`, any other `drafts` command, a `delete` or `empty`, or a
-`settings` command other than the three lists; a second test runs the same check on
+`settings` command other than the three lists and the eight filter commands; a second test runs the same check on
 synthetic maps that hold each of them and needs it to fail. Every flag value is `--flag=value`, every positional value follows
 `--`, and there is no shell. Every `messages get` has `--dry-run=true` (it would
 otherwise record an answer to an invitation in the user's calendar); `--dry-run`
