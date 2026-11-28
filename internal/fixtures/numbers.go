@@ -40,7 +40,7 @@ const (
 var numRules = func() map[string]numRule {
 	m := map[string]numRule{"time": ruleClock, "expires": ruleClock, "size": ruleSize, "total": ruleTotal, "hasmore": ruleHasMore}
 	for _, k := range []string{"count", "page", "pagesize", "limited", "skipped", "unread", "numattachments", "type", "status",
-		"order", "send", "receive", "linkscleaned"} {
+		"order", "send", "receive", "linkscleaned", "version"} {
 		m[k] = ruleKeep
 	}
 	// The flags in Proton's raw map of a sender or a recipient.
