@@ -42,9 +42,11 @@ func secondAddress(acct account, first string) string {
 // In order: the profile's addresses; the parent. A reply draft to the parent, read
 // at once and stopped on unless it is to the profile's own addresses and from the
 // address of the parent; a second reply draft from the address id of the parent, made with the option that
-// leaves the signature out (the shape differs, so that both are recorded); its update (a new body and a new subject)
-// and its read, which must show the same conversation as the parent's, the new
-// subject, and the recipients of the first reply draft. A draft made with the option
+// leaves the signature out (the shape differs, so that both are recorded); its update
+// of the body alone and its read, which must show the same conversation as the
+// parent's, the same subject, and the recipients of the first reply draft; then its
+// update of the subject alone and its read, after which the run says whether the draft
+// is still in the conversation and goes on whatever the answer is. A draft made with the option
 // that leaves the signature out, and read; a draft made without it, and read, which
 // must hold more than the first (the signature) or the run stops: with no signature
 // to leave out the recording would show nothing. A draft to an own address whose
@@ -117,7 +119,8 @@ func (r *recorder) stageSix(ctx context.Context) error {
 		}
 	}
 	updates := map[string]protoncmd.UpdateSpec{
-		"the reply":      {Body: editedBody, Subject: editedSubject},
+		"the body":       {Body: editedBody},
+		"the subject":    {Subject: editedSubject},
 		"the recipients": {To: []string{second}},
 		"the attachment": {Attach: []string{attachment}},
 		"the detach":     {Detach: []string{attachmentName}},
@@ -144,30 +147,48 @@ func (r *recorder) stageSix(ctx context.Context) error {
 		return errors.New("the reply draft is not in the conversation of the message it answers; nothing more was made")
 	}
 
-	// The second, and the update of its body and subject.
+	// The second, and the update of its body alone.
 	d2, err := r.madeDraft(ctx, replyTwo, protonerr.ParseDraftSaved)
 	if err != nil {
 		return err
 	}
-	if err := r.updateDraft(ctx, d2, updates["the reply"]); err != nil {
+	if err := r.updateDraft(ctx, d2, updates["the body"]); err != nil {
 		return err
 	}
 	read2, err := r.readMessage(ctx, d2)
 	if err != nil {
 		return err
 	}
-	if err := checkReply("the reply draft after its update", read2, parentEmail, acct); err != nil {
+	if err := checkReply("the reply draft after the update of its body", read2, parentEmail, acct); err != nil {
 		return err
 	}
 	if read2.ConversationID != parent.ConversationID {
-		return errors.New("the reply draft is no longer in the conversation of the message it answers after its update; nothing more was made")
+		return errors.New("the reply draft is no longer in the conversation of the message it answers after the update of its body; nothing more was made")
 	}
-	if read2.Subject != editedSubject {
-		return errors.New("the update of the reply draft did not change its subject; nothing more was made")
+	if read2.Subject != read1.Subject {
+		return errors.New("the update of the body of the reply draft changed its subject; nothing more was made")
 	}
 	if !sameAddresses(read2.recipients(), read1.recipients()...) {
-		return errors.New("the update of the reply draft changed its recipients; nothing more was made")
+		return errors.New("the update of the body of the reply draft changed its recipients; nothing more was made")
 	}
+
+	// Then the update of its subject alone. Whether the draft stays in the thread is
+	// reported, not required: the run goes on either way.
+	if err := r.updateDraft(ctx, d2, updates["the subject"]); err != nil {
+		return err
+	}
+	read3, err := r.readMessage(ctx, d2)
+	if err != nil {
+		return err
+	}
+	if read3.Subject != editedSubject {
+		return errors.New("the update of the subject of the reply draft did not change its subject; nothing more was made")
+	}
+	still := "no"
+	if read3.ConversationID == parent.ConversationID {
+		still = "yes"
+	}
+	_, _ = fmt.Fprintf(r.cfg.Progress, "still in the thread: %s\n", still)
 
 	// The option that leaves the signature out: a draft without it holds more than the
 	// draft with it, the signature.

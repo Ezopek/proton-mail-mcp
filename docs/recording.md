@@ -728,23 +728,30 @@ go run ./tools/fixturerecord --stage6 --parent ID --out recorded-stage6 NAME
 3. **Saves a second reply draft** to it, from the address id of the message and with
    `--no-signature` (so the live recording holds that option on a reply draft; the run
    does not read its body, which step 4 replaces).
-4. **Updates the second reply draft** (`drafts update`): a new body and a new subject.
+4. **Updates the second reply draft's body alone** (`drafts update`, subject not passed).
    The result must name that very draft: an update keeps the id.
 5. **Reads it back** and stops unless it is still in the message's conversation, has the
-   new subject, and has the recipients of the first reply draft, no more and no fewer.
-6. **Saves a draft with `--no-signature`**, to the account's own address, and reads it
+   subject it had, and has the recipients of the first reply draft, no more and no fewer.
+6. **Updates the same draft's subject alone** (`drafts update`, body not passed; the new
+   subject is `<token> reply, edited`, with no `Re: ` and no likeness to the message's
+   subject).
+7. **Reads it back** and stops only if the subject is not the new one. It does **not** stop
+   when the draft has left the message's conversation: it prints one line, `still in the
+   thread: yes` or `still in the thread: no`, and goes on. That line is the answer to
+   whether a change of subject takes a reply draft out of its thread.
+8. **Saves a draft with `--no-signature`**, to the account's own address, and reads it
    back: its body must be exactly the text that was given.
-7. **Saves a draft without it**, and reads it back: its body must hold the same text and
+9. **Saves a draft without it**, and reads it back: its body must hold the same text and
    more (the signature), or the run stops.
-8. **Saves a draft** (with `--no-signature`), **updates its recipient list** to the other own
-   address, and reads it back: the list must be that one address and nothing else. The
-   backend replaces the list; it does not add to it.
-9. **Saves a draft** (with `--no-signature`), **adds an attachment by update**
-   (`--attach`), and reads it back: exactly that attachment.
-10. **Saves a draft with an attachment**, **removes the attachment by update** (`--detach`,
+10. **Saves a draft** (with `--no-signature`), **updates its recipient list** to the other own
+    address, and reads it back: the list must be that one address and nothing else. The
+    backend replaces the list; it does not add to it.
+11. **Saves a draft** (with `--no-signature`), **adds an attachment by update**
+    (`--attach`), and reads it back: exactly that attachment.
+12. **Saves a draft with an attachment**, **removes the attachment by update** (`--detach`,
     by the file's name), and reads it back: no attachment.
 
-That is twenty runs of the backend in all, every one built by `internal/protoncmd`. A draft
+That is twenty-two runs of the backend in all, every one built by `internal/protoncmd`. A draft
 is only ever named by the id its own run printed. The run has no send, no `drafts delete`,
 no `drafts list`, no `--yes`, and no reply that is not a draft; a test checks the run list.
 The recipients of a draft are the account's own addresses (or its `+tag` form) in every
@@ -765,8 +772,13 @@ want the account as it was. With `<token>` the subject it printed:
 - The line before `recorded N runs`: `left in Drafts: ...`, and in the mail app the drafts
   it names. The updated reply draft should show the new text **and no quoted original**: `--body`
   replaces the whole body, quote included (F15 in [decisions.md](decisions.md)); say what
-  you see. It is still
-  threaded under the message it answers.
+  you see.
+- The line `still in the thread: yes|no`, printed after the update of the subject: read
+  it out as it is. It says whether the reply draft is still in the conversation of the
+  message it answers after a subject with no `Re: ` and no likeness to that message's
+  subject. Check it in the mail app too: `no` when the reply draft with the subject
+  `<token> reply, edited` is on its own, outside the message's conversation, `yes` when it
+  is still under that message.
 - `<token> no signature` has no signature and `<token> signature` has one; `<token>
   recipients` is to the second address only; `<token> attach` has one attachment and
   `<token> detach` none.
@@ -785,7 +797,8 @@ was sent, and none of them is to an address that is not the account's own, but f
 draft that failed its check in step 2, which is only a draft). Look in Drafts for subjects
 that start with the token the run printed and delete them. A read that does not show what was
 asked for (the draft that should have no signature has one, a recipient list that was added
-to, an attachment that is still there, a reply draft that left its thread) stops the run
+to, an attachment that is still there, a reply draft that left its thread after the update
+of its body) stops the run
 with a message that says which and says that nothing more was made: hand the output over
 and say what it said, and do not run again to get another answer. A run that stops with
 "holds no signature" means the address has none: set one and run again; the two drafts it
@@ -794,8 +807,10 @@ made are left.
 ### What it writes
 
 `recorded-stage6/fixtures`, as in the other runs: the same scrubber and leak lint. There are
-twenty entries: a fixture is keyed by its argument list, and no two of the runs have one in
-common, so each read of a draft and each update is one. The result of an update is
+twenty-one entries for twenty-two runs: a fixture is keyed by its argument list, and the
+two reads of the second reply draft (after the update of its body and after the update of its
+subject) have the same one, so they are one entry, the last; no other two runs have one in
+common, so every other read of a draft and every update is one. The result of an update is
 `{"action":"updated","count":1,"dry_run":false,"ids":[<the draft's id>],"kind":"draft","name":<subject>}`;
 a read is a `messages get` as in stage 3. The updates are keyed by the draft's id as a placeholder,
 and the file name of an attachment under `--detach` is a placeholder (`name-N`), the same one

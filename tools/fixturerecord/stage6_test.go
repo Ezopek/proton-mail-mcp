@@ -38,8 +38,10 @@ const (
 	sixReply1
 	sixGet1
 	sixReply2
-	sixUpdate2
-	sixGet2
+	sixUpdateBody
+	sixGetBody
+	sixUpdateSubject
+	sixGetSubject
 	sixCreateNoSig
 	sixGetNoSig
 	sixCreateSig
@@ -104,41 +106,73 @@ func stageSixRuns(t *testing.T, b protoncmd.Builder, tmp, second string) []fakeb
 	}
 	own := []string{person}
 	return []fakebackend.Run{
-		sixAddresses:    {Argv: b.Addresses(), Stdout: addressList},
-		sixParent:       {Argv: get(parent4), Stdout: fourMessage(parent4, external, own, nil, nil, m2)},
-		sixReply1:       {Argv: reply1.Argv, Stdout: draftResult("saved", "Re: "+subject, reply1D)},
-		sixGet1:         {Argv: get(reply1D), Stdout: sixDraft(reply1D, thread, "Re: "+subject, replyBody+"\n\n> quoted", own)},
-		sixReply2:       {Argv: reply2.Argv, Stdout: draftResult("saved", "Re: "+subject, reply2D)},
-		sixUpdate2:      {Argv: update(reply2D, protoncmd.UpdateSpec{Body: editedBody, Subject: editedSubject}), Stdout: updatedResult(reply2D)},
-		sixGet2:         {Argv: get(reply2D), Stdout: sixDraft(reply2D, thread, editedSubject, editedBody, own)},
-		sixCreateNoSig:  {Argv: create("no signature", true), Stdout: draftResult("created", subject+" no signature", noSigD)},
-		sixGetNoSig:     {Argv: get(noSigD), Stdout: sixDraft(noSigD, "c1", subject+" no signature", draftBody, own)},
-		sixCreateSig:    {Argv: create("signature", false), Stdout: draftResult("created", subject+" signature", sigD)},
-		sixGetSig:       {Argv: get(sigD), Stdout: sixDraft(sigD, "c2", subject+" signature", draftBody+signatureText, own)},
-		sixCreateRecip:  {Argv: create("recipients", true), Stdout: draftResult("created", subject+" recipients", recipD)},
-		sixUpdateRecip:  {Argv: update(recipD, protoncmd.UpdateSpec{To: []string{second}}), Stdout: updatedResult(recipD)},
-		sixGetRecip:     {Argv: get(recipD), Stdout: sixDraft(recipD, "c3", subject+" recipients", draftBody, []string{second})},
-		sixCreateAttach: {Argv: create("attach", true), Stdout: draftResult("created", subject+" attach", attachD)},
-		sixUpdateAttach: {Argv: update(attachD, protoncmd.UpdateSpec{Attach: []string{attach}}), Stdout: updatedResult(attachD)},
-		sixGetAttach:    {Argv: get(attachD), Stdout: sixDraft(attachD, "c4", subject+" attach", draftBody, own, attachmentName)},
-		sixCreateDetach: {Argv: create("detach", true, attach), Stdout: draftResult("created", subject+" detach", detachD)},
-		sixUpdateDetach: {Argv: update(detachD, protoncmd.UpdateSpec{Detach: []string{attachmentName}}), Stdout: updatedResult(detachD)},
-		sixGetDetach:    {Argv: get(detachD), Stdout: sixDraft(detachD, "c5", subject+" detach", draftBody, own)},
+		sixAddresses:     {Argv: b.Addresses(), Stdout: addressList},
+		sixParent:        {Argv: get(parent4), Stdout: fourMessage(parent4, external, own, nil, nil, m2)},
+		sixReply1:        {Argv: reply1.Argv, Stdout: draftResult("saved", "Re: "+subject, reply1D)},
+		sixGet1:          {Argv: get(reply1D), Stdout: sixDraft(reply1D, thread, "Re: "+subject, replyBody+"\n\n> quoted", own)},
+		sixReply2:        {Argv: reply2.Argv, Stdout: draftResult("saved", "Re: "+subject, reply2D)},
+		sixUpdateBody:    {Argv: update(reply2D, protoncmd.UpdateSpec{Body: editedBody}), Stdout: updatedResult(reply2D)},
+		sixGetBody:       {Argv: get(reply2D), Stdout: sixDraft(reply2D, thread, "Re: "+subject, editedBody, own)},
+		sixUpdateSubject: {Argv: update(reply2D, protoncmd.UpdateSpec{Subject: editedSubject}), Stdout: updatedResult(reply2D)},
+		sixGetSubject:    {Argv: get(reply2D), Stdout: sixDraft(reply2D, thread, editedSubject, editedBody, own)},
+		sixCreateNoSig:   {Argv: create("no signature", true), Stdout: draftResult("created", subject+" no signature", noSigD)},
+		sixGetNoSig:      {Argv: get(noSigD), Stdout: sixDraft(noSigD, "c1", subject+" no signature", draftBody, own)},
+		sixCreateSig:     {Argv: create("signature", false), Stdout: draftResult("created", subject+" signature", sigD)},
+		sixGetSig:        {Argv: get(sigD), Stdout: sixDraft(sigD, "c2", subject+" signature", draftBody+signatureText, own)},
+		sixCreateRecip:   {Argv: create("recipients", true), Stdout: draftResult("created", subject+" recipients", recipD)},
+		sixUpdateRecip:   {Argv: update(recipD, protoncmd.UpdateSpec{To: []string{second}}), Stdout: updatedResult(recipD)},
+		sixGetRecip:      {Argv: get(recipD), Stdout: sixDraft(recipD, "c3", subject+" recipients", draftBody, []string{second})},
+		sixCreateAttach:  {Argv: create("attach", true), Stdout: draftResult("created", subject+" attach", attachD)},
+		sixUpdateAttach:  {Argv: update(attachD, protoncmd.UpdateSpec{Attach: []string{attach}}), Stdout: updatedResult(attachD)},
+		sixGetAttach:     {Argv: get(attachD), Stdout: sixDraft(attachD, "c4", subject+" attach", draftBody, own, attachmentName)},
+		sixCreateDetach:  {Argv: create("detach", true, attach), Stdout: draftResult("created", subject+" detach", detachD)},
+		sixUpdateDetach:  {Argv: update(detachD, protoncmd.UpdateSpec{Detach: []string{attachmentName}}), Stdout: updatedResult(detachD)},
+		sixGetDetach:     {Argv: get(detachD), Stdout: sixDraft(detachD, "c5", subject+" detach", draftBody, own)},
 	}
 }
 
-func stageSixConfig(f *fakebackend.Fake, tmp, out string, progress *bytes.Buffer) Config {
-	cfg := Config{Backend: f.Exe, Profile: "test-profile", Stage6: true, Parent: parent4, Out: out, TempDir: tmp, Rand: strings.NewReader(nonceBytes)}
-	if progress != nil {
-		cfg.Progress = progress
+// sixFake is a fake backend that answers the second read of the reply draft (after the
+// update of its subject) differently from the first (after the update of its body):
+// the two reads have one argument list, and a fake keeps one answer for one. It
+// swaps its answers when the second "drafts update" has run, which it sees in the
+// progress it is given.
+type sixFake struct {
+	*fakebackend.Fake
+	t       *testing.T
+	second  []fakebackend.Run
+	updates int
+	buf     *bytes.Buffer
+}
+
+// newSixFake serves runs, of which sixGetBody answers until the second update and
+// sixGetSubject after it.
+func newSixFake(t *testing.T, runs []fakebackend.Run) *sixFake {
+	t.Helper()
+	without := func(i int) []fakebackend.Run { return slices.Delete(slices.Clone(runs), i, i+1) }
+	return &sixFake{Fake: fakebackend.New(t, without(sixGetSubject)...), t: t, second: without(sixGetBody)}
+}
+
+func (s *sixFake) Write(p []byte) (int, error) {
+	if s.buf != nil {
+		_, _ = s.buf.Write(p)
 	}
-	return cfg
+	if bytes.HasPrefix(p, []byte("ran mail drafts update")) {
+		if s.updates++; s.updates == 2 {
+			s.Answer(s.t, s.second...)
+		}
+	}
+	return len(p), nil
+}
+
+func stageSixConfig(f *sixFake, tmp, out string, progress *bytes.Buffer) Config {
+	f.buf = progress
+	return Config{Backend: f.Exe, Profile: "test-profile", Stage6: true, Parent: parent4, Out: out, TempDir: tmp, Rand: strings.NewReader(nonceBytes), Progress: f}
 }
 
 func TestStageSixMakesAndChangesDraftsAndReadsEachBackAndSendsNothing(t *testing.T) {
 	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
 	b := protoncmd.Builder{Profile: "test-profile"}
-	f := fakebackend.New(t, stageSixRuns(t, b, tmp, plusOwn)...)
+	f := newSixFake(t, stageSixRuns(t, b, tmp, plusOwn))
 	var progress bytes.Buffer
 	if err := Run(context.Background(), stageSixConfig(f, tmp, out, &progress)); err != nil {
 		t.Fatal(err)
@@ -175,7 +209,7 @@ func TestStageSixMakesAndChangesDraftsAndReadsEachBackAndSendsNothing(t *testing
 			}
 		}
 	}
-	want := []string{"mail settings addresses list", "mail messages get", "mail messages reply", "mail messages get", "mail messages reply", "mail drafts update", "mail messages get",
+	want := []string{"mail settings addresses list", "mail messages get", "mail messages reply", "mail messages get", "mail messages reply", "mail drafts update", "mail messages get", "mail drafts update", "mail messages get",
 		"mail drafts create", "mail messages get", "mail drafts create", "mail messages get",
 		"mail drafts create", "mail drafts update", "mail messages get", "mail drafts create", "mail drafts update", "mail messages get",
 		"mail drafts create", "mail drafts update", "mail messages get"}
@@ -184,7 +218,7 @@ func TestStageSixMakesAndChangesDraftsAndReadsEachBackAndSendsNothing(t *testing
 	}
 	last := func(i int) string { return calls[i].Argv[len(calls[i].Argv)-1] }
 	// Each update is of the draft the run before it made, and is read back after.
-	for _, u := range [][3]int{{sixReply2, sixUpdate2, sixGet2}, {sixCreateRecip, sixUpdateRecip, sixGetRecip}, {sixCreateAttach, sixUpdateAttach, sixGetAttach}, {sixCreateDetach, sixUpdateDetach, sixGetDetach}} {
+	for _, u := range [][3]int{{sixReply2, sixUpdateBody, sixGetBody}, {sixReply2, sixUpdateSubject, sixGetSubject}, {sixCreateRecip, sixUpdateRecip, sixGetRecip}, {sixCreateAttach, sixUpdateAttach, sixGetAttach}, {sixCreateDetach, sixUpdateDetach, sixGetDetach}} {
 		if last(u[1]) != last(u[2]) {
 			t.Errorf("the update (run %d) and its read (run %d) are of different drafts", u[1], u[2])
 		}
@@ -196,8 +230,13 @@ func TestStageSixMakesAndChangesDraftsAndReadsEachBackAndSendsNothing(t *testing
 		}
 	}
 	// The updates carry what they were asked for and no more; only the one with a body has standard input.
-	if c := calls[sixUpdate2]; c.Stdin != editedBody || !slices.Contains(c.Argv, "--body=-") || !slices.Contains(c.Argv, "--html=false") || !slices.Contains(c.Argv, "--subject="+editedSubject) {
-		t.Errorf("update of the reply draft: %q, stdin %q", c.Argv, c.Stdin)
+	if c := calls[sixUpdateBody]; c.Stdin != editedBody || !slices.Contains(c.Argv, "--body=-") || !slices.Contains(c.Argv, "--html=false") ||
+		slices.ContainsFunc(c.Argv, func(a string) bool { return strings.HasPrefix(a, "--subject") }) {
+		t.Errorf("update of the body of the reply draft: %q, stdin %q", c.Argv, c.Stdin)
+	}
+	if c := calls[sixUpdateSubject]; c.Stdin != "" || !slices.Contains(c.Argv, "--subject="+editedSubject) ||
+		slices.ContainsFunc(c.Argv, func(a string) bool { return strings.HasPrefix(a, "--body") || strings.HasPrefix(a, "--html") }) {
+		t.Errorf("update of the subject of the reply draft: %q, stdin %q", c.Argv, c.Stdin)
 	}
 	for _, i := range []int{sixUpdateRecip, sixUpdateAttach, sixUpdateDetach} {
 		if calls[i].Stdin != "" || slices.ContainsFunc(calls[i].Argv, func(a string) bool {
@@ -213,7 +252,7 @@ func TestStageSixMakesAndChangesDraftsAndReadsEachBackAndSendsNothing(t *testing
 		t.Errorf("the temporary directory holds %v", entries)
 	}
 	if !strings.Contains(progress.String(), `the messages of this run have the subject "`+subject+`"`) || !strings.Contains(progress.String(), "leak lint is clean") ||
-		!strings.Contains(progress.String(), "left in Drafts") {
+		!strings.Contains(progress.String(), "left in Drafts") || strings.Count(progress.String(), "still in the thread: yes\n") != 1 {
 		t.Errorf("progress: %q", progress.String())
 	}
 
@@ -229,18 +268,18 @@ func TestStageSixMakesAndChangesDraftsAndReadsEachBackAndSendsNothing(t *testing
 		t.Errorf("the output fails the leak lint: %v %v", findings, err)
 	}
 	loaded, err := fixtures.Load(set)
-	if err != nil || len(loaded.Entries()) != sixCount {
+	if err != nil || len(loaded.Entries()) != sixCount-1 { // both reads of the reply draft have one argument list
 		t.Fatalf("the output holds %d entries, %v", len(loaded.Entries()), err)
 	}
-	// The three updates of one field each and the one of the reply are in the set, as
-	// argument lists with the flag of the field.
+	// The updates of one field each, the body and the subject of the reply among them, are
+	// in the set, as argument lists with the flag of the field.
 	var updates [][]string
 	for _, e := range loaded.Entries() {
 		if slices.Contains(e, "update") {
 			updates = append(updates, e)
 		}
 	}
-	if len(updates) != 4 {
+	if len(updates) != 5 {
 		t.Fatalf("%d updates were recorded", len(updates))
 	}
 	var detaches int
@@ -262,7 +301,7 @@ func TestStageSixReplacesTheRecipientsWithAnotherOwnAddressWhenThereIsOne(t *tes
 	two := strings.Replace(addressList, `],"count":1,"total":1}`, `,{"id":"`+otherAddr+`","email":"`+otherOwn+`","status":1,"send":1,"receive":1}],"count":2,"total":2}`, 1)
 	runs := stageSixRuns(t, b, tmp, otherOwn)
 	runs[sixAddresses].Stdout = two
-	f := fakebackend.New(t, runs...)
+	f := newSixFake(t, runs)
 	// The first address that can send is the one the drafts are to.
 	if err := Run(context.Background(), stageSixConfig(f, tmp, out, nil)); err != nil {
 		t.Fatal(err)
@@ -282,34 +321,35 @@ func TestStageSixStopsAtWhatTheReadsDoNotShow(t *testing.T) {
 		answer string
 		want   string
 	}{
-		"a reply draft to the sender of the parent":     {sixGet1, sixDraft(reply1D, thread, "Re: "+subject, "x", []string{external}), "not one of the profile's own"},
-		"a reply draft with no recipient":               {sixGet1, sixDraft(reply1D, thread, "Re: "+subject, "x", nil), "no recipient"},
-		"a reply draft from another address":            {sixGet1, strings.Replace(sixDraft(reply1D, thread, "Re: "+subject, "x", own), `"Address":"`+person+`","Name"`, `"Address":"`+otherOwn+`","Name"`, 1), "not from the address"},
-		"a reply draft in another thread":               {sixGet1, sixDraft(reply1D, thread2, "Re: "+subject, "x", own), "not in the conversation"},
-		"a reply draft with no conversation":            {sixGet1, sixDraft(reply1D, "", "Re: "+subject, "x", own), "not in the conversation"},
-		"an updated reply draft that left the thread":   {sixGet2, sixDraft(reply2D, thread2, editedSubject, editedBody, own), "no longer in the conversation"},
-		"an updated reply draft with the old subject":   {sixGet2, sixDraft(reply2D, thread, "Re: "+subject, editedBody, own), "did not change its subject"},
-		"an updated reply draft to someone else":        {sixGet2, sixDraft(reply2D, thread, editedSubject, editedBody, []string{external}), "not one of the profile's own"},
-		"an updated reply draft that lost a recipient":  {sixGet2, sixDraft(reply2D, thread, editedSubject, editedBody, []string{person, otherOwn}), "not one of the profile's own"},
-		"a no-signature draft that holds a signature":   {sixGetNoSig, sixDraft(noSigD, "c1", "s", draftBody+signatureText, own), "holds more than its body"},
-		"a draft with the signature that holds none":    {sixGetSig, sixDraft(sigD, "c2", "s", draftBody, own), "holds no signature"},
-		"a recipient list that was added to":            {sixGetRecip, sixDraft(recipD, "c3", "s", draftBody, []string{person, plusOwn}), "did not leave the one address"},
-		"a recipient list that was not changed":         {sixGetRecip, sixDraft(recipD, "c3", "s", draftBody, own), "did not leave the one address"},
-		"a recipient list that is the wrong address":    {sixGetRecip, sixDraft(recipD, "c3", "s", draftBody, []string{otherOwn}), "did not leave the one address"},
-		"an attachment that was not added":              {sixGetAttach, sixDraft(attachD, "c4", "s", draftBody, own), "did not leave exactly it"},
-		"an attachment of another name":                 {sixGetAttach, sixDraft(attachD, "c4", "s", draftBody, own, "other.txt"), "did not leave exactly it"},
-		"two attachments":                               {sixGetAttach, sixDraft(attachD, "c4", "s", draftBody, own, attachmentName, attachmentName), "did not leave exactly it"},
-		"an attachment that was not removed":            {sixGetDetach, sixDraft(detachD, "c5", "s", draftBody, own, attachmentName), "left one on the draft"},
-		"an update that printed the result of a create": {sixUpdate2, draftResult("created", "x", reply2D), "nothing was kept"},
-		"an update that printed another id":             {sixUpdateRecip, updatedResult(sigD), "did not name the one draft"},
-		"an update that printed no id":                  {sixUpdateAttach, `{"action":"updated","count":1,"dry_run":false,"kind":"draft"}`, "did not name the one draft"},
-		"an update of two drafts":                       {sixUpdateDetach, `{"action":"updated","count":2,"dry_run":false,"ids":["` + detachD + `","` + sigD + `"],"kind":"draft"}`, "did not name the one draft"},
-		"an update that was a dry run":                  {sixUpdateRecip, strings.Replace(updatedResult(recipD), `"dry_run":false`, `"dry_run":true`, 1), "nothing was kept"},
+		"a reply draft to the sender of the parent":           {sixGet1, sixDraft(reply1D, thread, "Re: "+subject, "x", []string{external}), "not one of the profile's own"},
+		"a reply draft with no recipient":                     {sixGet1, sixDraft(reply1D, thread, "Re: "+subject, "x", nil), "no recipient"},
+		"a reply draft from another address":                  {sixGet1, strings.Replace(sixDraft(reply1D, thread, "Re: "+subject, "x", own), `"Address":"`+person+`","Name"`, `"Address":"`+otherOwn+`","Name"`, 1), "not from the address"},
+		"a reply draft in another thread":                     {sixGet1, sixDraft(reply1D, thread2, "Re: "+subject, "x", own), "not in the conversation"},
+		"a reply draft with no conversation":                  {sixGet1, sixDraft(reply1D, "", "Re: "+subject, "x", own), "not in the conversation"},
+		"a body update that took the draft out of the thread": {sixGetBody, sixDraft(reply2D, thread2, "Re: "+subject, editedBody, own), "no longer in the conversation"},
+		"a body update that changed the subject":              {sixGetBody, sixDraft(reply2D, thread, editedSubject, editedBody, own), "changed its subject"},
+		"a body update that sent the draft to someone else":   {sixGetBody, sixDraft(reply2D, thread, "Re: "+subject, editedBody, []string{external}), "not one of the profile's own"},
+		"a body update that lost a recipient":                 {sixGetBody, sixDraft(reply2D, thread, "Re: "+subject, editedBody, []string{person, otherOwn}), "not one of the profile's own"},
+		"a subject update that did not change the subject":    {sixGetSubject, sixDraft(reply2D, thread, "Re: "+subject, editedBody, own), "did not change its subject"},
+		"a no-signature draft that holds a signature":         {sixGetNoSig, sixDraft(noSigD, "c1", "s", draftBody+signatureText, own), "holds more than its body"},
+		"a draft with the signature that holds none":          {sixGetSig, sixDraft(sigD, "c2", "s", draftBody, own), "holds no signature"},
+		"a recipient list that was added to":                  {sixGetRecip, sixDraft(recipD, "c3", "s", draftBody, []string{person, plusOwn}), "did not leave the one address"},
+		"a recipient list that was not changed":               {sixGetRecip, sixDraft(recipD, "c3", "s", draftBody, own), "did not leave the one address"},
+		"a recipient list that is the wrong address":          {sixGetRecip, sixDraft(recipD, "c3", "s", draftBody, []string{otherOwn}), "did not leave the one address"},
+		"an attachment that was not added":                    {sixGetAttach, sixDraft(attachD, "c4", "s", draftBody, own), "did not leave exactly it"},
+		"an attachment of another name":                       {sixGetAttach, sixDraft(attachD, "c4", "s", draftBody, own, "other.txt"), "did not leave exactly it"},
+		"two attachments":                                     {sixGetAttach, sixDraft(attachD, "c4", "s", draftBody, own, attachmentName, attachmentName), "did not leave exactly it"},
+		"an attachment that was not removed":                  {sixGetDetach, sixDraft(detachD, "c5", "s", draftBody, own, attachmentName), "left one on the draft"},
+		"an update that printed the result of a create":       {sixUpdateBody, draftResult("created", "x", reply2D), "nothing was kept"},
+		"an update that printed another id":                   {sixUpdateRecip, updatedResult(sigD), "did not name the one draft"},
+		"an update that printed no id":                        {sixUpdateAttach, `{"action":"updated","count":1,"dry_run":false,"kind":"draft"}`, "did not name the one draft"},
+		"an update of two drafts":                             {sixUpdateDetach, `{"action":"updated","count":2,"dry_run":false,"ids":["` + detachD + `","` + sigD + `"],"kind":"draft"}`, "did not name the one draft"},
+		"an update that was a dry run":                        {sixUpdateRecip, strings.Replace(updatedResult(recipD), `"dry_run":false`, `"dry_run":true`, 1), "nothing was kept"},
 	} {
 		tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
 		runs := stageSixRuns(t, b, tmp, plusOwn)
 		runs[c.step].Stdout = c.answer
-		f := fakebackend.New(t, runs...)
+		f := newSixFake(t, runs)
 		err := Run(context.Background(), stageSixConfig(f, tmp, out, nil))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
@@ -338,7 +378,7 @@ func TestStageSixThatFailsAtAnyStepKeepsNothingAndRunsNothingAfterIt(t *testing.
 		tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
 		runs := stageSixRuns(t, b, tmp, plusOwn)
 		runs[step].Stdout, runs[step].Stderr, runs[step].Exit = "", "Error: the backend said no\n", 5
-		f := fakebackend.New(t, runs...)
+		f := newSixFake(t, runs)
 		err := Run(context.Background(), stageSixConfig(f, tmp, out, nil))
 		if err == nil || !strings.Contains(err.Error(), "nothing was kept") {
 			t.Errorf("step %d: %v", step, err)
@@ -371,7 +411,7 @@ func TestStageSixMakesNothingWithoutAnAddressAndAParentItCanReplyTo(t *testing.T
 		tmp := t.TempDir()
 		runs := stageSixRuns(t, b, tmp, plusOwn)
 		runs[c.step].Stdout = c.answer
-		f := fakebackend.New(t, runs...)
+		f := newSixFake(t, runs)
 		err := Run(context.Background(), stageSixConfig(f, tmp, filepath.Join(t.TempDir(), "out"), nil))
 		if err == nil || !strings.Contains(err.Error(), "nothing was") {
 			t.Errorf("%s: %v", name, err)
@@ -427,7 +467,7 @@ func TestStageSixRefusesAParentThatIsNotAFullIDBeforeRunningAnything(t *testing.
 	b := protoncmd.Builder{Profile: "test-profile"}
 	for _, parent := range []string{"a subject to search for", "short", "-x"} {
 		tmp := t.TempDir()
-		f := fakebackend.New(t, stageSixRuns(t, b, tmp, plusOwn)...)
+		f := newSixFake(t, stageSixRuns(t, b, tmp, plusOwn))
 		cfg := stageSixConfig(f, tmp, filepath.Join(t.TempDir(), "out"), nil)
 		cfg.Parent = parent
 		if err := Run(context.Background(), cfg); err == nil {
@@ -447,5 +487,25 @@ func TestSecondAddressIsAnotherOwnAddressOrThePlusFormOfTheFirst(t *testing.T) {
 	one := account{emails: map[string]bool{"a@x.test": true}}
 	if got := secondAddress(one, "a@x.test"); got != "a+fixturerecord@x.test" {
 		t.Errorf("the plus form: %q", got)
+	}
+}
+
+// The update of the subject alone may take the reply draft out of the thread: the run
+// says so with one line, goes on, and records the rest.
+func TestStageSixSaysWhenTheUpdateOfTheSubjectTookTheReplyDraftOutOfTheThread(t *testing.T) {
+	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
+	b := protoncmd.Builder{Profile: "test-profile"}
+	runs := stageSixRuns(t, b, tmp, plusOwn)
+	runs[sixGetSubject].Stdout = sixDraft(reply2D, thread2, editedSubject, editedBody, []string{person})
+	f := newSixFake(t, runs)
+	var progress bytes.Buffer
+	if err := Run(context.Background(), stageSixConfig(f, tmp, out, &progress)); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.Calls(t)); n != sixCount {
+		t.Errorf("%d runs, want all %d", n, sixCount)
+	}
+	if got := progress.String(); strings.Count(got, "still in the thread: no\n") != 1 || strings.Contains(got, "still in the thread: yes") {
+		t.Errorf("progress: %q", got)
 	}
 }
