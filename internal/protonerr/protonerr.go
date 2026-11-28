@@ -305,6 +305,18 @@ func ParseDraftSaved(code int, stdout, stderr []byte) (Result, error) {
 	return parseDraft(code, stdout, stderr, "saved")
 }
 
+// ParseDraftUpdated is ParseDraftCreated for "drafts update", which prints the result
+// "updated" for the one draft it was given: the id it names must be draftID, the
+// draft is rewritten in place and keeps its id (docs/decisions.md, F15). It sends
+// nothing either, so a failure of it is a plain error.
+func ParseDraftUpdated(code int, stdout, stderr []byte, draftID string) (Result, error) {
+	r, err := parseDraft(code, stdout, stderr, "updated")
+	if err == nil && r.IDs[0] != draftID {
+		return Result{}, &Error{Kind: BadOutput, Code: 0, Line: firstErrorLine(stderr)}
+	}
+	return r, err
+}
+
 func parseDraft(code int, stdout, stderr []byte, action string) (Result, error) {
 	r, e := parseResult(code, stdout, stderr, action)
 	if e == nil && (r.Kind != "draft" || r.Count != 1 || len(r.IDs) != 1 || r.IDs[0] == "") {
