@@ -41,8 +41,8 @@ func secondAddress(acct account, first string) string {
 //
 // In order: the profile's addresses; the parent. A reply draft to the parent, read
 // at once and stopped on unless it is to the profile's own addresses and from the
-// address of the parent; a second reply draft from the address id of the parent (the
-// shape differs, so that both are recorded); its update (a new body and a new subject)
+// address of the parent; a second reply draft from the address id of the parent, made with the option that
+// leaves the signature out (the shape differs, so that both are recorded); its update (a new body and a new subject)
 // and its read, which must show the same conversation as the parent's, the new
 // subject, and the recipients of the first reply draft. A draft made with the option
 // that leaves the signature out, and read; a draft made without it, and read, which
@@ -98,7 +98,7 @@ func (r *recorder) stageSix(ctx context.Context) error {
 		return r.b.DraftCreate(protoncmd.SendSpec{To: []string{first}, Subject: subject + " " + tag, Body: draftBody, Attach: attach, NoSignature: noSignature})
 	}
 	// The commands that need no id; the updates are built again with the real id.
-	replyTwo, err := r.b.ReplyDraft(r.cfg.Parent, protoncmd.ReplySpec{From: parent.AddressID, Body: replyBody})
+	replyTwo, err := r.b.ReplyDraft(r.cfg.Parent, protoncmd.ReplySpec{From: parent.AddressID, Body: replyBody, NoSignature: true})
 	if err != nil {
 		return err
 	}

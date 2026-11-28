@@ -87,7 +87,7 @@ func stageSixRuns(t *testing.T, b protoncmd.Builder, tmp, second string) []fakeb
 	attach := filepath.Join(tmp, "any")
 	get := func(id string) []string { a, _ := b.Get(id); return a }
 	reply1, _ := b.ReplyDraft(parent4, protoncmd.ReplySpec{Body: replyBody})
-	reply2, _ := b.ReplyDraft(parent4, protoncmd.ReplySpec{From: m2, Body: replyBody})
+	reply2, _ := b.ReplyDraft(parent4, protoncmd.ReplySpec{From: m2, Body: replyBody, NoSignature: true})
 	create := func(tag string, noSignature bool, files ...string) []string {
 		c, err := b.DraftCreate(protoncmd.SendSpec{To: []string{person}, Subject: subject + " " + tag, Body: draftBody, Attach: files, NoSignature: noSignature})
 		if err != nil {
@@ -189,8 +189,8 @@ func TestStageSixMakesAndChangesDraftsAndReadsEachBackAndSendsNothing(t *testing
 			t.Errorf("the update (run %d) and its read (run %d) are of different drafts", u[1], u[2])
 		}
 	}
-	// Only the two drafts made for it have the option, and only they are made with it.
-	for i, wantFlag := range map[int]bool{sixCreateNoSig: true, sixCreateSig: false, sixCreateRecip: true, sixCreateAttach: true, sixCreateDetach: true, sixReply1: false, sixReply2: false} {
+	// The option is on the four plain drafts that are not the one with a signature, and on the second reply draft; nowhere else.
+	for i, wantFlag := range map[int]bool{sixCreateNoSig: true, sixCreateSig: false, sixCreateRecip: true, sixCreateAttach: true, sixCreateDetach: true, sixReply1: false, sixReply2: true} {
 		if got := slices.Contains(calls[i].Argv, "--no-signature=true"); got != wantFlag {
 			t.Errorf("run %d: --no-signature is %v: %q", i, got, calls[i].Argv)
 		}
