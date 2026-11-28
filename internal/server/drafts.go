@@ -36,7 +36,7 @@ func (b *backend) addDraftTools(s *mcp.Server) {
 	}, b.saveReplyDraft)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "update_draft",
-		Description: "Change a draft that is saved in Proton, named by its full id as save_draft or save_reply_draft returned it. Every field except id is optional, and a field that is not given is not changed; a call that gives none is refused. Recipient lists given (to, cc, bcc) are replaced, not added to, and a list cannot be emptied. A body given replaces the whole text of the draft, including the quoted original of a reply and any signature: to keep them, read the draft with get_message and send its body back whole. An update adds no signature. Changing the subject of a reply draft takes it out of the thread of the message it answers; changing its body keeps it in the thread. attachments adds files, paths of local files on the machine the server runs on; remove_attachments removes attachments by file name or id. Nothing is sent: send the draft with send_draft. Returns the id of the draft, which does not change, and its from, to, cc, bcc and subject after the change, read back from Proton. It overwrites what it replaces, and the old text is not kept.",
+		Description: "Change a draft that is saved in Proton, named by its full id as save_draft or save_reply_draft returned it. Every field except id is optional, and a field that is not given is not changed; a call that gives none is refused. Recipient lists given (to, cc, bcc) are replaced, not added to, and a list cannot be emptied: an empty list is refused. A body given replaces the whole text of the draft, including the quoted original of a reply and any signature: to keep them, read the draft with get_message and send its body back whole. A body given is stored as plain text: for an HTML draft this loses the formatting and any non-text content of the signature, and get_message shows such a draft as text. An update adds no signature. Changing the subject of a reply draft takes it out of the thread of the message it answers; changing its body keeps it in the thread. attachments adds files, paths of local files on the machine the server runs on; remove_attachments removes attachments by file name or id. Nothing is sent: send the draft with send_draft. Returns the id of the draft, which does not change, and its from, to, cc, bcc and subject after the change, read back from Proton. It overwrites what it replaces, and the old text is not kept.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 	}, b.updateDraft)
 	mcp.AddTool(s, &mcp.Tool{
@@ -90,6 +90,13 @@ func (b *backend) saveDraft(ctx context.Context, _ *mcp.CallToolRequest, in save
 // back. What the builder refuses is refused before anything runs. The run is never
 // repeated.
 func (b *backend) updateDraft(ctx context.Context, _ *mcp.CallToolRequest, in updateInput) (*mcp.CallToolResult, any, error) {
+	// An empty list is not "none": it would be left out of the command and the old
+	// recipients kept, with a success. Clearing a list is not offered, so it is refused.
+	for name, list := range map[string][]string{"to": in.To, "cc": in.CC, "bcc": in.BCC} {
+		if list != nil && len(list) == 0 {
+			return nil, nil, fmt.Errorf("%s is an empty list: a recipient list cannot be emptied by update_draft, leave it out to keep it", name)
+		}
+	}
 	cmd, err := b.cmd.DraftUpdate(in.ID, protoncmd.UpdateSpec{
 		From: in.From, To: in.To, CC: in.CC, BCC: in.BCC, Subject: in.Subject, Body: in.Body, Attach: in.Attachments, Detach: in.RemoveAttachments,
 	})

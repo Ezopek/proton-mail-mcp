@@ -46,9 +46,10 @@ id is refused before anything runs.
 | `send_draft` | send the draft `id`, as it is stored in Drafts; returns the id of the sent message |
 
 **What `update_draft` does.** It is one `drafts update` and it sends nothing: send the draft with `send_draft`.
-Recipient lists given are **replaced**, not added to, and a list cannot be emptied. A `body` given
+Recipient lists given are **replaced**, not added to, and a list cannot be emptied (an empty list is refused). A `body` given
 **replaces the whole text**, the quoted original of a reply and any signature included; to keep them, read the
-draft with `get_message` and send its body back whole. An update adds no signature. **A subject given takes a
+draft with `get_message` and send its body back whole. A body given is stored as **plain text**: for an HTML draft
+that loses the formatting and any non-text content of the signature. An update adds no signature. **A subject given takes a
 reply draft out of the thread of the message it answers** (on the test account a change of the body alone
 kept it in the thread and a change of the subject alone did not), so leave the subject alone on a
 reply draft. It has no `no_signature` option: the backend ignores it on an update. The tool is annotated

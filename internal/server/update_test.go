@@ -250,7 +250,10 @@ func TestUpdateDraftRefusesWhatTheBuilderRefusesBeforeAnythingRuns(t *testing.T)
 		want string
 	}{
 		{"nothing to change", map[string]any{"id": idA}, "nothing"},
-		{"empty lists change nothing", map[string]any{"id": idA, "to": []string{}, "attachments": []string{}}, "nothing"},
+		{"an empty list alone", map[string]any{"id": idA, "to": []string{}}, "empty list"},
+		{"an empty bcc with a body", map[string]any{"id": idA, "body": "b", "bcc": []string{}}, "bcc is an empty list"},
+		{"an empty cc with a subject", map[string]any{"id": idA, "subject": "s", "cc": []string{}}, "cc is an empty list"},
+		{"empty attachment lists change nothing", map[string]any{"id": idA, "attachments": []string{}, "remove_attachments": []string{}}, "nothing"},
 		{"a short id", map[string]any{"id": "id-5", "body": "b"}, "full message id"},
 		{"words, not an id", map[string]any{"id": "the draft about lunch", "body": "b"}, "full message id"},
 		{"no id", map[string]any{"body": "b"}, "id"},
@@ -382,6 +385,7 @@ func TestTheDescriptionsOfTheDraftToolsSayWhatAnUpdateAndTheSignatureDo(t *testi
 	want := map[string][]string{
 		"update_draft": {"a field that is not given is not changed", "a call that gives none is refused", "are replaced, not added to",
 			"replaces the whole text of the draft, including the quoted original of a reply and any signature", "An update adds no signature",
+			"stored as plain text: for an HTML draft this loses the formatting", "an empty list is refused",
 			"Changing the subject of a reply draft takes it out of the thread of the message it answers", "Nothing is sent: send the draft with send_draft",
 			"remove_attachments removes attachments by file name or id"},
 		"save_draft":       {signature, "no_signature true"},
