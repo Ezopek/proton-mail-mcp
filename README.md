@@ -8,7 +8,7 @@ returns what it printed.
 
 It reads, moves, labels, marks and trashes messages, sends and replies with
 attachments, and saves drafts, also as replies that sit in the thread of the
-message they answer, so that they can be finished in the Proton apps. It also
+message they answer, so that they can be finished in the Proton apps, and changes a draft that is saved. It also
 lists, reads, creates, rewrites, turns on and off, reorders and applies the account's
 **filters**, which are rules of conditions and actions. **A send, and the send of a
 draft, go out at once, and an enabled filter acts on all future incoming mail**; read
@@ -39,16 +39,30 @@ id is refused before anything runs.
 | `trash_messages` | move the messages `ids` to the trash |
 | `send_message` | send a new message: `to`, `cc`, `bcc` (at least one address in all), `subject`, `body`, optional `from` and `attachments` (paths of local files); it makes a draft, reads it back and sends it |
 | `reply_to_message` | reply to the message `id` in its thread: `body`, optional `from`, `attachments` and `all` (reply to everyone who was on it); it makes the reply draft, reads it back and sends it. The reply goes to the message's `Reply-To` address when it has one, otherwise to its sender, and a reply to a message from Sent goes to its original recipients |
-| `save_draft` | save a new message as a draft, without sending it: the properties of `send_message`; returns the id of the draft |
-| `save_reply_draft` | save a reply to the message `id` as a draft in the thread of that message, without sending it: `body`, optional `from`, `attachments` and `all`; returns the id of the draft and who it goes to. Use it to show the recipients before a reply with an attachment |
+| `save_draft` | save a new message as a draft, without sending it: the properties of `send_message`, and optional `no_signature` (see below); returns the id of the draft |
+| `save_reply_draft` | save a reply to the message `id` as a draft in the thread of that message, without sending it: `body`, optional `from`, `attachments`, `all` and `no_signature` (see below); returns the id of the draft and who it goes to. Use it to show the recipients before a reply with an attachment |
+| `update_draft` | change the saved draft `id`: each of `from`, `to`, `cc`, `bcc`, `subject`, `body`, `attachments` (files to add) and `remove_attachments` (by file name or id) is optional, and a field not given is not changed; a call that gives none is refused. Returns the id (it does not change) and the `from`, `to`, `cc`, `bcc` and `subject` of the draft after the change, read back from Proton. See below for what a change replaces |
 | `send_draft` | send the draft `id`, as it is stored in Drafts; returns the id of the sent message |
+
+**What `update_draft` does.** It is one `drafts update` and it sends nothing: send the draft with `send_draft`.
+Recipient lists given are **replaced**, not added to, and a list cannot be emptied. A `body` given
+**replaces the whole text**, the quoted original of a reply and any signature included; to keep them, read the
+draft with `get_message` and send its body back whole. An update adds no signature. **A subject given takes a
+reply draft out of the thread of the message it answers** (on the test account a change of the body alone
+kept it in the thread and a change of the subject alone did not), so leave the subject alone on a
+reply draft. It has no `no_signature` option: the backend ignores it on an update. The tool is annotated
+destructive, because it overwrites the draft's text and the old text is not kept.
+
+**A draft without the signature.** Without `no_signature`, Proton adds the signature of the sending address to a
+saved draft, and its footer if the account has one. `save_draft` and `save_reply_draft` take `no_signature: true` to leave both out.
+`send_message`, `reply_to_message` and `send_draft` do not take it and are unchanged.
 
 Each of the five tools that change messages reports which ids the backend
 changed. If it changed fewer than were asked, or did not say which, the result has
 `"complete": false`, lists `not_changed_ids` and says so in `warning`; if it
 confirmed none, the tool returns an error. `send_message`, `reply_to_message`
 and `send_draft` return the id of the new message, and the two save tools the id of
-the draft, which is what `send_draft` takes. `send_message`, `reply_to_message` and
+the draft, which is what `send_draft` and `update_draft` take. `send_message`, `reply_to_message` and
 `save_reply_draft` also return the `from`, `to`, `cc` and `bcc` of the draft, as
 addresses, read back from Proton after the draft was made and before it was sent:
 the `Reply-To` of a message is not shown by `get_message`, and this is where the
@@ -170,13 +184,13 @@ directory is left as it is.
   the filters.** The
   backend commands the server can start are fixed in `internal/protoncmd`: the
   reads above, move, label, unlabel, mark read and unread, trash, for drafts the
-  save of a draft, the save of a reply draft, the read of a draft and the send of a
+  save of a draft, the save of a reply draft, the change of a saved draft, the read of a draft and the send of a
   draft (a send and a reply are made as a draft and then sent), and for filters
   list, get, create, update, enable, disable, reorder and apply. **No tool deletes a
   filter, and none takes or builds a script:** a filter you no longer want is turned
   off with `disable_filters`; removing one is done in the mail app.
   There is no way to name another command, so there is no permanent delete (a draft
-  included), no emptying of the trash or of spam, no listing or editing of a draft,
+  included), no emptying of the trash or of spam, no listing of drafts,
   and no change of a setting, a folder, a label or the account, and nothing touches
   Calendar, Contacts or Drive. **A draft the server saves stays in Drafts until it
   is sent or deleted in the mail app.** Trash moves messages to the account's

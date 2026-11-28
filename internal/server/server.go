@@ -1,5 +1,5 @@
 // Package server is the stdio MCP server: five read-only mail tools, seven
-// that change the mailbox or send mail, three for drafts and eight for filters, each of which runs the pinned proton
+// that change the mailbox or send mail, four for drafts and eight for filters, each of which runs the pinned proton
 // executable with an argument list built by internal/protoncmd and judges the
 // run with internal/protonerr.
 //
@@ -44,7 +44,7 @@ type backend struct {
 	cmd protoncmd.Builder
 }
 
-// New returns a server with the stage-1 tools, the stage-2 tools (see changes.go), the stage-3 tools (see drafts.go) and the stage-5 tools for filters (see filters.go).
+// New returns a server with the stage-1 tools, the stage-2 tools (see changes.go), the stage-3 tools and update_draft of stage 6 (see drafts.go) and the stage-5 tools for filters (see filters.go).
 func New(cfg Config) *mcp.Server {
 	b := &backend{cfg: cfg, cmd: protoncmd.Builder{Profile: cfg.Profile}}
 	s := mcp.NewServer(&mcp.Implementation{Name: "proton-mail-mcp", Version: Version}, nil)
