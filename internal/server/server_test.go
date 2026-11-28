@@ -120,6 +120,14 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 			"body": "string", "attachments": "array"},
 		"save_reply_draft": {"id": "string", "body": "string", "from": "string", "all": "boolean", "attachments": "array"},
 		"send_draft":       {"id": "string"},
+		"list_filters":     {},
+		"get_filter":       {"id": "string"},
+		"create_filter": {"name": "string", "match": "string", "conditions": "array", "into": "string", "labels": "array",
+			"mark_read": "boolean", "star": "boolean"},
+		"update_filter": {"id": "string", "name": "string", "match": "string", "conditions": "array", "into": "string",
+			"labels": "array", "mark_read": "boolean", "star": "boolean"},
+		"enable_filters": {"ids": "array"}, "disable_filters": {"ids": "array"},
+		"reorder_filters": {"ids": "array"}, "apply_filters": {"ids": "array"},
 	}
 	required := map[string][]string{
 		"get_message": {"id"}, "download_attachments": {"id"},
@@ -127,8 +135,11 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 		"mark_messages": {"ids", "state"}, "trash_messages": {"ids"},
 		"send_message": {"body", "subject"}, "reply_to_message": {"body", "id"},
 		"save_draft": {"body", "subject"}, "save_reply_draft": {"body", "id"}, "send_draft": {"id"},
+		"get_filter": {"id"}, "create_filter": {"conditions", "name"}, "update_filter": {"conditions", "id"},
+		"enable_filters": {"ids"}, "disable_filters": {"ids"}, "reorder_filters": {"ids"}, "apply_filters": {"ids"},
 	}
-	readOnly := map[string]bool{"list_messages": true, "get_message": true, "list_folders_labels": true, "list_addresses": true}
+	readOnly := map[string]bool{"list_messages": true, "get_message": true, "list_folders_labels": true, "list_addresses": true,
+		"list_filters": true, "get_filter": true}
 	got := map[string]bool{}
 	for _, tool := range list.Tools {
 		got[tool.Name] = true

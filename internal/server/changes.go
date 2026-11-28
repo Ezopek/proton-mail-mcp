@@ -118,9 +118,16 @@ var systemFolders = []string{"inbox", "archive", "spam", "trash"}
 // the account has none by that name; two with that name are an error, because
 // there is no telling which is meant.
 func (b *backend) ownID(ctx context.Context, key string, list []string, name string) (string, error) {
+	id, _, err := b.ownItem(ctx, key, list, name)
+	return id, err
+}
+
+// ownItem is ownID that also returns the name of the item it found, which is what
+// a filter is given.
+func (b *backend) ownItem(ctx context.Context, key string, list []string, name string) (id, itemName string, err error) {
 	raw, err := b.json(ctx, list)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var l map[string]json.RawMessage
 	var items []struct {
@@ -129,27 +136,29 @@ func (b *backend) ownID(ctx context.Context, key string, list []string, name str
 		Path string `json:"path"`
 	}
 	if err := json.Unmarshal(raw, &l); err != nil || json.Unmarshal(l[key], &items) != nil || items == nil {
-		return "", fmt.Errorf("proton's list of %s is not an object with a %q array", key, key)
+		return "", "", fmt.Errorf("proton's list of %s is not an object with a %q array", key, key)
 	}
 	var found []string
+	names := map[string]string{}
 	for _, x := range items {
 		if x.ID == "" {
 			continue
 		}
 		if x.ID == name {
-			return x.ID, nil
+			return x.ID, x.Name, nil
 		}
 		if (strings.EqualFold(x.Name, name) || strings.EqualFold(x.Path, name)) && !slices.Contains(found, x.ID) {
 			found = append(found, x.ID)
+			names[x.ID] = x.Name
 		}
 	}
 	if len(found) > 1 {
-		return "", fmt.Errorf("%q is the name of more than one of the account's %s (ids %s); give the id that list_folders_labels shows", name, key, strings.Join(found, ", "))
+		return "", "", fmt.Errorf("%q is the name of more than one of the account's %s (ids %s); give the id that list_folders_labels shows", name, key, strings.Join(found, ", "))
 	}
 	if len(found) == 0 {
-		return "", nil
+		return "", "", nil
 	}
-	return found[0], nil
+	return found[0], names[found[0]], nil
 }
 
 // labelID is the id of the account's own label that name stands for. A label that
@@ -291,6 +300,12 @@ type changeResult struct {
 // an error, because the messages it did reach have changed. It is an error when
 // the backend names an id nobody asked for, and when it reports a count of 0.
 func (b *backend) change(ctx context.Context, argv []string, action string, asked []string) (*mcp.CallToolResult, any, error) {
+	return b.changeOf(ctx, argv, action, asked, "messages")
+}
+
+// changeOf is change for things that are not messages: noun is what the errors and
+// warnings call them.
+func (b *backend) changeOf(ctx context.Context, argv []string, action string, asked []string, noun string) (*mcp.CallToolResult, any, error) {
 	stdout, stderr, code, err := b.run(ctx, argv)
 	if err != nil {
 		return nil, nil, err
@@ -299,12 +314,12 @@ func (b *backend) change(ctx context.Context, argv []string, action string, aske
 	if err != nil {
 		return nil, nil, err
 	}
-	res, extra := summarise(action, asked, r)
+	res, extra := summarise(action, asked, r, noun)
 	if len(extra) > 0 {
-		return nil, nil, fmt.Errorf("the backend reported a change to other messages: %s (of the %d asked for, it reported %d as %s); read the messages to see what changed", strings.Join(extra, ", "), res.Requested, len(res.ChangedIDs), action)
+		return nil, nil, fmt.Errorf("the backend reported a change to other %s: %s (of the %d asked for, it reported %d as %s); read the %s to see what changed", noun, strings.Join(extra, ", "), res.Requested, len(res.ChangedIDs), action, noun)
 	}
 	if len(res.ChangedIDs) == 0 && r.Count == 0 {
-		return nil, nil, fmt.Errorf("proton exited 0 but reported no change to any of the %d messages asked for (%s, count 0); nothing was changed", res.Requested, action)
+		return nil, nil, fmt.Errorf("proton exited 0 but reported no change to any of the %d %s asked for (%s, count 0); nothing was changed", res.Requested, noun, action)
 	}
 	out, err := json.Marshal(res)
 	if err != nil {
@@ -316,7 +331,7 @@ func (b *backend) change(ctx context.Context, argv []string, action string, aske
 // summarise compares what was asked for with what the backend printed. Only ids
 // that were asked for count as changed; an id the backend reports and nobody
 // asked for is returned as extra.
-func summarise(action string, asked []string, r protonerr.Result) (res changeResult, extra []string) {
+func summarise(action string, asked []string, r protonerr.Result, noun string) (res changeResult, extra []string) {
 	var want []string
 	for _, id := range asked {
 		if !slices.Contains(want, id) {
@@ -335,7 +350,7 @@ func summarise(action string, asked []string, r protonerr.Result) (res changeRes
 	}
 	var problems []string
 	if len(r.IDs) == 0 {
-		problems = append(problems, fmt.Sprintf("the backend reported %d changed but did not say which ids, so none is confirmed; read the messages to check", r.Count))
+		problems = append(problems, fmt.Sprintf("the backend reported %d changed but did not say which ids, so none is confirmed; read the %s to check", r.Count, noun))
 	} else {
 		for _, id := range want {
 			if !slices.Contains(res.ChangedIDs, id) {
@@ -343,7 +358,7 @@ func summarise(action string, asked []string, r protonerr.Result) (res changeRes
 			}
 		}
 		if len(res.NotChangedIDs) > 0 {
-			problems = append(problems, fmt.Sprintf("only %d of %d messages were changed; the others were left as they were", len(res.ChangedIDs), res.Requested))
+			problems = append(problems, fmt.Sprintf("only %d of %d %s were changed; the others were left as they were", len(res.ChangedIDs), res.Requested, noun))
 		}
 	}
 	if r.Count != res.Requested {
