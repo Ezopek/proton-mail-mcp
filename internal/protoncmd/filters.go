@@ -271,12 +271,13 @@ func conditionString(c FilterCondition) (string, error) {
 		}
 		return strings.Join(words, " "), nil
 	}
-	switch {
-	case c.Value == "":
+	if c.Value == "" {
 		return "", ruleError("a condition on %s needs a value", c.Field)
-	case hasControl(c.Value):
+	}
+	if hasControl(c.Value) {
 		return "", ruleError("the value of a condition has a control character")
-	case strings.TrimSpace(c.Value) != c.Value:
+	}
+	if strings.TrimSpace(c.Value) != c.Value {
 		return "", ruleError("the value of a condition has a space at an end, which the backend trims")
 	}
 	return strings.Join(append(words, c.Value), " "), nil
