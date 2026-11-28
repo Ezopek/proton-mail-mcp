@@ -145,3 +145,14 @@ func TestAnExitZeroWithAnObjectIsNotAnError(t *testing.T) {
 		t.Errorf("got %q, %v", got, err)
 	}
 }
+
+func TestAnUnknownSenderIsNotReportedAsAMissingMessage(t *testing.T) {
+	_, err := Parse(3, nil, []byte("Error: No address matching \"x@example.test\" can send mail\n"))
+	e := asError(t, err)
+	if e.Kind != NotFound || e.Code != 3 {
+		t.Errorf("kind %q code %d, want not-found 3", e.Kind, e.Code)
+	}
+	if got := err.Error(); !strings.Contains(got, "refused the sender address") || strings.Contains(got, "no such message") || !strings.HasSuffix(got, "proton said: No address matching \"x@example.test\" can send mail") {
+		t.Errorf("text %q", got)
+	}
+}

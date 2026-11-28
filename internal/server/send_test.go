@@ -503,6 +503,14 @@ func TestTheDescriptionsSayWhoAReplyGoesToAndWhatToDoAfterAnUnknownOutcome(t *te
 		if _, ok := want[tool.Name]; ok {
 			seen++
 		}
+		if tool.Name == "send_message" || tool.Name == "save_draft" {
+			raw, _ := json.Marshal(tool.InputSchema)
+			for _, w := range []string{"any address list_addresses shows", "connected external address such as Gmail", "name+tag@domain form of one of them", "absent is the primary address"} {
+				if !strings.Contains(string(raw), w) {
+					t.Errorf("the description of from in %s lacks %q: %s", tool.Name, w, raw)
+				}
+			}
+		}
 		if tool.Name == "reply_to_message" || tool.Name == "save_reply_draft" {
 			raw, _ := json.Marshal(tool.InputSchema)
 			for _, w := range []string{"absent is the address the message arrived on", "plus alias", "only when given here"} {

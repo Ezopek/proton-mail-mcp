@@ -54,7 +54,7 @@ addresses, read back from Proton after the draft was made and before it was sent
 the `Reply-To` of a message is not shown by `get_message`, and this is where the
 recipient of a reply can be seen. A reply with no `from` leaves from the address the
 message arrived on (its `address_id`), never from a plus alias taken from a header;
-to reply from a plus alias, give `from`. A saved draft can be opened and edited in the
+to reply from a plus alias, give `from`. For `send_message` and `save_draft`, `from` is any sender address of the account as `list_addresses` shows it, including a connected external address such as Gmail, or a `name+tag@domain` form of one of them; with no `from` the primary address is used. A `from` the account cannot send from is refused with an error that names the sender address. A saved draft can be opened and edited in the
 Proton apps. If a send fails after the request may have gone out, the error says
 the message may have been sent and names the draft: check Sent and Drafts; a draft
 that is still in Drafts was not sent, and the retry is `send_draft` with its id. A

@@ -53,6 +53,11 @@ func (e *Error) what() string {
 	case Auth:
 		return "proton is not signed in or the session has expired (exit 2); sign in again with `proton account login`"
 	case NotFound:
+		// The backend's refusal of a sender it cannot send from (exit 3 too) is about
+		// the from address, not about a message, folder or label.
+		if strings.Contains(strings.ToLower(e.Line), "can send mail") {
+			return "proton refused the sender address (from): it is not an address of this account that can send mail (exit 3)"
+		}
 		return "proton found no such message, attachment, folder or label (exit 3)"
 	case Network:
 		return "proton could not reach the server, or the server refused the request or limited it (exit 5)"
