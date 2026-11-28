@@ -163,7 +163,12 @@ server never passes `--force`. There is no lock and no numbering in the server
   `Archive`, so the server passes `Inbox`, `Archive`, `Spam` and `Trash`. That `Inbox`,
   `Spam` and `Trash` are taken in that spelling is not confirmed against the live
   service (the recording used an own folder and an own label); an own folder is
-  passed by its name as the account's list shows it. The backend reads a filter back
+  passed by its name as the account's list shows it. Every filter the backend writes
+  from a rule begins with a check that returns on mail Proton has already classed as
+  spam (`spamTestNodes` in `internal/service/mail/filterrules.go`, the
+  `vnd.proton.spam-threshold` test), so a filter never acts on spam and cannot rescue
+  mail from it; the descriptions of the tools that make or turn on a filter say so.
+  The backend reads a filter back
   with the folder and the labels in one list (`labels` of the `rule`), the folder first
   when there is one; nothing in it tells a folder from a label, so a rule with only
   labels reads back as a list of labels, and the tool descriptions say so. `get_filter` returns what the
@@ -883,7 +888,7 @@ filter tools:
 
 | code | killed | lived | not covered | timed out | efficacy | mutant coverage |
 |---|---|---|---|---|---|---|
-| `internal/protoncmd` (all of it, 29 of the mutants are in `filters.go`) | 110 | 0 | 0 | 0 | 100.00% | 100.00% |
+| `internal/protoncmd` (all of it, 29 of the mutants are in `filters.go`; measured after the stage 6 commands were on `main`) | 126 | 0 | 0 | 0 | 100.00% | 100.00% |
 | `internal/server`: `filters.go` (38) and `changes.go` (42), the other files of the package left out with `-E` | 80 | 0 | 0 | 0 | 100.00% | 100.00% |
 
 The server run is `gremlins unleash ./internal/server -E 'download\.go' -E 'drafts\.go'
@@ -893,7 +898,8 @@ and gremlins sets its timeout from the coverage run, which a cached test result 
 under a second: with 30, 35 of the 80 mutants were reported as timed out, which says
 nothing about whether a test kills them. Cases of a `switch` with no tag were not
 counted as covered, so the three checks of a condition's value in `filters.go`
-(`conditionString`) are `if`s.
+(`conditionString`) are `if`s; that is also what removes the two mutants the stage 6
+run above reports as not covered (lines 275 and 279).
 
 ## Tests waiting for a test account
 

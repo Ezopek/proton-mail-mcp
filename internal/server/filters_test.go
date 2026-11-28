@@ -392,6 +392,9 @@ func TestTheFilterToolsSayWhatAFilterDoes(t *testing.T) {
 		if tool.Name == "enable_filters" && !strings.Contains(d, "all future incoming mail") {
 			t.Errorf("enable_filters: %s", d)
 		}
+		if (tool.Name == "create_filter" || tool.Name == "update_filter" || tool.Name == "enable_filters") && !strings.Contains(d, "already classed as spam") {
+			t.Errorf("%s does not say that a filter skips mail already classed as spam: %s", tool.Name, d)
+		}
 		if tool.Name == "update_filter" && !strings.Contains(d, "Replace the whole rule") {
 			t.Errorf("update_filter does not say it replaces the whole rule: %s", d)
 		}
