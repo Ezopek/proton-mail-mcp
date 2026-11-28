@@ -109,56 +109,53 @@ func jsonEqual(t *testing.T, a, b any) bool {
 	return string(x) == string(y)
 }
 
-// recordedCreate is the recorded answer to the creation of the first filter, which
-// the tests below give to argument lists that were not recorded.
-func recordedCreate(t *testing.T, argv []string) fakebackend.Run {
-	t.Helper()
-	b := protoncmd.Builder{Profile: "test"}
-	rec, err := b.FilterCreate(protoncmd.FilterSpec{
-		Name: "name-3", Conditions: []protoncmd.FilterCondition{{Field: protoncmd.FieldSubject, Comparator: protoncmd.Contains, Value: "name-4"}},
-		Into: "name-1", Labels: []string{"name-2"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := recordedRun(t, "recorded-stage5", rec)
-	return fakebackend.Run{Argv: argv, Stdout: strings.ReplaceAll(r.Stdout, "id-4", filterA)}
-}
-
 // The folder and the labels reach the backend by name, resolved among the
-// account's own the way the change tools do it.
+// account's own the way the change tools do it. The cases whose argument list was
+// recorded are answered by the recording; for the others only the argument list
+// that reached the backend is checked, and the call itself is an error because no
+// run was recorded for it.
 func TestAFilterTakesTheNamesOfTheAccountsOwnFoldersAndLabels(t *testing.T) {
 	b := protoncmd.Builder{Profile: "test"}
-	// Two own folders (ids folder-1 and folder-2, names Receipts and Updates), one
-	// of them named like a system folder; the recorded label name-2 (id-3).
-	folders := fakebackend.Run{Argv: b.Folders(), Stdout: `{"folders":[{"id":"folder-1","name":"Receipts","path":"Receipts"},{"id":"folder-2","name":"spam","path":"spam"}],"count":2,"total":2}`}
-	labels := recordedRun(t, "recorded-stage5", b.Labels())
 	cond := protoncmd.FilterCondition{Field: protoncmd.FieldSubject, Comparator: protoncmd.Contains, Value: "name-4"}
-	for _, c := range []struct{ into, label, wantInto, wantLabel string }{
-		{"Receipts", "name-2", "Receipts", "name-2"},
-		{"receipts", "NAME-2", "Receipts", "name-2"}, // the name, not the case the caller used
-		{"folder-1", "id-3", "Receipts", "name-2"},   // an id gives the name
-		{"archive", "name-2", "Archive", "name-2"},   // a system folder
-		{"TRASH", "name-2", "Trash", "name-2"},
-		{"inbox", "name-2", "Inbox", "name-2"},
-		{"spam", "name-2", "spam", "name-2"}, // an own folder wins over a system name
-		{"Spam", "name-2", "spam", "name-2"},
+	// The recorded account has one folder, name-1 (id-2), and one label, name-2 (id-3).
+	// Two own folders, one named like a system folder, tell an own folder from a system name.
+	own := fakebackend.Run{Argv: b.Folders(), Stdout: `{"folders":[{"id":"folder-1","name":"Receipts","path":"Receipts"},{"id":"folder-2","name":"spam","path":"spam"}],"count":2,"total":2}`}
+	for _, c := range []struct {
+		into, label, wantInto string
+		synthetic             bool
+	}{
+		{"name-1", "name-2", "name-1", false}, // recorded
+		{"NAME-1", "NAME-2", "name-1", false}, // the name, not the case the caller used
+		{"id-2", "id-3", "name-1", false},     // an id gives the name
+		{"archive", "name-2", "Archive", false},
+		{"TRASH", "name-2", "Trash", false},
+		{"inbox", "name-2", "Inbox", false},
+		{"Spam", "name-2", "Spam", false},
+		{"Receipts", "name-2", "Receipts", true},
+		{"folder-1", "id-3", "Receipts", true},
+		{"spam", "name-2", "spam", true}, // an own folder wins over a system name
+		{"Spam", "name-2", "spam", true},
 	} {
-		want, err := b.FilterCreate(protoncmd.FilterSpec{Name: "n", Conditions: []protoncmd.FilterCondition{cond}, Into: c.wantInto, Labels: []string{c.wantLabel}})
+		runs := stage5Runs(t)
+		if c.synthetic {
+			runs = []fakebackend.Run{own, recordedRun(t, "recorded-stage5", b.Labels())}
+		}
+		want, err := b.FilterCreate(protoncmd.FilterSpec{Name: "name-3", Conditions: []protoncmd.FilterCondition{cond}, Into: c.wantInto, Labels: []string{"name-2"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		f := fakebackend.New(t, folders, labels, recordedCreate(t, want))
+		f := fakebackend.New(t, runs...)
 		cs := connect(t, f, t.TempDir())
-		created := decode(t, ok(t, cs, "create_filter", map[string]any{
-			"name": "n", "conditions": nameCondition(), "into": c.into, "labels": []string{c.label},
-		}))
-		if created["id"] != filterA {
-			t.Errorf("%+v: %v", c, created)
+		text, isErr := call(t, cs, "create_filter", map[string]any{
+			"name": "name-3", "conditions": nameCondition(), "into": c.into, "labels": []string{c.label},
+		})
+		recorded := c.wantInto == "name-1"
+		if recorded && (isErr || decode(t, text)["id"] != filterA) {
+			t.Errorf("%+v: %s", c, text)
 		}
 		var sent []string
 		for _, call := range f.Calls(t) {
-			if slices.Contains(call.Argv, "filters") {
+			if slices.Contains(call.Argv, "create") {
 				sent = call.Argv
 			}
 		}
