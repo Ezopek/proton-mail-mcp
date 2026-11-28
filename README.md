@@ -7,8 +7,9 @@ the talking to Proton: the server starts that executable for each tool call and
 returns what it printed.
 
 It reads, moves, labels, marks and trashes messages, sends and replies with
-attachments, and saves drafts, also as replies that sit in the thread of the
-message they answer, so that they can be finished in the Proton apps, and changes a draft that is saved. It also
+attachments, saves drafts, also as replies that sit in the thread of the
+message they answer, so that they can be finished in the Proton apps, and changes a draft
+that is saved. It also
 lists, reads, creates, rewrites, turns on and off, reorders and applies the account's
 **filters**, which are rules of conditions and actions. **A send, and the send of a
 draft, go out at once, and an enabled filter acts on all future incoming mail**; read

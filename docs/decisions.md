@@ -914,7 +914,7 @@ killed, 0 lived, 0 not covered, 0 timed out, test efficacy 100.00%, mutator cove
 The server's tool code limited to `drafts.go` and `send.go` (`-E 'server\.go$' -E
 'download\.go$' -E 'changes\.go$' -E 'filters\.go$'`): 37 killed, 0 lived, 0 not covered, 0 timed
 out, 100.00% and 100.00%. Gremlins does not mutate struct fields, string literals or
-annotations, so eleven mutants were made by hand and each fails a test: `NoSignature` left out
+annotations, so twelve mutants were made by hand and each fails a test: `NoSignature` left out
 of `save_draft` and of the reply draft, passed by `reply_to_message`, `RemoveAttachments`, `Attachments` and
 `From` left out of the update, the destructive hint of `update_draft` turned off, its open-world
 hint turned on, the subject and the addresses left out of its answer, the id of the result not
