@@ -251,6 +251,9 @@ func TestUpdateDraftRefusesWhatTheBuilderRefusesBeforeAnythingRuns(t *testing.T)
 	}{
 		{"nothing to change", map[string]any{"id": idA}, "nothing"},
 		{"an empty list alone", map[string]any{"id": idA, "to": []string{}}, "empty list"},
+		{"an empty body with a recipient", map[string]any{"id": idA, "body": "", "to": []string{"a@example.test"}}, "body is empty"},
+		{"an empty subject with a body", map[string]any{"id": idA, "subject": "", "body": "b"}, "subject is empty"},
+		{"an empty sender with a body", map[string]any{"id": idA, "from": "", "body": "b"}, "from is empty"},
 		{"an empty bcc with a body", map[string]any{"id": idA, "body": "b", "bcc": []string{}}, "bcc is an empty list"},
 		{"an empty cc with a subject", map[string]any{"id": idA, "subject": "s", "cc": []string{}}, "cc is an empty list"},
 		{"empty attachment lists change nothing", map[string]any{"id": idA, "attachments": []string{}, "remove_attachments": []string{}}, "nothing"},

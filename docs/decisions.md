@@ -135,8 +135,8 @@ server never passes `--force`. There is no lock and no numbering in the server
   `no_signature`, which `send_message` and `reply_to_message` do not take. Changing the
   subject is allowed, with a warning in the description and not a block (a review decision,
   2026-11-28): a body-only update kept a reply draft in its thread and a subject-only
-  update took it out (F15). A recipient list given empty is refused (it would be left out of
-  the command and the old recipients kept, with a success), and the description says that a
+  update took it out (F15). A recipient list, a body, a subject or a sender given empty is refused (it would be left out of
+  the command and the old value kept, with a success; the handler reads the arguments as they came to tell an empty value from one that was left out), and the description says that a
   body is stored as plain text, so an HTML draft loses its formatting. `update_draft` is annotated destructive (it overwrites the
   body, replaces recipient lists and removes attachments, and the old text is not kept) and not
   open-world. What the backend does for it is in F15, and the command-building part is in
