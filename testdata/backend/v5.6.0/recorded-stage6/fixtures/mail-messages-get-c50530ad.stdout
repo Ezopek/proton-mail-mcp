@@ -1,0 +1,29 @@
+{
+  "id": "id-2",
+  "conversation_id": "id-3",
+  "subject": "name-2",
+  "from": {
+    "Address": "user-2@example.test",
+    "BimiSelector": null,
+    "DisplaySenderImage": 0,
+    "IsProton": 0,
+    "IsSimpleLogin": 0,
+    "Name": "name-3"
+  },
+  "to": [
+    {
+      "Address": "user-1@example.test",
+      "Group": "",
+      "IsProton": 0,
+      "Name": ""
+    }
+  ],
+  "cc": [],
+  "bcc": [],
+  "time": 1016777216,
+  "body": "Synthetic message body.",
+  "mime_type": "text/html",
+  "address_id": "id-1",
+  "attachments": [],
+  "signature": "name-4"
+}
