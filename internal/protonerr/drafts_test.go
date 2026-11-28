@@ -250,3 +250,37 @@ func TestASuccessfulDraftSendIsItsResult(t *testing.T) {
 		t.Errorf("%+v, %v", r, err)
 	}
 }
+
+// "drafts update" prints "updated" for the draft it was given, under the id it was given.
+// It sends nothing, so every failure is a plain error, and a result that is not about
+// that very draft is an error too.
+func TestADraftUpdateIsJudgedAsTheResultOfThatDraft(t *testing.T) {
+	const updated = `{"action":"updated","count":1,"dry_run":false,"ids":["id-5"],"kind":"draft","name":"Synthetic"}`
+	if r, err := protonerr.ParseDraftUpdated(0, []byte(updated+"\n"), []byte("noise\n"), "id-5"); err != nil || r.Action != "updated" || r.Name != "Synthetic" || !slices.Equal(r.IDs, []string{"id-5"}) {
+		t.Errorf("%+v, %v", r, err)
+	}
+	for name, out := range map[string]string{
+		"another draft": strings.Replace(updated, `"id-5"`, `"id-6"`, 1),
+		"a saved draft": savedJSON,
+		"a dry run":     strings.Replace(updated, `"dry_run":false`, `"dry_run":true`, 1),
+		"a message":     strings.Replace(updated, `"kind":"draft"`, `"kind":"message"`, 1),
+		"two ids":       strings.Replace(updated, `"id-5"`, `"id-5","id-6"`, 1),
+		"no id":         strings.Replace(updated, `"ids":["id-5"],`, ``, 1),
+		"text":          "Updated the draft",
+	} {
+		var e *protonerr.Error
+		if r, err := protonerr.ParseDraftUpdated(0, []byte(out), nil, "id-5"); !errors.As(err, &e) || e.Kind != protonerr.BadOutput || r.Action != "" {
+			t.Errorf("%s: %+v, %v", name, r, err)
+		}
+	}
+	var e *protonerr.Error
+	if _, err := protonerr.ParseDraftUpdated(0, nil, nil, "id-5"); !errors.As(err, &e) || e.Kind != protonerr.EmptyOutput {
+		t.Errorf("empty output: %v", err)
+	}
+	for _, code := range []int{1, 2, 3, 4, 5, 6, 7, 8, 130, 99} {
+		r, err := protonerr.ParseDraftUpdated(code, []byte(updated), []byte("Error: "+somethingSaid+"\n"), "id-5")
+		if !errors.As(err, &e) || e.Kind == protonerr.OutcomeUnknown || e.Code != code || r.Action != "" || strings.Contains(err.Error(), unknownOutcome) {
+			t.Errorf("exit %d: %+v, %v", code, r, err)
+		}
+	}
+}
