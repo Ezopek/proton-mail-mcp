@@ -44,6 +44,9 @@ func every(t *testing.T, b Builder) map[Name][]string {
 	for name, argv := range stageThree(t, b) {
 		out[name] = argv
 	}
+	for name, argv := range stageFive(t, b) {
+		out[name] = argv
+	}
 	return out
 }
 
@@ -136,6 +139,15 @@ func TestExactArgv(t *testing.T) {
 			"--subject=Hello", "--body=-", "--attach=/data/one.txt", "--attach=two.txt"),
 		MessagesReplyDraft: withCommon("reply", "--from=me@example.test", "--body=-", "--html=false", "--attach=/data/one.txt", "--everyone=true", "--draft=true", "--", refID),
 		DraftsSend:         withApp("drafts", "send", "--", id1),
+		FiltersList:        withApp("settings", "filters list"),
+		FiltersGet:         withApp("settings", "filters get", "--", id1),
+		FiltersCreate: withApp("settings", "filters create", "--name=Receipts", "--match=any", "--if=subject contains invoice", "--if=sender not is a@example.test",
+			"--if=attachments contains", "--into=Archive", "--label=Accounting", "--label=Tax", "--mark-read=true", "--star=true"),
+		FiltersUpdate:  withApp("settings", "filters update", "--name=Receipts 2", "--match=all", "--if=recipient ends @example.test", "--label=Accounting", "--", id1),
+		FiltersEnable:  withApp("settings", "filters enable", "--", id1, id2),
+		FiltersDisable: withApp("settings", "filters disable", "--", id1, id2),
+		FiltersReorder: withApp("settings", "filters reorder", "--", id2, id1),
+		FiltersApply:   withApp("settings", "filters apply", "--", id1),
 	}
 	got := every(t, b)
 	if len(got) != len(want) {
@@ -304,7 +316,8 @@ func TestCommonFlagsAreOnEveryCommand(t *testing.T) {
 }
 
 // The command map holds exactly the seven read commands, the eight stage-2
-// commands and the three of stage 3, all in the mail app.
+// commands, the three of stage 3 and the eight filter commands of stage 5, all in
+// the mail app.
 func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 	got := map[string]bool{}
 	for name, p := range Paths() {
@@ -329,6 +342,14 @@ func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 		"drafts-create=mail drafts create",
 		"messages-reply-draft=mail messages reply",
 		"drafts-send=mail drafts send",
+		"filters-list=mail settings filters list",
+		"filters-get=mail settings filters get",
+		"filters-create=mail settings filters create",
+		"filters-update=mail settings filters update",
+		"filters-enable=mail settings filters enable",
+		"filters-disable=mail settings filters disable",
+		"filters-reorder=mail settings filters reorder",
+		"filters-apply=mail settings filters apply",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("the map has %d commands, want %d: %v", len(got), len(want), got)
@@ -343,9 +364,14 @@ func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 	}
 }
 
+// filterVerbs are the only commands of "settings filters" in the map: there is no
+// delete.
+var filterVerbs = []string{"list", "get", "create", "update", "enable", "disable", "reorder", "apply"}
+
 // mapProblems lists what is wrong with a command map: a command that is not in
 // the mail app, a forbidden command word, a settings command that is not one of
-// the three lists, or a drafts command other than create and send.
+// the three lists or one of the eight filter commands, or a drafts command other
+// than create and send.
 func mapProblems(paths map[Name][]string) []string {
 	forbidden := []string{"delete", "empty", "forward", "star", "unstar", "update", "unschedule", "unsubscribe", "receipt", "export", "watch", "copy",
 		"legitimate", "phishing", "reorder", "set", "account", "api", "calendar", "contacts", "drive", "pass", "meet", "index", "uninstall"}
@@ -354,20 +380,22 @@ func mapProblems(paths map[Name][]string) []string {
 		if p[0] != "mail" {
 			out = append(out, fmt.Sprintf("%s: not in the mail app: %q", name, p))
 		}
+		filter := len(p) == 4 && p[1] == "settings" && p[2] == "filters" && slices.Contains(filterVerbs, p[3])
 		for i, word := range p {
-			if i > 0 && slices.Contains(forbidden, word) {
+			// "update" and "reorder" are words of the filter commands, and of nothing else.
+			if i > 0 && slices.Contains(forbidden, word) && !(filter && (word == "update" || word == "reorder")) {
 				out = append(out, fmt.Sprintf("%s: %q is a forbidden command word in %q", name, word, p))
 			}
 		}
-		if len(p) > 1 && p[1] == "settings" && (len(p) != 4 || p[3] != "list") {
-			out = append(out, fmt.Sprintf("%s: a settings command that is not one of the three lists: %q", name, p))
+		if len(p) > 1 && p[1] == "settings" && !filter && (len(p) != 4 || p[3] != "list") {
+			out = append(out, fmt.Sprintf("%s: a settings command that is not one of the three lists or one of the filter commands: %q", name, p))
 		}
 		// "create" is allowed only as drafts create, and "drafts" only with create and send.
 		if len(p) > 1 && p[1] == "drafts" && (len(p) != 3 || (p[2] != "create" && p[2] != "send")) {
 			out = append(out, fmt.Sprintf("%s: a drafts command other than create and send: %q", name, p))
 		}
-		if slices.Contains(p, "create") && !slices.Equal(p, []string{"mail", "drafts", "create"}) {
-			out = append(out, fmt.Sprintf("%s: a create that is not drafts create: %q", name, p))
+		if slices.Contains(p, "create") && !slices.Equal(p, []string{"mail", "drafts", "create"}) && !(filter && p[3] == "create") {
+			out = append(out, fmt.Sprintf("%s: a create that is not drafts create or filters create: %q", name, p))
 		}
 		if slices.Contains(p, "draft") {
 			out = append(out, fmt.Sprintf("%s: the word draft is not a command word: %q", name, p))
@@ -384,12 +412,15 @@ func TestTheMapCheckFailsForADeleteAnyOtherDraftsCommandOrASettingThatIsNotAList
 		{"mail", "drafts", "create", "x"}, {"mail", "messages", "delete"}, {"mail", "messages", "empty"}, {"mail", "messages", "forward"},
 		{"mail", "settings", "labels", "create"}, {"mail", "settings", "labels", "delete"}, {"mail", "settings", "folders", "set"}, {"mail", "settings"},
 		{"mail", "settings", "labels"}, {"mail", "labels", "create"}, {"mail", "messages", "draft"}, {"calendar", "events", "list"},
+		{"mail", "settings", "filters", "delete"}, {"mail", "settings", "filters"}, {"mail", "settings", "filters", "list", "x"}, {"mail", "settings", "filters", "sieve"},
+		{"mail", "settings", "labels", "update"}, {"mail", "settings", "labels", "reorder"}, {"mail", "messages", "update"}, {"mail", "drafts", "reorder"},
 	} {
 		if got := mapProblems(map[Name][]string{"x": bad}); len(got) == 0 {
 			t.Errorf("%q passed the check of the map", bad)
 		}
 	}
-	for _, ok := range [][]string{{"mail", "drafts", "create"}, {"mail", "drafts", "send"}, {"mail", "messages", "reply"}, {"mail", "settings", "labels", "list"}} {
+	for _, ok := range [][]string{{"mail", "drafts", "create"}, {"mail", "drafts", "send"}, {"mail", "messages", "reply"}, {"mail", "settings", "labels", "list"},
+		{"mail", "settings", "filters", "list"}, {"mail", "settings", "filters", "update"}, {"mail", "settings", "filters", "reorder"}, {"mail", "settings", "filters", "create"}} {
 		if got := mapProblems(map[Name][]string{"x": ok}); len(got) != 0 {
 			t.Errorf("%q: %v", ok, got)
 		}
@@ -543,7 +574,7 @@ func TestPathsReturnsACopy(t *testing.T) {
 	p := Paths()
 	p[MessagesList][0] = "calendar"
 	delete(p, MessagesGet)
-	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 18 {
+	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 26 {
 		t.Error("changing the copy changed the map")
 	}
 }

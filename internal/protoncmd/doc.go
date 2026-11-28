@@ -4,9 +4,13 @@
 // The command map is fixed: seven read commands (stage 1), eight that change
 // the mailbox or send mail (stage 2: move, label, unlabel, mark read, mark
 // unread, trash, send, reply) and three for drafts (stage 3: drafts create,
-// reply as a draft, drafts send). There is no way to name another command, so
-// nothing in the mail tools can reach a delete, an empty, a change or a list of
-// drafts, a setting other than the three lists, or an app other than mail. Argument lists are for
+// reply as a draft, drafts send) and eight for the account's filters (stage 5:
+// list, get, create, update, enable, disable, reorder, apply). There is no way to
+// name another command, so nothing in the mail tools can reach a delete, an empty,
+// a change or a list of drafts, the deletion of a filter, a setting other than the
+// three lists and the filters, or an app other than mail. A filter is described as
+// conditions and actions and never as a script: the backend's --sieve has no
+// builder. Argument lists are for
 // exec, never for a shell. Every flag value is written as --flag=value, so a
 // value that looks like a flag stays a value, and every positional value comes
 // after "--".

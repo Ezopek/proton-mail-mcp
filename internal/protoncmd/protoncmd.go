@@ -14,9 +14,10 @@ type Name string
 // message as text: the JSON of "messages get" always holds the body in its
 // original MIME type. The first seven read; the next eight are stage 2 and change
 // the mailbox (move, label, unlabel, mark, trash) or send mail (send, reply); the
-// last three are stage 3 and make drafts (create, reply as a draft) or send one
-// (drafts send). There is no entry for deleting, emptying, listing or changing a
-// draft, or for settings other than the three lists.
+// next three are stage 3 and make drafts (create, reply as a draft) or send one
+// (drafts send); the last eight are stage 5 and manage the account's filters. There is
+// no entry for deleting, emptying, listing or changing a draft, for deleting a
+// filter, or for settings other than the three lists and the filters.
 const (
 	MessagesList       Name = "messages-list"
 	MessagesGet        Name = "messages-get"
@@ -38,6 +39,15 @@ const (
 	DraftsCreate       Name = "drafts-create"
 	MessagesReplyDraft Name = "messages-reply-draft"
 	DraftsSend         Name = "drafts-send"
+
+	FiltersList    Name = "filters-list"
+	FiltersGet     Name = "filters-get"
+	FiltersCreate  Name = "filters-create"
+	FiltersUpdate  Name = "filters-update"
+	FiltersEnable  Name = "filters-enable"
+	FiltersDisable Name = "filters-disable"
+	FiltersReorder Name = "filters-reorder"
+	FiltersApply   Name = "filters-apply"
 )
 
 // paths is the command map: the words that follow the program name.
@@ -62,6 +72,15 @@ var paths = map[Name][]string{
 	DraftsCreate:       {"mail", "drafts", "create"},
 	MessagesReplyDraft: {"mail", "messages", "reply"},
 	DraftsSend:         {"mail", "drafts", "send"},
+
+	FiltersList:    {"mail", "settings", "filters", "list"},
+	FiltersGet:     {"mail", "settings", "filters", "get"},
+	FiltersCreate:  {"mail", "settings", "filters", "create"},
+	FiltersUpdate:  {"mail", "settings", "filters", "update"},
+	FiltersEnable:  {"mail", "settings", "filters", "enable"},
+	FiltersDisable: {"mail", "settings", "filters", "disable"},
+	FiltersReorder: {"mail", "settings", "filters", "reorder"},
+	FiltersApply:   {"mail", "settings", "filters", "apply"},
 }
 
 // Paths returns a copy of the command map.
