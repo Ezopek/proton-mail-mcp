@@ -1,0 +1,10 @@
+{
+  "action": "saved",
+  "count": 1,
+  "dry_run": false,
+  "ids": [
+    "id-5"
+  ],
+  "kind": "draft",
+  "name": "name-5"
+}
