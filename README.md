@@ -174,7 +174,7 @@ directory is left as it is.
   draft (a send and a reply are made as a draft and then sent), and for filters
   list, get, create, update, enable, disable, reorder and apply. **No tool deletes a
   filter, and none takes or builds a script:** a filter you no longer want is turned
-  off with `disable_filters` and deleted in the mail app.
+  off with `disable_filters`; removing one is done in the mail app.
   There is no way to name another command, so there is no permanent delete (a draft
   included), no emptying of the trash or of spam, no listing or editing of a draft,
   and no change of a setting, a folder, a label or the account, and nothing touches
