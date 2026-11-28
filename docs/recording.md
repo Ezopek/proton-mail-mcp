@@ -681,3 +681,125 @@ Hand it over as the other runs are: copy `recorded-stage5/` to
 `testdata/backend/v5.6.0/recorded-stage5/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage5-fixtures` and push the branch. Do not open a pull request: the
 next pull request takes the commit in.
+
+## Stage 6: changing a saved draft, and a draft without the signature
+
+`--stage6` records `drafts update` and the option that leaves the signature out of a
+saved draft (`--no-signature` on `drafts create` and on `messages reply --draft`). It is
+also the live acceptance of the stage on the test account. **It sends nothing.** No draft
+is sent and no message goes out; it can only leave drafts in the Drafts folder. Run it only
+on a dedicated test account, signed in to a profile, never on a personal account.
+
+### What the account must have beforehand
+
+- **A received message to reply to**, named by `--parent`, **of the kind stage 4 needs**: it
+  comes from outside the account, its `Reply-To` is one of the account's own addresses, and
+  it arrived on an enabled address that can send, itself and not a `+tag` form of it. The
+  same message as for stage 4 does, if it is still in the mailbox. Prepare it and read its
+  full id as described there. The run refuses any other id before it runs anything.
+- **A signature on the address that sends.** Set one in the mail app, for the address the
+  drafts are made from (the first enabled address that can send), if it has none.
+  Without a signature the draft that leaves it out and the one that does not would be the
+  same, and the recording would show nothing; the run notices that, after it has made
+  the two and before it makes the rest, and stops.
+- Nothing about a second address is needed: the recipient list is replaced by another of
+  the account's own addresses when it has a second enabled one (the first in alphabetical
+  order), and otherwise by the `+tag` form `name+fixturerecord@domain` of the first. Neither
+  is mailed: nothing is sent.
+
+### The command
+
+```sh
+go run ./tools/fixturerecord --stage6 --parent ID --out recorded-stage6 NAME
+```
+
+`ID` is the full id of the message above. It prints the subject of its drafts first,
+`fixturerecord ` and twelve random hexadecimal digits, new for every run.
+
+### What it does to the account, in order
+
+1. Reads the account's addresses and the message named by `--parent` (reads), and stops,
+   making nothing, unless that message is from outside and arrived on an address that can
+   send.
+2. **Saves a reply draft** to that message (`messages reply --draft=true`, plain text, no
+   sender given), **reads it back**, and stops unless it is to the account's own addresses
+   only, from the address the message arrived on, and in the same conversation as the
+   message.
+3. **Saves a second reply draft** to it, from the address id of the message.
+4. **Updates the second reply draft** (`drafts update`): a new body and a new subject.
+   The result must name that very draft: an update keeps the id.
+5. **Reads it back** and stops unless it is still in the message's conversation, has the
+   new subject, and has the recipients of the first reply draft, no more and no fewer.
+6. **Saves a draft with `--no-signature`**, to the account's own address, and reads it
+   back: its body must be exactly the text that was given.
+7. **Saves a draft without it**, and reads it back: its body must hold the same text and
+   more (the signature), or the run stops.
+8. **Saves a draft** (with `--no-signature`), **updates its recipient list** to the other own
+   address, and reads it back: the list must be that one address and nothing else. The
+   backend replaces the list; it does not add to it.
+9. **Saves a draft** (with `--no-signature`), **adds an attachment by update**
+   (`--attach`), and reads it back: exactly that attachment.
+10. **Saves a draft with an attachment**, **removes the attachment by update** (`--detach`,
+    by the file's name), and reads it back: no attachment.
+
+That is twenty runs of the backend in all, every one built by `internal/protoncmd`. A draft
+is only ever named by the id its own run printed. The run has no send, no `drafts delete`,
+no `drafts list`, no `--yes`, and no reply that is not a draft; a test checks the run list.
+The recipients of a draft are the account's own addresses (or its `+tag` form) in every
+step, and the replies' recipients are checked as above before the rest is made.
+
+### What it leaves on the account
+
+Seven drafts, in Drafts. The run cannot delete them: delete them in the mail app if you
+want the account as it was. With `<token>` the subject it printed:
+
+- two reply drafts to the message that was named, with the subject of that message and `Re: `
+  in front; one of them was updated and has the subject `<token> reply, edited`;
+- `<token> no signature`, `<token> signature`, `<token> recipients`, `<token> attach` and
+  `<token> detach`.
+
+### What to check by eye
+
+- The line before `recorded N runs`: `left in Drafts: ...`, and in the mail app the drafts
+  it names. The updated reply draft should show the new text **and no quoted original**: `--body`
+  replaces the whole body, quote included (F15 in [decisions.md](decisions.md)); say what
+  you see. It is still
+  threaded under the message it answers.
+- `<token> no signature` has no signature and `<token> signature` has one; `<token>
+  recipients` is to the second address only; `<token> attach` has one attachment and
+  `<token> detach` none.
+- In the output, as for every run: nothing real. Subjects, names, addresses, ids, the
+  attachment's name and the body of every read are placeholders. **A recorded body is the same
+  placeholder whatever it said**, so the fixtures cannot show that a signature is
+  there or not: the run's own checks above are that evidence, and the maintainer takes it from
+  this run's output and not from the files.
+
+### If a step fails
+
+Nothing is written to `--out`: the output is scrubbed, linted and written only when all the
+runs have succeeded. **The account is not rolled back**: the run stops at the first failure
+and runs nothing after it, so the drafts it had already made stay in Drafts (none of them
+was sent, and none of them is to an address that is not the account's own, but for a reply
+draft that failed its check in step 2, which is only a draft). Look in Drafts for subjects
+that start with the token the run printed and delete them. A read that does not show what was
+asked for (the draft that should have no signature has one, a recipient list that was added
+to, an attachment that is still there, a reply draft that left its thread) stops the run
+with a message that says which and says that nothing more was made: hand the output over
+and say what it said, and do not run again to get another answer. A run that stops with
+"holds no signature" means the address has none: set one and run again; the two drafts it
+made are left.
+
+### What it writes
+
+`recorded-stage6/fixtures`, as in the other runs: the same scrubber and leak lint. There are
+twenty entries: a fixture is keyed by its argument list, and no two of the runs have one in
+common, so each read of a draft and each update is one. The result of an update is
+`{"action":"updated","count":1,"dry_run":false,"ids":[<the draft's id>],"kind":"draft","name":<subject>}`;
+a read is a `messages get` as in stage 3. The updates are keyed by the draft's id as a placeholder,
+and the file name of an attachment under `--detach` is a placeholder (`name-N`), the same one
+that the read of the draft with the attachment shows.
+
+Hand it over as the other runs are: copy `recorded-stage6/` to
+`testdata/backend/v5.6.0/recorded-stage6/`, commit it on a branch named
+`<ISSUE-ID>-recorded-stage6-fixtures` and push the branch. Do not open a pull request: the
+next pull request takes the commit in.
