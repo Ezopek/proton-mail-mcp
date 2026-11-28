@@ -483,9 +483,12 @@ server never passes `--force`. There is no lock and no numbering in the server
   `service/mail/drafts.go:249-251`). The payload of the update has no `ParentID` and no `Action`
   (`draftPayload`, `drafts.go:125-142`; those are set only by `DraftCreate`, `drafts.go:161-166`), so
   the update does not touch the draft's parent. That the draft stays in its thread is Proton's
-  behaviour for a `PUT` of a draft, which the source cannot show: the stage-6 recording
-  reads a reply draft back after its update and stops unless its `conversation_id` is still
-  the parent's.
+  behaviour for a `PUT` of a draft, which the source cannot show, so the stage-6 recording
+  reads a reply draft back after each update. After the update of its body it stops unless
+  its `conversation_id` is still the parent's. After the update of its subject it only says
+  whether it is (`still in the thread: yes|no`). **Result, on the test account, 2026-11-28:
+  a body-only update keeps a reply draft in its thread; a subject-only update takes it out**
+  (`still in the thread: no`, confirmed with `drafts list`).
   *`--detach`* matches an attachment id exactly first, then a name without regard to case
   (`service/mail/attachments.go:84-106`); more than one attachment of that name is an ambiguity
   error that asks for the id (`ref.Pick`), none is `NotFound` (exit 3), and every `--detach` is
