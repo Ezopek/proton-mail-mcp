@@ -763,7 +763,9 @@ Seven drafts, in Drafts. The run cannot delete them: delete them in the mail app
 want the account as it was. With `<token>` the subject it printed:
 
 - two reply drafts to the message that was named, with the subject of that message and `Re: `
-  in front; one of them was updated and has the subject `<token> reply, edited`;
+  in front; one of them was updated: it has the new body and the subject
+  `<token> reply, edited`, and it may be outside the conversation of the message (the line
+  `still in the thread` says which);
 - `<token> no signature`, `<token> signature`, `<token> recipients`, `<token> attach` and
   `<token> detach`.
 
