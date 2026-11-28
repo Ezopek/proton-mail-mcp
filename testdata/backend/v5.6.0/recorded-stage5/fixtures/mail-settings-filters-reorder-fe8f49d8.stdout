@@ -1,0 +1,10 @@
+{
+  "action": "reordered",
+  "count": 2,
+  "dry_run": false,
+  "ids": [
+    "id-5",
+    "id-4"
+  ],
+  "kind": "filter"
+}

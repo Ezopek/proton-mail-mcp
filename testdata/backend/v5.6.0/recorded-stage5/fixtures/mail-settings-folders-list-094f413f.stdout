@@ -1,0 +1,14 @@
+{
+  "count": 1,
+  "folders": [
+    {
+      "id": "id-2",
+      "name": "name-1",
+      "color": "#8080FF",
+      "type": 3,
+      "path": "name-1",
+      "notify": false
+    }
+  ],
+  "total": 1
+}

@@ -1,0 +1,10 @@
+{
+  "action": "enabled",
+  "count": 1,
+  "dry_run": false,
+  "ids": [
+    "id-4"
+  ],
+  "kind": "filter",
+  "name": "name-6"
+}
