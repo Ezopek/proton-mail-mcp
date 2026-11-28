@@ -6,14 +6,16 @@
 // the messages that run created, and nothing else; --stage3 makes drafts, among
 // them replies in a thread, and sends mail to the profile's own address and one
 // of the drafts; --stage4 records the path the send and reply tools take, through
-// drafts, to one message the person names. docs/recording.md says who
-// runs it, with what, what it changes on the account and how to hand the result
-// over.
+// drafts, to one message the person names; --stage5 records the filter commands: it
+// makes two filters of its own and sends one message to the profile's own address.
+// docs/recording.md says who runs it, with what, what it changes on the account and
+// how to hand the result over.
 //
 //	fixturerecord [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage4 --parent ID [--plus-parent ID] [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord --stage5 [--folder NAME] [--label NAME] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --offline [--backend PATH] --out DIR
 //	fixturerecord --list-commands
 package main
@@ -35,6 +37,7 @@ const usage = `usage: fixturerecord [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage4 --parent ID [--plus-parent ID] [--backend PATH] [--out DIR] PROFILE
+       fixturerecord --stage5 [--folder NAME] [--label NAME] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --offline [--backend PATH] --out DIR
        fixturerecord --list-commands
 `
@@ -62,7 +65,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	stage4 := fs.Bool("stage4", false, "record the send and reply path through drafts (needs --parent): it makes drafts and SENDS MAIL to the profile's own addresses only")
 	parent := fs.String("parent", "", "with --stage4, the full id of the received message to reply to (one whose Reply-To is not its sender)")
 	plusParent := fs.String("plus-parent", "", "with --stage4, the full id of a second received message that arrived on a +tag form of one of the account's addresses: the run also replies to it from its address id and checks that the draft is from the address")
-	label := fs.String("label", "", "with --stage2, the existing label to attach (default: the first label of the account)")
+	stage5 := fs.Bool("stage5", false, "record the filter commands: it makes two filters of its own, changes and applies them, and SENDS MAIL to the profile's own address only")
+	folder := fs.String("folder", "", "with --stage5, the name of a folder of the account's own that the filter files into (default: the first folder of the account)")
+	label := fs.String("label", "", "with --stage2 or --stage5, the existing label to attach (default: the first label of the account)")
 	// The profile may stand before or after the flags.
 	profile, rest := "", args
 	if err := fs.Parse(args); err != nil {
@@ -85,8 +90,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	case !*offline && profile == "":
 		return usageError(stderr, "a profile is required")
 	}
-	if *label != "" && !*stage2 {
-		return usageError(stderr, "--label is only for --stage2")
+	if *label != "" && !*stage2 && !*stage5 {
+		return usageError(stderr, "--label is only for --stage2 and --stage5")
+	}
+	if *folder != "" && !*stage5 {
+		return usageError(stderr, "--folder is only for --stage5")
 	}
 	if *stage2 && *offline {
 		return usageError(stderr, "--stage2 and --offline cannot be combined")
@@ -97,13 +105,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	if *stage4 && (*stage2 || *stage3 || *offline || *label != "") {
 		return usageError(stderr, "--stage4 cannot be combined with --stage2, --stage3, --offline or --label")
 	}
+	if *stage5 && (*stage2 || *stage3 || *stage4 || *offline) {
+		return usageError(stderr, "--stage5 cannot be combined with --stage2, --stage3, --stage4 or --offline")
+	}
 	if *plusParent != "" && !*stage4 {
 		return usageError(stderr, "--plus-parent is only for --stage4")
 	}
 	if *stage4 != (*parent != "") {
 		return usageError(stderr, "--stage4 and --parent go together")
 	}
-	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Parent: *parent, PlusParent: *plusParent, Label: *label, Out: *out, Progress: stdout}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Stage5: *stage5, Parent: *parent, PlusParent: *plusParent, Folder: *folder, Label: *label, Out: *out, Progress: stdout}
 	if err := Run(ctx, cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
 		return 1
