@@ -13,7 +13,7 @@ concurrency:
 jobs:
   gate:
     name: gate
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, ezop]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,7 +78,7 @@ jobs:
   alarm:
     needs: gate
     if: failure() && github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, ezop]
     permissions:
       issues: write
     steps:
