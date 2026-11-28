@@ -166,8 +166,10 @@ server never passes `--force`. There is no lock and no numbering in the server
   passed by its name as the account's list shows it. Every filter the backend writes
   from a rule begins with a check that returns on mail Proton has already classed as
   spam (`spamTestNodes` in `internal/service/mail/filterrules.go`, the
-  `vnd.proton.spam-threshold` test), so a filter never acts on spam and cannot rescue
-  mail from it; the descriptions of the tools that make or turn on a filter say so.
+  `vnd.proton.spam-threshold` test), so a filter made by `create_filter` or `update_filter` never acts on spam and
+  cannot rescue mail from it. A filter written by hand in a mail app has no such
+  check unless its author added one, and `enable_filters` turns it on like any other;
+  the descriptions of the tools that make or turn on a filter say so.
   The backend reads a filter back
   with the folder and the labels in one list (`labels` of the `rule`), the folder first
   when there is one; nothing in it tells a folder from a label, so a rule with only

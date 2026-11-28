@@ -49,7 +49,7 @@ func (b *backend) addFilterTools(s *mcp.Server) {
 	}, b.updateFilter)
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "enable_filters",
-		Description: "Turn filters on, named by id. From then on they act on all future incoming mail, except mail Proton has already classed as spam; a filter that moves mail to the trash or to spam can hide mail or lose it. Reports which ids were changed; if fewer than asked were, the result says so.",
+		Description: "Turn filters on, named by id. From then on they act on all future incoming mail. A filter made by create_filter or update_filter skips mail Proton has already classed as spam, but a filter written by hand in a mail app may have no such check and may act on spam too. A filter that moves mail to the trash or to spam can hide mail or lose it. Reports which ids were changed; if fewer than asked were, the result says so.",
 		Annotations: change(),
 	}, b.enableFilters)
 	mcp.AddTool(s, &mcp.Tool{
