@@ -34,7 +34,7 @@ go run ./tools/fixturerecord --out recorded NAME
 
 It first checks that the executable is the locked one, then runs only commands of
 the command map, built by `internal/protoncmd`. This default run uses the read
-commands (stage 1); `--stage2`, `--stage3` and `--stage4` are different runs, described [below](#stage-2-sending-and-changing-messages), [further on](#stage-3-drafts-and-threaded-replies) and [last](#stage-4-send-and-reply-through-a-draft):
+commands (stage 1); `--stage2`, `--stage3`, `--stage4` and `--stage5` are different runs, described [below](#stage-2-sending-and-changing-messages), [further on](#stage-3-drafts-and-threaded-replies), [then](#stage-4-send-and-reply-through-a-draft) and [last](#stage-5-mail-filters):
 
 - the three settings lists (folders, labels, addresses);
 - a list of the inbox (5 messages) and a search (`--keyword=invoice` in all folders,
@@ -76,7 +76,10 @@ The name of a label is replaced wherever it is found when it is three bytes or
 longer: the recorder learns it and replaces it in every text of one record
 (`minLearned` in `internal/fixtures/scrub.go`, because a shorter value would mask
 ordinary words). A name of one or two bytes is not learned, so it is replaced only where a key
-marks it: the value of a `--label=` argument (whatever its length and whatever it
+marks it: the value of a `--label=` argument, and in the same way the value of
+`--name=` (a filter's name), of `--into=` (a folder; the four system folders `inbox`,
+`archive`, `spam` and `trash` are public words and stay) and the value part of an
+`--if=` condition (after the field, the `not` if there is one, and the comparator), whatever its length and whatever it
 is made of) and any JSON string under a key other than the few plain ones (`action`,
 `kind`, `color`, `mime_type`, `disposition`), where the label's name is replaced as a
 name. The same one or two bytes in an argument of another flag or in free text are
@@ -94,6 +97,8 @@ Everything else that comes from the mailbox is kept, for these reasons:
 | `unread` | one read-flag of one message |
 | `num_attachments` | a small count; the recorder needs it to find the download |
 | `type`, `status`, `order`, `send`, `receive`, `has_keys`, `end_to_end`, `notify` | Proton's constants and switches of the account's own addresses and folders; they identify nothing |
+| `version` (of a filter) | the Sieve dialect the backend writes (always `2`); it identifies nothing |
+| `field`, `comparator` (of a condition of a filter) | the words of the filter grammar (`subject`, `contains`, ...): structure, with no value of the account in them |
 | `dmarc_failed`, `marked_legitimate`, `phishing`, `suspicious`, `receipt_requested`, `receipt_sent`, `receipt_due`, `links_cleaned` | verdicts and flags, a bit each (`links_cleaned` a small count) |
 | `dry_run`, `action`, `kind` | what the run did, fixed words of the backend (`kind` is a noun the backend's source writes literally for every command of the map, as `message` or `attachment`) |
 | `mime_type`, `disposition`, `color` | the sort of a part, a label colour from Proton's palette |
@@ -163,8 +168,9 @@ If a later version of the backend prints another number, the recording stops at 
 
 The recording of the backend's answers with no session (and of the help texts) needs
 no account: `scripts/capture-help.sh backend/proton testdata/backend/v5.6.0`. It runs
-one argument list of every command of the map, the stage-2 ones included (with a
-file to attach and a body on stdin), and the backend answers each with exit 2.
+one argument list of every command of the map, the stage-2 ones and the eight filter
+commands included (with a file to attach and a body on stdin where one is read), and the
+backend answers each with exit 2.
 
 ## Stage 2: sending and changing messages
 
@@ -550,3 +556,125 @@ Hand it over as the other runs are: copy `recorded-stage4/` to
 `testdata/backend/v5.6.0/recorded-stage4/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage4-fixtures` and push the branch. Do not open a pull request:
 the next pull request takes the commit in.
+
+## Stage 5: mail filters
+
+`--stage5` records the commands the filter tools take: `list`, `get`, `create`, `update`,
+`enable`, `disable`, `reorder` and `apply` of `settings filters`. It is also the live
+acceptance of the stage on the test account. **It makes two filters on the account and
+sends one message, to the account's own address.** Run it only on a dedicated test
+account, signed in to a profile, never on a personal account.
+
+### What the account must have beforehand
+
+- **A folder of its own.** Create it in the mail app before the run, at the top level (a
+  folder inside another folder is named by a path, which the run does not handle). The
+  run takes the first folder of `settings folders list`, or the one named by
+  `--folder NAME` (a name or an id). The test account that the earlier sets were
+  recorded on had none, so there is one to make.
+- **A label of its own**, the same as for stage 2: the first of `settings labels list`, or
+  the one named by `--label NAME`. The run never makes a folder or a label (those
+  commands are not in the command map); with none it stops before it changes anything.
+- **A plan that lets two filters be enabled at once.** When Proton will not have
+  another filter running, `create` leaves the new filter **disabled** and fails, and the
+  run stops there, with its first filter on the account.
+- Ideally **no other filter**: the run prints how many there are before it begins. Other
+  filters are not touched, but `reorder` puts the run's two before them.
+- An address that can send (the first enabled one that can send is used), and no
+  confirmation policy of your own that makes the backend ask or refuse, as for stage 2.
+
+The folder and the label are passed to the backend **by name**, which is what its
+`--into` and `--label` take: it writes the name into the filter's script as it is and does
+not look an id up. The run reads the folder's and the label's ids from the lists, to see
+the effect on the message by id.
+
+### The command
+
+```sh
+go run ./tools/fixturerecord --stage5 --out recorded-stage5 NAME
+go run ./tools/fixturerecord --stage5 --folder "Own folder" --label "Own label" --out recorded-stage5 NAME
+```
+
+It prints the subject of its message first, `fixturerecord ` and twelve random
+hexadecimal digits, new for every run. That token is also what the first filter looks for.
+
+### What it does to the account, in order
+
+1. Lists the filters (a read). Then reads the account's addresses, folders and labels.
+2. **Creates the first filter**, named with the token: it matches `subject contains <the
+   token>` (nothing else in the world has it), moves into the folder and adds the label.
+3. **Reads it back** (`get`) and stops unless it shows that condition, that folder first
+   and that label, enabled, as a rule (not as a script).
+4. **Updates it**: a new name, the same condition, the same folder and label, and
+   marking read. The backend replaces the whole rule, so the run gives it all again.
+5. **Disables** it, then **enables** it.
+6. **Creates a second filter**, named with the token: it matches `subject contains <the
+   token> second`, which no message has, and stars.
+7. **Reorders**: the second first, then the first.
+8. **Sends** one message to the account's own address, with the token as its subject.
+9. **Applies** the first filter (by its id) to the mail that is already in the mailbox.
+   The backend runs this in the background.
+10. **Looks for the message** by the token in all folders, up to six times, five seconds
+    apart, until the list shows it in the folder and with the label. It says what it
+    saw: `in the folder: yes; with the label: yes`.
+11. **Disables both** filters.
+
+That is fifteen runs of the backend in all (more when step 10 looks again), every one built
+by `internal/protoncmd`. A filter is only ever named by the id its own run printed. The
+run has no `delete` for a filter, no `--sieve`, no `--disabled`, no `apply` without a
+filter named, no `--yes`, and sends to no address but the account's own. A test checks
+that the commands act only on those ids.
+
+### What it leaves on the account
+
+- **Two filters, both disabled**, named `fixturerecord <token> filter A, rewritten` and
+  `fixturerecord <token> filter B`. The run cannot delete them: delete them in the mail
+  app if you want the account as it was.
+- **One message**, subject the token. Proton keeps a message an account sends to itself
+  as one copy, in Sent, so a filter that runs on arrival may never have seen it; it may
+  also have been moved or labelled by the apply.
+- The folder and the label are unchanged.
+
+### What to check by eye
+
+- The last line of the run before `recorded N runs`: **`in the folder: yes; with the
+  label: yes`**. If it says `NO`, the run says that the filter did not do all it was
+  asked to, and keeps the recording: that is the live answer to what `apply` does to a
+  message that is in Sent, and the maintainer needs it. Do not run again to get a
+  different answer; hand the output over and say what the line said.
+- In the mail app: both filters are listed as off, and the message is where the line says.
+- In the output, as for every run: nothing real. The filters' names, the token, the
+  folder's and the label's names and ids are placeholders (`name-N`, `id-N`); the words
+  of the grammar (`subject`, `contains`) stay.
+
+### If a step fails
+
+Nothing is written to `--out`: the output is scrubbed, linted and written only when all the
+runs have succeeded. **The account is not rolled back**: the run stops at the first
+failure and runs nothing after it, so a filter it had made stays **enabled** (it
+matches only the token, so it does nothing to other mail). Look at the filters in the mail
+app and disable or delete the ones named with the token the run printed. A send that
+fails after the request went out says the message **may have been sent**; look in Sent.
+The run also stops, with nothing kept, when an answer is not what was asked: a read-back
+that does not show the condition and the actions, a result for other filters than the
+ones named. When
+`create` says Proton will not have another filter running, the account's plan does not
+allow two enabled filters: turn one off, or use another account.
+
+### What it writes
+
+`recorded-stage5/fixtures`, as in the other runs: the same scrubber and leak lint. There
+are fifteen entries: a fixture is keyed by its argument list, so the several looks of
+step 10 are one entry, the last. The result of a filter command is
+`{"action","count","dry_run","kind","ids","name"}` (`created`, `updated`, `enabled`,
+`disabled`, `reordered`, `applied`; `apply` prints no `ids`, the others the ids of the
+filters they reached), `get` is `{"id","name","status","version","sieve",
+"rule"}` and `list` is `{"count","filters":[{"id","name","status","version"}],...}`, read
+before any filter of the run exists (an empty `filters` on an account with none); `status`
+is `1` when the filter is enabled. The folder and the label come back together under
+`labels` of the `rule`, the folder first.
+
+Hand it over as the other runs are: copy `recorded-stage5/` to
+`testdata/backend/v5.6.0/recorded-stage5/`, commit it on a branch named
+`<ISSUE-ID>-recorded-stage5-fixtures` and push the branch. Do not open a pull request: the
+next pull request takes the commit in.
