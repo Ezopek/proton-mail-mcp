@@ -72,4 +72,4 @@ the pinned version.
    `scripts/capture-help.sh backend/proton testdata/backend/<tag>`, and review the
    diff of the recorded help.
 4. Run the tests, including the opt-in release check, and review the findings
-   F1 to F14 in [decisions.md](decisions.md) against the new source.
+   F1 to F15 in [decisions.md](decisions.md) against the new source.

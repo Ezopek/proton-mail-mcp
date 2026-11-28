@@ -117,9 +117,15 @@ server never passes `--force`. There is no lock and no numbering in the server
   properties of `send_message`), `save_reply_draft` (the properties of
   `reply_to_message`) and `send_draft` (id). A test lists exactly these three as the
   tools whose names contain "draft", and still fails on any name for delete (a draft
-  included), empty or settings. There is no tool to list, edit or delete a draft: a
-  draft the server saves stays until it is sent or deleted in a mail app; editing an
-  existing draft is out of scope. The save tools are annotated not destructive and
+  included), empty or settings. There is no tool to list or delete a draft: a
+  draft the server saves stays until it is sent or deleted in a mail app. **Changed
+  2026-11-28:** this entry used to say that editing an existing draft was out of
+  scope. The operator decided otherwise: "a new `update_draft` tool (body, subject,
+  recipients, attachments; the draft stays in its thread), plus a 'no signature'
+  option when a draft is saved or edited. No delete tool for drafts, no gates,
+  `send_draft` unchanged." The tool comes after the recording of stage 6; what the
+  backend does for it is in F15, and the command-building part is in "Command map".
+  The save tools are annotated not destructive and
   not open-world (nothing leaves the account); `send_draft` is open-world, as send
   is. Sending a draft has no gate of the server either, by the same decision.
   Message and draft ids are the full ids earlier tools returned: the builders refuse
@@ -406,10 +412,50 @@ server never passes `--force`. There is no lock and no numbering in the server
   `+tag` message, so that part comes from reading the backend's source (above), not
   from a recording.
 
+- **F15. `drafts update` (v5.6.0, read 2026-11-28).** Source: `internal/cli/mail/drafts.go:90-145`
+  and `internal/service/mail/drafts.go:207-224`.
+  *What it prints:* in JSON `{"action":"updated","count":1,"dry_run":false,"ids":[<id>],"kind":"draft","name":<subject>}`
+  (`kit.Mutate` with `ui.Updated`, `drafts.go:121-124`; `ui/result.go:264-285`). The id is the one it
+  was given, echoed back; nothing is read from the server for it (`DraftUpdate`'s result
+  is discarded, `drafts.go:130`). It is the **same id** after the update: the draft is rewritten
+  in place with a `PUT /mail/v4/messages/<id>` (`service/mail/drafts.go:212-214`), not
+  re-created. In text mode it prints no id at all (`EmitIDs` is off, unlike `create`); the
+  builders always ask for JSON.
+  *Thread and recipients:* recipients are kept unless `--to`, `--cc` or `--bcc` is given
+  (`applyTo` starts from the loaded draft, `compose.go:157-167`; `DraftLoad` reads the three lists,
+  `service/mail/drafts.go:249-251`). The payload of the update has no `ParentID` and no `Action`
+  (`draftPayload`, `drafts.go:125-142`; those are set only by `DraftCreate`, `drafts.go:161-166`), so
+  the update does not touch the draft's parent. That the draft stays in its thread is Proton's
+  behaviour for a `PUT` of a draft, which the source cannot show: the stage-6 recording
+  reads a reply draft back after its update and stops unless its `conversation_id` is still
+  the parent's.
+  *`--detach`* matches an attachment id exactly first, then a name without regard to case
+  (`service/mail/attachments.go:84-106`); more than one attachment of that name is an ambiguity
+  error that asks for the id (`ref.Pick`), none is `NotFound` (exit 3), and every `--detach` is
+  resolved before anything is changed (`drafts.go:111-120`). The removals
+  (`DELETE /mail/v4/attachments/<id>`) run before the `PUT` (`drafts.go:125-131`), so a `PUT`
+  that then fails leaves the attachments removed.
+  *`--no-signature` on `drafts update` does nothing in v5.6.0.* The flag is registered
+  (`registerIdentity`, `compose.go:61-66`, called by `draftsUpdateCmd`), but `applyTo` never
+  reads `noSignature` (`compose.go:157-197`), and a signature is added in one place only,
+  `content()` (`compose.go:145-151`), which an update does not call. So an update neither
+  adds a signature nor takes out one that is in the body: it replaces the body with exactly
+  what `--body` says, and keeps the stored body when there is none. The builder passes the
+  flag when asked, because the operator's decision names it, but **a tool must not promise
+  that it does anything on an update**; the builder refuses an update that names nothing
+  but it. **`--body` replaces the whole body**, the quoted original and the signature of a
+  reply draft included: to keep them a caller has to read the body and send it back whole.
+  *`--from`* takes the same forms on update as on create, an address or an address id: both
+  go through `ResolveSender{Explicit}` (`compose.go:137` and `compose.go:184-189`; `matchSender`,
+  F14). On `drafts create` and `messages reply --draft`, `--no-signature` leaves out "this
+  address's signature and Proton's footer" (`signature.go:35-52`, `answer.go:143-148`); a reply
+  keeps its quoted original.
+
 ## Command map
 
 `internal/protoncmd` is the only place an argument list is built. The map has
-eighteen entries, all in the `mail` app. Seven read: `messages list` (also the
+twenty-seven entries, all in the `mail` app (the count below stops at stage 3; stage 5
+adds the eight commands of `settings filters`, stage 6 adds `drafts update`). Seven read: `messages list` (also the
 search, with `--keyword`), `messages get` (JSON), `messages get` (text body),
 `settings folders list`, `settings labels list`, `settings addresses list` and
 `messages attachments download`. Eight are stage 2:
@@ -425,10 +471,11 @@ send and reply go through a draft); the recorder still does. Three are stage 3: 
 draft after `--` and no flag of its own; `DraftSend`). The flag names are the ones in the recorded help of the
 pinned binary, and a test checks every flag a builder emits against it. There is
 no way to name any other command: nothing in the map deletes, empties, lists or
-changes a draft (`drafts delete`, `list` and `update` are not in it), forwards,
+deletes or lists a draft (`drafts delete` and `list` are not in it; `drafts
+update` is, since stage 6), forwards,
 stars, answers an invitation, marks a message phishing or legitimate, or changes a
 setting other than by the three lists. The map-exclusion test allows exactly `drafts
-create` and `drafts send` among the `drafts` commands and `create` nowhere else, and
+create`, `drafts send` and `drafts update` among the `drafts` commands and `create` nowhere else, and
 fails for `drafts delete`, any other `drafts` command, a `delete` or `empty`, or a
 `settings` command other than the three lists; a second test runs the same check on
 synthetic maps that hold each of them and needs it to fail. Every flag value is `--flag=value`, every positional value follows
@@ -494,12 +541,41 @@ else as words to search for in the Drafts folder (`ResolveDraft`,
 `--yes`, a filter flag or `--all`, and none has `--send-at`, `--expires`, a password
 for recipients outside Proton or `--dry-run`; a test checks the flags of every
 argument list built from hostile values. **Replies are plain text:** `Reply` and
-`ReplyDraft` always carry `--html=false` (F14); no other command has any `--html`, and
-a test allows exactly that argument, once, on the two replies. Not offered: `--eml`,
+`ReplyDraft` always carry `--html=false` (F14); the only other command that has any
+`--html` is `drafts update`, and only with a body (below); a test allows exactly that
+argument, once, on the two replies. Not offered: `--eml`,
 `--html` (but for that one value), `--attach-inline`, `--send-at`, `--expires`, any password for recipients,
-`--request-receipt`, `--no-quote`, `--no-signature`, `--draft` on send and on reply
-that sends, and, for drafts, `drafts update` (editing is for the phone), `drafts
-delete` (there is no permanent delete) and `drafts list`.
+`--request-receipt`, `--no-quote`, `--draft` on send and on reply that sends, and, for
+drafts, `drafts delete` (there is no permanent delete) and `drafts list`.
+**Changed 2026-11-28** (the operator's decision, quoted under "The server"): this
+list used to include `--no-signature` and `drafts update` ("editing is for the
+phone"); both are offered now, as below.
+
+**Stage 6: `drafts update`, and a draft without the signature** (`DraftUpdate`,
+`NoSignature`). `DraftUpdate(id, UpdateSpec)` builds `drafts update` for a draft
+named by its full id (`ErrNotID`, as for `drafts send`: the backend takes anything
+else as words to search for in Drafts, `ResolveDraft`, `drafts.go:93-103`). Every
+field is optional and a field that is not given passes no flag, so the backend keeps
+what the draft has: `From`, `Subject`, `Body`, `To`, `CC`, `BCC` (each list replaces the
+whole list, `compose.go:159-167`), `Attach` (adds files), `Detach` (names or ids of
+attachments to remove) and `NoSignature`. An update that names none of the fields
+(`NoSignature` alone is none, see F15) is refused with `ErrNoChange`; an empty value
+is refused with `ErrEmpty`. There is no way to empty a field or a list: the
+builders offer no `--cc=` that would clear one. The body is on standard input, as
+for `Send`. **`--html`: `--html=false` is passed when, and only when, a body is
+given.** The new text is plain text, as every text the tools write is (F14); but
+without a body the format is the draft's own (`DraftLoad` keeps `HTML`,
+`drafts.go:254`), and a draft made on a phone may be HTML, so a change of its
+subject that passed `--html=false` would store its HTML body as plain text and show
+the markup. With a body the old text is gone, so the format that belongs to the new
+one is the one passed. `--attach-inline`, `--request-receipt` and `--eml` are not
+offered, as for `drafts create`.
+`NoSignature` is `--no-signature=true`, passed only when asked for; without it the
+argument lists are unchanged. `DraftCreate` and `ReplyDraft` take it; `Send` and
+`Reply`, which send, refuse it (`ErrNoSignatureOnSend`), so a message that goes out
+cannot carry it by a value of the spec. A test allows the option on those two
+commands and on `drafts update` and on no other, and a test fails if `drafts delete`
+or `drafts list` can be built or put into the map.
 
 **Attachments are any local file.** Each `--attach=` is passed exactly as given,
 with no restriction on the directory and no check that the file exists;
