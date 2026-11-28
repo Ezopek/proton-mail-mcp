@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,7 +57,7 @@ var (
 // they say what kind of thing a record is, never who or what it is about. Every
 // other string in a JSON document is scrubbed, so a field the recorder has
 // never seen cannot carry prose into a fixture.
-var plainKeys = map[string]bool{"mimetype": true, "disposition": true, "color": true, "action": true, "kind": true}
+var plainKeys = map[string]bool{"mimetype": true, "disposition": true, "color": true, "action": true, "kind": true, "field": true, "comparator": true}
 
 // keyKind says what the string under a JSON key is. Identifiers, secrets and
 // addresses are told apart; everything else that is not plain is content and
@@ -246,18 +247,56 @@ func jsonScalars(s string) []jstr {
 // --name=value, and the name is not a value.
 var flagPrefix = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9-]*=`)
 
-// labelFlag is the argument whose value is the name of a label of the account: a
-// name, whatever it is made of and however short, so the whole value is replaced.
-const labelFlag = "--label="
+// nameFlags are the arguments whose value is a name of the account's: a label
+// (--label=), a folder (--into=) or a filter (--name=, which only the filter commands
+// pass). A name is a name whatever it is made of and however short, so the whole
+// value is replaced. The four system folders that --into= may also name are
+// public words and stay.
+var nameFlags = []string{"--label=", "--into=", "--name="}
+
+var systemFolders = []string{"inbox", "archive", "spam", "trash"}
+
+// conditionFlag is the argument of a filter condition, "FIELD [not] COMPARATOR
+// VALUE". The words that say how the condition reads are structure; the value is
+// what the filter looks for and is replaced whole, with any spaces it has.
+const conditionFlag = "--if="
 
 // scrubDetect is detect for the scrubber, which knows one value by its key
-// alone: what follows labelFlag. The lint does not, and judges every argument by
-// its shape.
+// alone: what follows a flag of nameFlags, and the value of a condition. The lint
+// does not, and judges every argument by its shape.
 func scrubDetect(s string, m mode) []span {
-	if off := valueStart(s, m); m == modeArgv && s[:off] == labelFlag && off < len(s) {
-		return []span{{off, len(s), KindName, 0}}
+	if m == modeArgv {
+		if sp, ok := flagValueSpan(s); ok {
+			return []span{sp}
+		}
 	}
 	return detect(s, m)
+}
+
+// flagValueSpan is the span of the value that a flag argument is known to hold.
+func flagValueSpan(s string) (span, bool) {
+	off := valueStart(s, modeArgv)
+	flag, value := s[:off], s[off:]
+	switch {
+	case value == "":
+		return span{}, false
+	case slices.Contains(nameFlags, flag):
+		if flag == "--into=" && slices.Contains(systemFolders, strings.ToLower(value)) {
+			return span{}, false
+		}
+		return span{off, len(s), KindName, 0}, true
+	case flag == conditionFlag:
+		// The field, "not" if there is one, the comparator; the rest is the value.
+		_, rest, _ := strings.Cut(value, " ")
+		word, rest, _ := strings.Cut(rest, " ")
+		if word == "not" {
+			_, rest, _ = strings.Cut(rest, " ")
+		}
+		if rest != "" {
+			return span{len(s) - len(rest), len(s), KindName, 0}, true
+		}
+	}
+	return span{}, false
 }
 
 // valueStart is where the part of s that can hold a value begins: after the
