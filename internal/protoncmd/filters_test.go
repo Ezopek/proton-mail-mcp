@@ -240,9 +240,28 @@ func TestAnUpdateIsAWholeRuleOrARenameAndNothingInBetween(t *testing.T) {
 	}
 }
 
-// There is no way to delete a filter and none to give the backend a script of one's
-// own: no path, no builder, no field of a rule and no argument list says either.
-func TestThereIsNoFilterDeleteAndNoSieve(t *testing.T) {
+// stageSieve builds the argument list of each of the two builders of a script.
+func stageSieve(t *testing.T, b Builder) map[Name][]string {
+	t.Helper()
+	create, err := b.FilterCreateSieve("Reply", "require [\"vacation\"];\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	update, err := b.FilterUpdateSieve(id1, "keep;\n", "Reply 2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[Name][]string{FiltersCreateSieve: create.Argv, FiltersUpdateSieve: update.Argv}
+}
+
+// scriptBuilders are the only methods of a Builder that take a script.
+var scriptBuilders = []string{"FilterCreateSieve", "FilterUpdateSieve"}
+
+// There is no way to delete a filter and none to give the backend a script except
+// the two builders made for it: no path, no other builder, no field of a rule and no
+// argument list of any builder says either, and no builder makes a filter that is
+// not enabled.
+func TestThereIsNoFilterDeleteAndOnlyTwoBuildersTakeAScript(t *testing.T) {
 	for name, p := range Paths() {
 		for _, w := range p {
 			if w == "delete" || strings.Contains(w, "sieve") {
@@ -252,8 +271,13 @@ func TestThereIsNoFilterDeleteAndNoSieve(t *testing.T) {
 	}
 	bt := reflect.TypeOf(Builder{})
 	for i := 0; i < bt.NumMethod(); i++ {
-		if n := strings.ToLower(bt.Method(i).Name); strings.Contains(n, "delete") || strings.Contains(n, "remove") || strings.Contains(n, "sieve") || strings.Contains(n, "script") {
-			t.Errorf("Builder has a method %s", bt.Method(i).Name)
+		name := bt.Method(i).Name
+		n := strings.ToLower(name)
+		if strings.Contains(n, "delete") || strings.Contains(n, "remove") {
+			t.Errorf("Builder has a method %s", name)
+		}
+		if (strings.Contains(n, "sieve") || strings.Contains(n, "script")) && !slices.Contains(scriptBuilders, name) {
+			t.Errorf("Builder has a method %s that takes a script, and only %q may", name, scriptBuilders)
 		}
 	}
 	for _, typ := range []reflect.Type{reflect.TypeOf(FilterSpec{}), reflect.TypeOf(FilterCondition{})} {
@@ -263,14 +287,27 @@ func TestThereIsNoFilterDeleteAndNoSieve(t *testing.T) {
 			}
 		}
 	}
+	sieve := map[Name]bool{FiltersCreateSieve: true, FiltersUpdateSieve: true}
+	checked := 0
 	for name, argv := range every(t, Builder{Profile: "p"}) {
+		hasSieve := false
 		for _, a := range argv {
-			if flag, _, _ := strings.Cut(a, "="); flag == "--sieve" || flag == "--disabled" || a == "delete" {
+			flag, _, _ := strings.Cut(a, "=")
+			if flag == "--disabled" || a == "delete" {
 				t.Errorf("%s: %q in %q", name, a, argv)
 			}
+			hasSieve = hasSieve || flag == "--sieve"
 		}
+		// The two new builders always have it, and no other builder ever has.
+		if hasSieve != sieve[name] {
+			t.Errorf("%s: --sieve is %v in %q", name, hasSieve, argv)
+		}
+		checked++
 	}
-	// A value that spells --sieve is a value, after its own flag.
+	if checked != len(Paths()) {
+		t.Errorf("%d argument lists were checked, the map has %d commands", checked, len(Paths()))
+	}
+	// A value that spells --sieve is a value, after its own flag, in the builders of a rule.
 	b := Builder{}
 	argv, err := b.FilterCreate(FilterSpec{Name: "--sieve=x", Conditions: []FilterCondition{{Field: FieldSubject, Comparator: Contains, Value: "--sieve=x"}}, Into: "--sieve=x"})
 	if err != nil {
@@ -280,6 +317,123 @@ func TestThereIsNoFilterDeleteAndNoSieve(t *testing.T) {
 		if strings.HasPrefix(a, "--sieve") {
 			t.Errorf("a flag --sieve: %q", argv)
 		}
+	}
+	// And the two new ones never build --disabled or delete, whatever the values.
+	for _, h := range hostileScripts {
+		for _, c := range sieveCommands(t, h) {
+			for _, a := range c.Argv {
+				if flag, _, _ := strings.Cut(a, "="); flag == "--disabled" || a == "delete" {
+					t.Errorf("%q in %q", a, c.Argv)
+				}
+			}
+		}
+	}
+}
+
+// hostileScripts are scripts that would be a flag, a second argument or a different
+// command if they were ever put in an argument list.
+var hostileScripts = []string{
+	"--", "--sieve=x", "--yes", "-", "-y", "--disabled", "--name=x", "delete",
+	"require [\"fileinto\"];\nfileinto \"A\";\n", "if header :contains \"subject\" \"it's\" { discard; }",
+	"require \"x\";\r\nset \"a\" text:\r\nhello\r\n.\r\n;\r\n", "  indented;\n\n\n", "\tkeep;", "-- not a flag\nkeep;",
+	"éłąż \u2028 \x00 keep;", strings.Repeat("keep;\n", 100000),
+}
+
+// sieveCommands is what both builders make of a script, with a name that is also a flag.
+func sieveCommands(t *testing.T, script string) []Command {
+	t.Helper()
+	b := Builder{Profile: "p"}
+	create, err := b.FilterCreateSieve("--sieve=x", script)
+	if err != nil {
+		t.Fatalf("create %q: %v", script, err)
+	}
+	named, err := b.FilterUpdateSieve(id1, script, "--yes")
+	if err != nil {
+		t.Fatalf("update %q: %v", script, err)
+	}
+	unnamed, err := b.FilterUpdateSieve(id1, script, "")
+	if err != nil {
+		t.Fatalf("update %q: %v", script, err)
+	}
+	return []Command{create, named, unnamed}
+}
+
+// The script is the standard input, byte for byte, and never an argument: what it
+// starts with, and what it holds, change nothing about the argument list.
+func TestAScriptIsStandardInputByteForByteAndNeverAnArgument(t *testing.T) {
+	b := Builder{Profile: "p"}
+	common := []string{"--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--profile=p"}
+	for _, h := range hostileScripts {
+		create, err := b.FilterCreateSieve("--sieve=x", h)
+		if err != nil {
+			t.Fatalf("create %q: %v", h, err)
+		}
+		if want := append(append([]string{"mail", "settings", "filters", "create"}, common...), "--name=--sieve=x", "--sieve=-"); !slices.Equal(create.Argv, want) || create.Stdin != h {
+			t.Errorf("create %.40q:\n got %q, stdin %.40q\nwant %q", h, create.Argv, create.Stdin, want)
+		}
+		named, err := b.FilterUpdateSieve(id1, h, "--yes")
+		if err != nil {
+			t.Fatalf("update %q: %v", h, err)
+		}
+		if want := append(append([]string{"mail", "settings", "filters", "update"}, common...), "--name=--yes", "--sieve=-", "--", id1); !slices.Equal(named.Argv, want) || named.Stdin != h {
+			t.Errorf("update with a name %.40q:\n got %q, stdin %.40q\nwant %q", h, named.Argv, named.Stdin, want)
+		}
+		// With no name, --name is not passed at all: the filter keeps its name.
+		unnamed, err := b.FilterUpdateSieve(id1, h, "")
+		if err != nil {
+			t.Fatalf("update %q: %v", h, err)
+		}
+		if want := append(append([]string{"mail", "settings", "filters", "update"}, common...), "--sieve=-", "--", id1); !slices.Equal(unnamed.Argv, want) || unnamed.Stdin != h {
+			t.Errorf("update with no name %.40q:\n got %q, stdin %.40q\nwant %q", h, unnamed.Argv, unnamed.Stdin, want)
+		}
+		for _, c := range []Command{create, named, unnamed} {
+			for _, a := range c.Argv {
+				if len(h) > 3 && !strings.HasPrefix(a, "--name=") && strings.Contains(a, h) {
+					t.Errorf("the script is in an argument: %.60q", a)
+				}
+			}
+		}
+	}
+}
+
+// Only a script that is empty or only white space is refused, and nothing else is: a
+// script that is not valid Sieve, or is very long, goes to Proton, which says so. What
+// is refused is refused before anything is built.
+func TestOnlyAnEmptyOrBlankScriptIsRefused(t *testing.T) {
+	b := Builder{}
+	for _, blank := range []string{"", " ", "\n", "\t\r\n  \n", "\u00a0", "\u2003\n"} {
+		if c, err := b.FilterCreateSieve("n", blank); !errors.Is(err, ErrEmpty) || c.Argv != nil || c.Stdin != "" {
+			t.Errorf("create with %q: %+v, %v", blank, c, err)
+		}
+		if c, err := b.FilterUpdateSieve(id1, blank, "n"); !errors.Is(err, ErrEmpty) || c.Argv != nil || c.Stdin != "" {
+			t.Errorf("update with %q: %+v, %v", blank, c, err)
+		}
+	}
+	// A name is required to create, and not to update; an id must be a full one.
+	if c, err := b.FilterCreateSieve("", "keep;"); !errors.Is(err, ErrEmpty) || c.Argv != nil {
+		t.Errorf("create with no name: %+v, %v", c, err)
+	}
+	if c, err := b.FilterCreateSieve("a\nb", "keep;"); !errors.Is(err, ErrFilterRule) || c.Argv != nil {
+		t.Errorf("create with a name that has a line break: %+v, %v", c, err)
+	}
+	if c, err := b.FilterUpdateSieve(id1, "keep;", "a\nb"); !errors.Is(err, ErrFilterRule) || c.Argv != nil {
+		t.Errorf("update with a name that has a line break: %+v, %v", c, err)
+	}
+	for _, id := range []string{"", "Receipts", "short", "--sieve=x"} {
+		if c, err := b.FilterUpdateSieve(id, "keep;", ""); err == nil || c.Argv != nil || c.Stdin != "" {
+			t.Errorf("update of %q: %+v, %v", id, c, err)
+		}
+	}
+	if c, err := b.FilterUpdateSieve("", "keep;", ""); !errors.Is(err, ErrEmpty) || c.Argv != nil {
+		t.Errorf("update with no id: %+v, %v", c, err)
+	}
+	if c, err := b.FilterUpdateSieve("Receipts", "keep;", ""); !errors.Is(err, ErrNotID) || c.Argv != nil {
+		t.Errorf("update of a name: %+v, %v", c, err)
+	}
+	// A script is not changed on its way: white space at both ends is sent.
+	c, err := b.FilterCreateSieve("n", "\n\n keep; \n\n")
+	if err != nil || c.Stdin != "\n\n keep; \n\n" {
+		t.Errorf("a script with white space at its ends: %q, %v", c.Stdin, err)
 	}
 }
 

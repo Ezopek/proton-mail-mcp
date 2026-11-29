@@ -50,6 +50,9 @@ func every(t *testing.T, b Builder) map[Name][]string {
 	for name, argv := range stageSix(t, b) {
 		out[name] = argv
 	}
+	for name, argv := range stageSieve(t, b) {
+		out[name] = argv
+	}
 	return out
 }
 
@@ -165,6 +168,8 @@ func TestExactArgv(t *testing.T) {
 		FiltersApply:   withApp("settings", "filters apply", "--", id1),
 		DraftsUpdate: withApp("drafts", "update", "--from=me@example.test", "--to=a@example.test", "--to=b@example.test", "--cc=c@example.test", "--bcc=d@example.test",
 			"--subject=Hello", "--body=-", "--html=false", "--attach=/data/one.txt", "--detach=old.txt", "--detach="+id2, "--no-signature=true", "--", id1),
+		FiltersCreateSieve: withApp("settings", "filters create", "--name=Reply", "--sieve=-"),
+		FiltersUpdateSieve: withApp("settings", "filters update", "--name=Reply 2", "--sieve=-", "--", id1),
 	}
 	got := every(t, b)
 	if len(got) != len(want) {
@@ -333,8 +338,8 @@ func TestCommonFlagsAreOnEveryCommand(t *testing.T) {
 }
 
 // The command map holds exactly the seven read commands, the eight stage-2
-// commands, the three of stage 3, the eight filter commands of stage 5 and the one
-// of stage 6, all in the mail app.
+// commands, the three of stage 3, the eight filter commands of stage 5, the one
+// of stage 6 and the two filters made from a script, all in the mail app.
 func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 	got := map[string]bool{}
 	for name, p := range Paths() {
@@ -368,6 +373,8 @@ func TestTheCommandMapIsTheKnownListAndNothingElse(t *testing.T) {
 		"filters-reorder=mail settings filters reorder",
 		"filters-apply=mail settings filters apply",
 		"drafts-update=mail drafts update",
+		"filters-create-sieve=mail settings filters create",
+		"filters-update-sieve=mail settings filters update",
 	}
 	if len(got) != len(want) {
 		t.Fatalf("the map has %d commands, want %d: %v", len(got), len(want), got)
@@ -593,7 +600,7 @@ func TestPathsReturnsACopy(t *testing.T) {
 	p := Paths()
 	p[MessagesList][0] = "calendar"
 	delete(p, MessagesGet)
-	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 27 {
+	if Paths()[MessagesList][0] != "mail" || len(Paths()) != 29 {
 		t.Error("changing the copy changed the map")
 	}
 }

@@ -9,9 +9,10 @@
 // a saved draft (stage 6: drafts update). There is no way to name another command,
 // so nothing in the mail tools can reach a delete, an empty or a list of drafts,
 // the deletion of a filter, a setting other than the three lists and the filters, or
-// an app other than mail. A filter is described as
-// conditions and actions and never as a script: the backend's --sieve has no
-// builder. Argument lists are for
+// an app other than mail. A filter is described as conditions and actions; the
+// one other way to make or change one is FilterCreateSieve and FilterUpdateSieve,
+// which hand the backend a script the caller wrote, on standard input, and are the
+// only builders of the backend's --sieve. Argument lists are for
 // exec, never for a shell. Every flag value is written as --flag=value, so a
 // value that looks like a flag stays a value, and every positional value comes
 // after "--".
@@ -19,7 +20,8 @@
 // The commands that change messages take explicit message ids and nothing else:
 // no filter flag, no --all, no --yes. A message body goes to the backend on its
 // standard input ("--body=-"), never in the argument list; Send, DraftCreate,
-// DraftUpdate, Reply and ReplyDraft return the two together as a Command.
+// DraftUpdate, Reply, ReplyDraft, FilterCreateSieve and FilterUpdateSieve return the
+// two together as a Command.
 //
 // "messages get" is always run with --dry-run (the backend would otherwise
 // record an answer to an invitation in the user's calendar while reading the
