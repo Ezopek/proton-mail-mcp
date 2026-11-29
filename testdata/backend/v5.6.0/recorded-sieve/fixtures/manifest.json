@@ -1,0 +1,286 @@
+{
+  "schema": 1,
+  "entries": [
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "get",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--dry-run=true",
+        "--",
+        "id-10"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-get-558a4e03.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--folder=all",
+        "--keyword=name-12",
+        "--limit=5"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-list-d29fd1b5.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--folder=inbox",
+        "--keyword=name-12",
+        "--limit=5"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-list-16288fca.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "messages",
+        "send",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--to=user-1@example.test",
+        "--subject=name-12",
+        "--body=-"
+      ],
+      "exit": 0,
+      "stdout": "mail-messages-send-3a1dae05.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "addresses",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-addresses-list-d22fa533.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "apply",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "id-6"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-apply-19a1b3af.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "create",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--name=name-11",
+        "--sieve=-"
+      ],
+      "exit": 1,
+      "stderr": "mail-settings-filters-create-4f139153.stderr"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "create",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--name=name-5",
+        "--sieve=-"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-create-e89daa58.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "create",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--name=name-7",
+        "--sieve=-"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-create-6ff7e348.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "disable",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "id-5",
+        "id-6"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-disable-6c6f8a7d.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "get",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "id-5"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-get-78140e7b.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "get",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--",
+        "id-6"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-get-0196c232.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "list",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-list-8d5fa53b.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "update",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--name=name-9",
+        "--sieve=-",
+        "--",
+        "id-5"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-update-12a768a2.stdout"
+    },
+    {
+      "argv": [
+        "mail",
+        "settings",
+        "filters",
+        "update",
+        "--output=json",
+        "--quiet=true",
+        "--no-input=true",
+        "--no-log=true",
+        "--sieve=-",
+        "--",
+        "id-6"
+      ],
+      "exit": 0,
+      "stdout": "mail-settings-filters-update-749b7408.stdout"
+    }
+  ],
+  "placeholders": {
+    "body": [
+      "Synthetic message body."
+    ],
+    "email": [
+      "user-1@example.test",
+      "user-2@example.test"
+    ],
+    "id": [
+      "id-1",
+      "id-10",
+      "id-11",
+      "id-12",
+      "id-13",
+      "id-2",
+      "id-3",
+      "id-4",
+      "id-5",
+      "id-6",
+      "id-7",
+      "id-8",
+      "id-9"
+    ],
+    "name": [
+      "name-1",
+      "name-10",
+      "name-11",
+      "name-12",
+      "name-13",
+      "name-14",
+      "name-15",
+      "name-2",
+      "name-3",
+      "name-4",
+      "name-5",
+      "name-6",
+      "name-7",
+      "name-8",
+      "name-9"
+    ]
+  }
+}
