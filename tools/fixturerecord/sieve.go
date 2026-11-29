@@ -19,7 +19,7 @@ const (
 	// and the search index lags a change by a few seconds); clearAttempts bounds how
 	// long it waits for the expiry to go after "apply". Each is a look, then a wait of
 	// effectWait.
-	sieveAttempts = 12
+	sieveAttempts = 24
 	clearAttempts = 6
 
 	// The system labels a message lies in when it is in the Inbox and when it is in
@@ -325,11 +325,15 @@ func (r *recorder) refused(ctx context.Context, c protoncmd.Command, code string
 type sieveSeen struct {
 	incoming                      string // the id on the profile of the message that was sent
 	expiry, replyHere, replyThere bool
+	changed                       bool // the subject of the vacation reply is the one the changed script gives
 }
 
 // lookForSieveEffects looks for the message the sender sent, on the profile, and what
 // the filters did to it: the expiry on the message, and the vacation reply in Sent on
-// the profile and in the Inbox of the sender. It looks up to sieveAttempts times,
+// the profile and in the Inbox of the sender. Both searches are for the token of the
+// run, so any other message that has it in its subject is the reply, whatever Proton
+// puts before or after the subject the script gave it; that the subject is the one of
+// the changed script is said apart, as the evidence that the update took effect. It looks up to sieveAttempts times,
 // effectWait apart, until it sees all three; the last look is the one recorded. A
 // filter that did not do what it was asked is the answer, not a failure of the
 // recording: it is said, so that the person who runs this sees it.
@@ -352,7 +356,7 @@ func (r *recorder) lookForSieveEffects(ctx context.Context, here, there []string
 			switch {
 			case m.Subject == token:
 				seen.incoming = m.ID
-			case m.Subject == reply && (slices.Contains(m.Labels, labelSent) || slices.Contains(m.Labels, labelAllSent)):
+			case strings.Contains(m.Subject, token) && (slices.Contains(m.Labels, labelSent) || slices.Contains(m.Labels, labelAllSent)):
 				seen.replyHere = true
 			}
 		}
@@ -360,9 +364,13 @@ func (r *recorder) lookForSieveEffects(ctx context.Context, here, there []string
 		if err != nil {
 			return seen, err
 		}
-		seen.replyThere = slices.ContainsFunc(theirs, func(m listedMessage) bool {
-			return m.Subject == reply && slices.Contains(m.Labels, labelInbox)
-		})
+		seen.replyThere, seen.changed = false, false
+		for _, m := range theirs {
+			if strings.Contains(m.Subject, token) && slices.Contains(m.Labels, labelInbox) {
+				seen.replyThere = true
+				seen.changed = seen.changed || strings.Contains(m.Subject, reply)
+			}
+		}
 		if seen.incoming != "" && !seen.expiry {
 			if seen.expiry, err = r.hasExpiry(ctx, seen.incoming); err != nil {
 				return seen, err
@@ -377,6 +385,9 @@ func (r *recorder) lookForSieveEffects(ctx context.Context, here, there []string
 	}
 	_, _ = fmt.Fprintf(r.cfg.Progress, "the effect of the filters: the message has an expiry: %s; the vacation reply is in Sent on the account: %s; the vacation reply is in the Inbox of the sender: %s\n",
 		yesNo(seen.expiry), yesNo(seen.replyHere), yesNo(seen.replyThere))
+	if seen.replyThere {
+		_, _ = fmt.Fprintf(r.cfg.Progress, "the subject of the reply is the one of the changed script (the update took effect): %s\n", strings.ToLower(yesNo(seen.changed)))
+	}
 	if !seen.expiry || !seen.replyHere || !seen.replyThere {
 		_, _ = fmt.Fprintln(r.cfg.Progress, "the filters did NOT do all they were asked to do; the recording shows that, and docs/recording.md says what to do")
 	}

@@ -871,7 +871,7 @@ go run ./tools/fixturerecord --sieve-filters --sender SENDER_PROFILE --out recor
 It prints the subject of its message first, `fixturerecord ` and twelve random hexadecimal
 digits, new for every run. That token is in the name of both filters and in the condition
 of every script (`header :contains "subject" "<token>"`), so nothing but the run's own
-message can match. The run takes about a minute; it may wait up to a minute more for the
+message can match. The run takes about a minute; it may wait up to two minutes more for the
 reply to arrive.
 
 ### What it does to each account, in order
@@ -897,11 +897,14 @@ On the recorded account unless it says the sender.
    refusal.
 8. **Sends one message from the sender to the recorded account**, with the token as its
    subject. Both filters match it.
-9. **Looks**, up to twelve times, five seconds apart: for the message in the recorded account
+9. **Looks**, up to twenty-four times, five seconds apart: for the message in the recorded account
    (all folders), for the vacation reply in its Sent, for the reply in the sender's Inbox (the
    sender, `--folder=inbox`), and, until it has one, **for an expiry on the message** (a read in full).
-   It stops looking when it has seen all three. A thing that is never seen is **not** an error:
-   it is said, in capitals, and the run goes on.
+   Both searches are for the token, so any other message that has it in its subject is the reply,
+   whatever Proton puts before or after the subject the script gave it; one more line says whether
+   that subject is the one of the changed script (`the update took effect: yes|no`), which is the
+   evidence that the update did take effect. It stops looking when it has seen all three. A thing
+   that is never seen is **not** an error: it is said, in capitals, and the run goes on.
 10. **Takes the expiry off**: updates the expire filter with a script that does `unexpire` on
     a message with the token, **applies** that filter to the mail that is already there
     (the backend runs this in the background), and reads the message up to six times until it
@@ -931,7 +934,9 @@ recorded account's own. A test checks the run list and that.
 - The lines before `recorded N runs`:
   - `the update kept the filter enabled and in its place (N of M)`;
   - `the effect of the filters: the message has an expiry: yes; the vacation reply is in Sent
-    on the account: yes; the vacation reply is in the Inbox of the sender: yes`;
+    on the account: yes; the vacation reply is in the Inbox of the sender: yes`, and the line
+    after it, `... (the update took effect): yes` (a `no` there is a fact to hand over, not a
+    failure: Proton may have changed the subject);
   - `the expiry the run set is gone from the message`.
   If any of the three effects says `NO`, the run also says that the filters did NOT do all they
   were asked to, and **keeps the recording**: that is the live answer, and the maintainer
