@@ -9,7 +9,10 @@
 // drafts, to one message the person names; --stage5 records the filter commands: it
 // makes two filters of its own and sends one message to the profile's own address;
 // --stage6 records the change of a saved draft and the option that leaves the
-// signature out: it makes drafts of its own and sends nothing.
+// signature out: it makes drafts of its own and sends nothing; --sieve-filters
+// records the two builders of a filter made from a Sieve script: it makes two filters
+// of its own on the profile and sends one message to it from a second test account,
+// the --sender.
 // docs/recording.md says who runs it, with what, what it changes on the account and
 // how to hand the result over.
 //
@@ -19,6 +22,7 @@
 //	fixturerecord --stage4 --parent ID [--plus-parent ID] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage5 [--folder NAME] [--label NAME] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage6 --parent ID [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord --sieve-filters --sender PROFILE [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --offline [--backend PATH] --out DIR
 //	fixturerecord --list-commands
 package main
@@ -42,6 +46,7 @@ const usage = `usage: fixturerecord [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage4 --parent ID [--plus-parent ID] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage5 [--folder NAME] [--label NAME] [--backend PATH] [--out DIR] PROFILE
        fixturerecord --stage6 --parent ID [--backend PATH] [--out DIR] PROFILE
+       fixturerecord --sieve-filters --sender PROFILE [--backend PATH] [--out DIR] PROFILE
        fixturerecord --offline [--backend PATH] --out DIR
        fixturerecord --list-commands
 `
@@ -71,6 +76,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	plusParent := fs.String("plus-parent", "", "with --stage4, the full id of a second received message that arrived on a +tag form of one of the account's addresses: the run also replies to it from its address id and checks that the draft is from the address")
 	stage5 := fs.Bool("stage5", false, "record the filter commands: it makes two filters of its own, changes and applies them, and SENDS MAIL to the profile's own address only")
 	stage6 := fs.Bool("stage6", false, "record the change of a saved draft and the option that leaves the signature out (needs --parent): it makes drafts, among them a reply draft, and sends nothing")
+	sieve := fs.Bool("sieve-filters", false, "record the filters made from a Sieve script (needs --sender): it makes two filters of its own on the profile, changes one, and SENDS MAIL from the --sender profile to the profile, which a filter answers")
+	sender := fs.String("sender", "", "with --sieve-filters, the second test account (its profile) that sends the message the filters act on and that gets the vacation reply; a different account from the profile")
 	folder := fs.String("folder", "", "with --stage5, the name of a folder of the account's own that the filter files into (default: the first folder of the account)")
 	label := fs.String("label", "", "with --stage2 or --stage5, the existing label to attach (default: the first label of the account)")
 	// The profile may stand before or after the flags.
@@ -94,6 +101,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 		return usageError(stderr, "--offline takes no profile")
 	case !*offline && profile == "":
 		return usageError(stderr, "a profile is required")
+	}
+	if *sieve && (*stage2 || *stage3 || *stage4 || *stage5 || *stage6 || *offline || *label != "" || *folder != "" || *parent != "" || *plusParent != "") {
+		return usageError(stderr, "--sieve-filters cannot be combined with --stage2 to --stage6, --offline, --label, --folder, --parent or --plus-parent")
+	}
+	if *sieve != (*sender != "") {
+		return usageError(stderr, "--sieve-filters and --sender go together")
+	}
+	if *sieve && *sender == profile {
+		return usageError(stderr, "--sender must be another profile than the one recorded on")
 	}
 	if *label != "" && !*stage2 && !*stage5 {
 		return usageError(stderr, "--label is only for --stage2 and --stage5")
@@ -122,7 +138,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	if (*stage4 || *stage6) != (*parent != "") {
 		return usageError(stderr, "--stage4 or --stage6 and --parent go together")
 	}
-	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Stage5: *stage5, Stage6: *stage6, Parent: *parent, PlusParent: *plusParent, Folder: *folder, Label: *label, Out: *out, Progress: stdout}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Stage5: *stage5, Stage6: *stage6, Sieve: *sieve, Sender: *sender, Parent: *parent, PlusParent: *plusParent, Folder: *folder, Label: *label, Out: *out, Progress: stdout}
 	if err := Run(ctx, cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
 		return 1

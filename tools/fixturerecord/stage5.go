@@ -52,6 +52,7 @@ type filterRead struct {
 	Name    string `json:"name"`
 	Status  int    `json:"status"`
 	Version int    `json:"version"`
+	Sieve   string `json:"sieve"`
 	Rule    *struct {
 		Conditions []struct {
 			Field      string `json:"field"`
@@ -225,14 +226,19 @@ func (r *recorder) stageFive(ctx context.Context) error {
 // change runs a command of the filters that prints a result, and stops unless the
 // result is of the action, reached count filters and, when ids are given, those.
 func (r *recorder) change(ctx context.Context, argv []string, action string, count int, ids []string) (protonerr.Result, error) {
-	res, err := r.runResult(ctx, protoncmd.Command{Argv: argv}, func(code int, stdout, stderr []byte) (protonerr.Result, error) {
+	return r.changeWith(ctx, protoncmd.Command{Argv: argv}, action, count, ids)
+}
+
+// changeWith is change for a command that has standard input (a script).
+func (r *recorder) changeWith(ctx context.Context, c protoncmd.Command, action string, count int, ids []string) (protonerr.Result, error) {
+	res, err := r.runResult(ctx, c, func(code int, stdout, stderr []byte) (protonerr.Result, error) {
 		return protonerr.ParseResult(code, stdout, stderr, action)
 	})
 	if err != nil {
 		return protonerr.Result{}, err
 	}
 	if res.Count != count || ids != nil && !sameIDs(res.IDs, ids) {
-		return protonerr.Result{}, fmt.Errorf("%s reached %d filters, not the %d it named; nothing was kept", strings.Join(commandWords(argv), " "), res.Count, count)
+		return protonerr.Result{}, fmt.Errorf("%s reached %d filters, not the %d it named; nothing was kept", strings.Join(commandWords(c.Argv), " "), res.Count, count)
 	}
 	return res, nil
 }
@@ -243,6 +249,11 @@ func (r *recorder) makeFilter(ctx context.Context, argv []string) (string, error
 	if err != nil {
 		return "", err
 	}
+	return checkMade(res)
+}
+
+// checkMade returns the id a "filters create" printed, and stops unless it is one.
+func checkMade(res protonerr.Result) (string, error) {
 	if len(res.IDs) != 1 || res.IDs[0] == "" {
 		return "", errors.New("filters create printed no id for the filter it made; nothing was kept")
 	}
