@@ -336,6 +336,7 @@ func TestSieveRunMakesTwoFiltersFromScriptsChangesOneAndActsOnlyOnItsOwn(t *test
 	for _, w := range []string{`the messages of this run have the subject "` + subject + `"`, "the account has 1 filters before the run",
 		"the update kept the filter enabled and in its place (2 of 3)",
 		"the message has an expiry: yes; the vacation reply is in Sent on the account: yes; the vacation reply is in the Inbox of the sender: yes",
+		"the subject of the reply is the one of the changed script (the update took effect): yes",
 		"the expiry the run set is gone from the message", "leak lint is clean"} {
 		if !strings.Contains(p, w) {
 			t.Errorf("progress lacks %q: %q", w, p)
@@ -554,5 +555,31 @@ func TestSieveRunNeedsTwoDifferentProfilesAndCombinesWithNothing(t *testing.T) {
 		if code, _, errOut := cli(t, nil, args...); code != 2 || !strings.Contains(errOut, "usage:") {
 			t.Errorf("%s: exit %d, stderr %q", name, code, errOut)
 		}
+	}
+}
+
+// Proton may put something before or after the subject a script gives the reply
+// ("Auto: ..."): the run still sees the reply, and says that the subject is not the one
+// of the changed script, which is only the evidence that the update took effect.
+func TestSieveRunSeesAReplyWhoseSubjectProtonChanged(t *testing.T) {
+	b, sender := sieveBuilders()
+	runs := sieveRuns(t, b, sender, allWell)
+	for i, r := range runs {
+		if slices.Contains(r.Argv, "list") && strings.Contains(r.Stdout, sieveScript.reply) {
+			runs[i].Stdout = strings.ReplaceAll(r.Stdout, sieveScript.reply, "Auto: "+subject+" (reply)")
+		}
+	}
+	_, _, progress, err := runSieve(t, runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"the vacation reply is in Sent on the account: yes; the vacation reply is in the Inbox of the sender: yes",
+		"(the update took effect): no\n"} {
+		if !strings.Contains(progress, w) {
+			t.Errorf("progress lacks %q: %q", w, progress)
+		}
+	}
+	if strings.Contains(progress, "did NOT do all") {
+		t.Errorf("progress: %q", progress)
 	}
 }
