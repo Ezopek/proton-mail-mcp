@@ -1,8 +1,9 @@
 # Weekly check of the pinned backend: a known vulnerability in the installed
 # executable, or a newer upstream release. One GitHub issue with a fixed title
 # carries the result. The run never changes the pin: moving it is the
-# operator's, see docs/backend.md. It runs only on a schedule or by hand, so the
-# code it runs is always the default branch.
+# operator's, see docs/backend.md. It runs only on a schedule or by hand, and it
+# always checks out the default branch, also when started by hand from another
+# one: the pin it compares is the one in the default branch.
 name: backend-watch
 
 on:
@@ -32,6 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Set up Go
