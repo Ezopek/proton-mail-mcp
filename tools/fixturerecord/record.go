@@ -72,6 +72,15 @@ type Config struct {
 	// them and reads them back, and sends nothing. It replies, as a draft, to the one
 	// received message that Parent names. See stageSix.
 	Stage6 bool
+	// Sieve records the two builders of a filter made from a Sieve script, on the
+	// profile: it makes two filters from scripts, changes one, and sends one message
+	// from the profile named by Sender to the profile, which the filters answer and
+	// mark to expire. See stageSieve.
+	Sieve bool
+	// Sender is the signed-in profile of the second test account that a Sieve run
+	// sends its message from; the vacation reply goes back to it. Only a Sieve run
+	// takes one, and it is not Profile.
+	Sender string
 	// Folder is the name (or the id) of a folder of the profile's own that a stage-5
 	// run files into. Empty means the first folder the account has.
 	Folder string
@@ -100,11 +109,12 @@ type Config struct {
 
 // recorder is the state of one recording.
 type recorder struct {
-	cfg  Config
-	b    protoncmd.Builder
-	rec  *fixtures.Recorder
-	home string // the empty home of an offline recording
-	runs int
+	cfg    Config
+	b      protoncmd.Builder
+	sender protoncmd.Builder // the other test account of a sieve run; never used by another run
+	rec    *fixtures.Recorder
+	home   string // the empty home of an offline recording
+	runs   int
 }
 
 // Run records the commands of the backend into cfg.Out/fixtures: the read-only
@@ -147,6 +157,12 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.PlusParent != "" && !cfg.Stage4 {
 		return errors.New("a plus-alias message to reply to (--plus-parent) is only used by a stage-4 recording")
 	}
+	if cfg.Sieve && (cfg.Offline || cfg.Stage2 || cfg.Stage3 || cfg.Stage4 || cfg.Stage5 || cfg.Stage6 || cfg.Label != "" || cfg.Folder != "" || cfg.Parent != "" || cfg.PlusParent != "") {
+		return errors.New("a sieve recording needs a signed-in profile and cannot be combined with --offline, --stage2 to --stage6, --label, --folder, --parent or --plus-parent")
+	}
+	if cfg.Sieve != (cfg.Sender != "") || cfg.Sender == cfg.Profile && cfg.Sieve {
+		return errors.New("a sieve recording needs a sender profile (--sender) that is not the profile it records on, and only a sieve recording takes one")
+	}
 	if cfg.Progress == nil {
 		cfg.Progress = io.Discard
 	}
@@ -158,7 +174,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if cfg.TempDir == "" {
 		cfg.TempDir = os.TempDir()
 	}
-	r := &recorder{cfg: cfg, b: protoncmd.Builder{Profile: cfg.Profile}, rec: fixtures.NewRecorder()}
+	r := &recorder{cfg: cfg, b: protoncmd.Builder{Profile: cfg.Profile}, sender: protoncmd.Builder{Profile: cfg.Sender}, rec: fixtures.NewRecorder()}
 	if cfg.Offline {
 		home, err := os.MkdirTemp(cfg.TempDir, "proton-offline-home-")
 		if err != nil {
@@ -181,6 +197,8 @@ func Run(ctx context.Context, cfg Config) error {
 		err = r.stageFive(ctx)
 	case cfg.Stage6:
 		err = r.stageSix(ctx)
+	case cfg.Sieve:
+		err = r.stageSieve(ctx)
 	default:
 		err = r.online(ctx)
 	}
@@ -398,35 +416,22 @@ func (r *recorder) run(ctx context.Context, argv []string, mustSucceed bool) (js
 // run with a judge (a send, or a command that makes a draft) is judged by it
 // first, so that a failure that leaves the message possibly sent says so.
 func (r *recorder) runWith(ctx context.Context, argv []string, stdin string, mustSucceed bool, judge judgement) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(ctx, runTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, r.cfg.Backend, argv...) // #nosec G204 -- recorder tool run by hand: it runs the backend executable named in its own flags, with no shell
-	cmd.Env = r.env()
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
-	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	exit := 0
-	if err := cmd.Run(); err != nil {
-		var ee *exec.ExitError
-		if !errors.As(err, &ee) {
-			return nil, fmt.Errorf("starting the backend: %w", err)
-		}
-		exit = ee.ExitCode()
+	stdout, stderr, exit, err := r.start(ctx, argv, stdin)
+	if err != nil {
+		return nil, err
 	}
 	var first json.RawMessage
 	if mustSucceed {
 		var err error
 		switch {
 		case fixtures.IsBodyOnly(argv):
-			_, err = protonerr.Text(exit, stdout.Bytes(), stderr.Bytes())
+			_, err = protonerr.Text(exit, stdout, stderr)
 		case judge != nil:
-			if err = judge(exit, stdout.Bytes(), stderr.Bytes()); err == nil {
-				first, err = protonerr.Parse(exit, stdout.Bytes(), stderr.Bytes())
+			if err = judge(exit, stdout, stderr); err == nil {
+				first, err = protonerr.Parse(exit, stdout, stderr)
 			}
 		default:
-			first, err = protonerr.Parse(exit, stdout.Bytes(), stderr.Bytes())
+			first, err = protonerr.Parse(exit, stdout, stderr)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w; nothing was kept", strings.Join(commandWords(argv), " "), err)
@@ -434,12 +439,35 @@ func (r *recorder) runWith(ctx context.Context, argv []string, stdin string, mus
 	} else if exit == 0 {
 		return nil, fmt.Errorf("%s succeeded with no session: the isolation did not hold; nothing was kept", strings.Join(commandWords(argv), " "))
 	}
-	if err := r.rec.Record(argv, stdout.Bytes(), stderr.Bytes(), exit); err != nil {
+	if err := r.rec.Record(argv, stdout, stderr, exit); err != nil {
 		return nil, err
 	}
 	r.runs++
 	_, _ = fmt.Fprintf(r.cfg.Progress, "ran %s (exit %d)\n", strings.Join(commandWords(argv), " "), exit)
 	return first, nil
+}
+
+// start runs the backend once with argv and stdin and returns what it printed and
+// its exit status. A start that fails to launch, or is killed by the timeout, is an
+// error; a nonzero exit status is not.
+func (r *recorder) start(ctx context.Context, argv []string, stdin string) (stdout, stderr []byte, exit int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, r.cfg.Backend, argv...) // #nosec G204 -- recorder tool run by hand: it runs the backend executable named in its own flags, with no shell
+	cmd.Env = r.env()
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) {
+			return nil, nil, 0, fmt.Errorf("starting the backend: %w", err)
+		}
+		exit = ee.ExitCode()
+	}
+	return out.Bytes(), errOut.Bytes(), exit, nil
 }
 
 // commandWords is the command part of argv, for the progress line: the leading
