@@ -1,0 +1,25 @@
+{
+  "count": 1,
+  "has_more": false,
+  "messages": [
+    {
+      "id": "id-12",
+      "conversation_id": "id-13",
+      "subject": "name-13",
+      "from_address": "user-1@example.test",
+      "time": 1018874368,
+      "unread": 1,
+      "num_attachments": 0,
+      "labels": [
+        "0",
+        "5",
+        "15",
+        "24"
+      ],
+      "size": 1024
+    }
+  ],
+  "page": 0,
+  "page_size": 5,
+  "total": 1
+}

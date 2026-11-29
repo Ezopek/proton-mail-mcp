@@ -1,0 +1,19 @@
+{
+  "addresses": [
+    {
+      "id": "id-4",
+      "email": "user-1@example.test",
+      "display_name": "",
+      "signature": "name-4",
+      "type": 1,
+      "status": 1,
+      "order": 1,
+      "send": 1,
+      "receive": 1,
+      "has_keys": true,
+      "end_to_end": true
+    }
+  ],
+  "count": 1,
+  "total": 1
+}
