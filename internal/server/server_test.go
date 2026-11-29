@@ -130,6 +130,8 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 			"labels": "array", "mark_read": "boolean", "star": "boolean"},
 		"enable_filters": {"ids": "array"}, "disable_filters": {"ids": "array"},
 		"reorder_filters": {"ids": "array"}, "apply_filters": {"ids": "array"},
+		"create_sieve_filter": {"name": "string", "sieve": "string"},
+		"update_filter_sieve": {"id": "string", "sieve": "string", "name": "string"},
 	}
 	required := map[string][]string{
 		"get_message": {"id"}, "download_attachments": {"id"},
@@ -138,6 +140,7 @@ func TestTheServerExposesExactlyTheToolsWithFlatSchemas(t *testing.T) {
 		"send_message": {"body", "subject"}, "reply_to_message": {"body", "id"},
 		"save_draft": {"body", "subject"}, "save_reply_draft": {"body", "id"}, "update_draft": {"id"}, "send_draft": {"id"},
 		"get_filter": {"id"}, "create_filter": {"conditions", "name"}, "update_filter": {"conditions", "id"},
+		"create_sieve_filter": {"name", "sieve"}, "update_filter_sieve": {"id", "sieve"},
 		"enable_filters": {"ids"}, "disable_filters": {"ids"}, "reorder_filters": {"ids"}, "apply_filters": {"ids"},
 	}
 	readOnly := map[string]bool{"list_messages": true, "get_message": true, "list_folders_labels": true, "list_addresses": true,

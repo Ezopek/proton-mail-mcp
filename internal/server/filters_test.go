@@ -248,8 +248,10 @@ func TestWhatTheBuildersRefuseNeverStartsTheBackendForFilters(t *testing.T) {
 	}
 }
 
-// No tool starts a command that deletes a filter, takes a script or confirms for
-// the user, whatever it is given.
+// No tool listed here starts a command that deletes a filter, takes a script or
+// confirms for the user, whatever it is given: --sieve is not among the allowed
+// flags, so any of these tools building one fails. The two tools that take a script
+// are held by TestNoSieveToolCanBuildADeleteADisabledOrAYes.
 func TestNoFilterToolCanBuildADeleteASieveOrAYes(t *testing.T) {
 	b := protoncmd.Builder{Profile: "test"}
 	hostile := []string{"--yes", "-y", "--sieve=x", "delete", "--", "--all", "--into=trash", "--disabled"}
