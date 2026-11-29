@@ -16,9 +16,11 @@ type Name string
 // the mailbox (move, label, unlabel, mark, trash) or send mail (send, reply); the
 // next three are stage 3 and make drafts (create, reply as a draft) or send one
 // (drafts send); the next eight are stage 5 and manage the account's filters; the
-// last one is stage 6 and changes a draft that is already saved (drafts update). There
-// is no entry for deleting, emptying or listing drafts, for deleting a filter, or for
-// settings other than the three lists and the filters.
+// next one is stage 6 and changes a draft that is already saved (drafts update); the
+// last two are the stage-6 filters written as a Sieve script (create and update, with
+// the script on standard input). There is no entry for deleting, emptying or listing
+// drafts, for deleting a filter, or for settings other than the three lists and the
+// filters.
 const (
 	MessagesList       Name = "messages-list"
 	MessagesGet        Name = "messages-get"
@@ -51,6 +53,9 @@ const (
 	FiltersApply   Name = "filters-apply"
 
 	DraftsUpdate Name = "drafts-update"
+
+	FiltersCreateSieve Name = "filters-create-sieve"
+	FiltersUpdateSieve Name = "filters-update-sieve"
 )
 
 // paths is the command map: the words that follow the program name.
@@ -86,6 +91,9 @@ var paths = map[Name][]string{
 	FiltersApply:   {"mail", "settings", "filters", "apply"},
 
 	DraftsUpdate: {"mail", "drafts", "update"},
+
+	FiltersCreateSieve: {"mail", "settings", "filters", "create"},
+	FiltersUpdateSieve: {"mail", "settings", "filters", "update"},
 }
 
 // Paths returns a copy of the command map.

@@ -10,8 +10,9 @@ import (
 // The filter commands (stage 5). A filter is described as structured input, a
 // list of conditions, a match mode and the actions, and never as a script or a
 // free-form string: the backend writes the script itself from the conditions.
-// There is no builder for "filters delete" and none for the backend's --sieve
-// flag, which takes a script written by hand.
+// There is no builder for "filters delete". The backend's --sieve flag, which takes a
+// script written by hand, has two builders and no other: FilterCreateSieve and
+// FilterUpdateSieve, further down.
 
 // FilterField is the part of a message a condition looks at.
 type FilterField string
@@ -151,6 +152,51 @@ func (b Builder) FilterRename(id, name string) ([]string, error) {
 	}
 	return b.build(FiltersUpdate, "json", []string{nameFlag}, id), nil
 }
+
+// FilterCreateSieve builds "settings filters create --sieve": a filter made from a
+// script, which is the Command's Stdin ("--sieve=-"), never an argument. The script
+// goes to the backend byte for byte: it is neither parsed, nor trimmed, nor limited in
+// size, and Proton alone judges it (a bad one is refused with error 2001, a long one
+// with 2024). Only a script that is empty or only white space is refused here. The
+// filter is made enabled, as FilterCreate makes one, and there is no --disabled. The
+// backend ignores --match, --mark-read and --star given with a script and refuses
+// --if, --into and --label, so none is built.
+func (b Builder) FilterCreateSieve(name, script string) (Command, error) {
+	if blank(script) {
+		return Command{}, ErrEmpty
+	}
+	nameFlag, err := checkedFlag("name", name)
+	if err != nil {
+		return Command{}, err
+	}
+	return Command{Argv: b.build(FiltersCreateSieve, "json", []string{nameFlag, "--sieve=-"}), Stdin: script}, nil
+}
+
+// FilterUpdateSieve builds "settings filters update --sieve": the filter, named by
+// its full id, gets the script (the Command's Stdin, as for FilterCreateSieve) in
+// place of its rule or script. An empty name keeps the name it has; a name is passed
+// only when given. The filter keeps its place in the order and whether it is enabled.
+func (b Builder) FilterUpdateSieve(id, script, name string) (Command, error) {
+	if err := checkID(id); err != nil {
+		return Command{}, err
+	}
+	if blank(script) {
+		return Command{}, ErrEmpty
+	}
+	var flags []string
+	if name != "" {
+		nameFlag, err := checkedFlag("name", name)
+		if err != nil {
+			return Command{}, err
+		}
+		flags = append(flags, nameFlag)
+	}
+	return Command{Argv: b.build(FiltersUpdateSieve, "json", append(flags, "--sieve=-"), id), Stdin: script}, nil
+}
+
+// blank reports whether a script is empty or only white space, the one thing the
+// builders of a script refuse. What is sent is never trimmed.
+func blank(script string) bool { return strings.TrimSpace(script) == "" }
 
 // FilterEnable builds "settings filters enable" for filters named by full id.
 func (b Builder) FilterEnable(ids ...string) ([]string, error) {
