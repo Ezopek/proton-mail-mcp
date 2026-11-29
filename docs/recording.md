@@ -822,3 +822,165 @@ Hand it over as the other runs are: copy `recorded-stage6/` to
 `testdata/backend/v5.6.0/recorded-stage6/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage6-fixtures` and push the branch. Do not open a pull request: the
 next pull request takes the commit in.
+
+## Filters made from a Sieve script: `--sieve-filters`
+
+`--sieve-filters` records `filters create --sieve -` and `filters update ID --sieve -`, the
+two commands of the command map that give the backend a script written by hand (the
+script goes on standard input, never in an argument). It is also the live acceptance of
+those two builders on the test accounts. **It makes two filters on the account it
+records, one that answers mail and one that sets an expiry, and it sends one message from
+a second test account to the first.** The first account then sends a reply to the second
+(Proton's, not the run's), and a message with an expiry is a message Proton deletes by
+itself, so the run takes the expiry off again before it ends. Run it only on two
+dedicated test accounts, each signed in to a profile, never on a personal account. Mail goes only
+between the two.
+
+### What the accounts must have beforehand
+
+Two accounts, two profiles, and the run names both: the account it records on is the
+profile argument, the other is `--sender`. Call them the recorded account and the sender.
+
+**The recorded account** (the one that gets the filters):
+
+- **A paid plan.** `vacation` is a paid extension: on a free plan Proton refuses the
+  script with error 2027 and the run stops at the first `create` with nothing made. The
+  test account must be on one.
+- **Room for two more enabled filters.** When Proton will not have another filter
+  running, `create` leaves the new filter disabled and fails.
+- **No filter that acts on mail with a subject it has not seen**: ideally no other filter at
+  all (the run prints how many there are). A filter earlier in the order that moves, deletes
+  or stops mail would keep the run's filters from acting, and the run would say `NO`.
+- An address that can send and receive (the first one that can send is where the message is
+  sent), signed in as a profile, and no confirmation policy of your own that makes the backend
+  ask or refuse, as for stage 2.
+
+**The sender** (the second test account):
+
+- A signed-in profile, **another one than the recorded account's**, with an address that can
+  send. Any plan: it only sends one message and gets one back.
+- Nothing that moves or deletes mail with the run's subject in its Inbox: the run looks
+  for the reply there, `--folder=inbox`. It reads nothing of the sender's other mail.
+
+### The command
+
+```sh
+go run ./tools/fixturerecord --sieve-filters --sender SENDER_PROFILE --out recorded-sieve RECORDED_PROFILE
+```
+
+It prints the subject of its message first, `fixturerecord ` and twelve random hexadecimal
+digits, new for every run. That token is in the name of both filters and in the condition
+of every script (`header :contains "subject" "<token>"`), so nothing but the run's own
+message can match. The run takes about a minute; it may wait up to a minute more for the
+reply to arrive.
+
+### What it does to each account, in order
+
+On the recorded account unless it says the sender.
+
+1. Lists the filters (a read), and reads the account's addresses.
+2. **Creates the vacation filter** from a script that answers a message with the token
+   (`vacation :days 1`, a `:handle` and a `:subject` that hold the token, so no earlier
+   reply of any run counts as an answer to this one). The script goes on standard input.
+3. **Reads it back** (`get`) and stops unless it is that filter, **enabled**, with the script **byte
+   for byte** as it was sent (a line break, quotes and the final newline included).
+4. **Creates the expire filter** from a script that sets an expiry of two days
+   (`expire "day" "2"`) on a message with the token, and reads it back the same way.
+5. **Lists** the filters: both are enabled, and the list is the order they run in.
+6. **Updates the vacation filter** with another script and another name (the builder of an
+   update), reads it back (the new script, the new name, still enabled), **lists** again and
+   stops unless every filter is **in the place it was in and as enabled as it was**.
+7. **Tries to create a filter from an invalid script** (a block that is never closed).
+   Proton must refuse it with **error 2001** (the run reads the code, not the text, which is
+   in the language of the account); its exit status and message are recorded. A **list**
+   follows, and the run stops unless it is the list it was, so nothing was made by the
+   refusal.
+8. **Sends one message from the sender to the recorded account**, with the token as its
+   subject. Both filters match it.
+9. **Looks**, up to twelve times, five seconds apart: for the message in the recorded account
+   (all folders), for the vacation reply in its Sent, for the reply in the sender's Inbox (the
+   sender, `--folder=inbox`), and, until it has one, **for an expiry on the message** (a read in full).
+   It stops looking when it has seen all three. A thing that is never seen is **not** an error:
+   it is said, in capitals, and the run goes on.
+10. **Takes the expiry off**: updates the expire filter with a script that does `unexpire` on
+    a message with the token, **applies** that filter to the mail that is already there
+    (the backend runs this in the background), and reads the message up to six times until it
+    has no expiry. A message that keeps it is an error: the run stops.
+11. **Disables both** filters, and lists: both must be disabled, in their places.
+
+That is twenty-one runs of the backend in all when everything is there at the first look
+(more for each further look), every one built by `internal/protoncmd`; the sender's account
+is started for the send and the look at its Inbox and for nothing else. A filter is only
+ever named by the id its own run printed. The run has no `delete` for a filter, no
+`--disabled`, no `apply` without a filter named, no `--yes`, and sends to no address but the
+recorded account's own. A test checks the run list and that.
+
+### What it leaves
+
+- **The recorded account:** two filters, both **disabled**, named `<token> vacation, changed`
+  and `<token> expire` (the run cannot delete a filter: delete them in the mail app if
+  you want the account as it was); **one message** in the Inbox, subject the token, with **no
+  expiry**; **one vacation reply** in Sent, subject `<token> auto-reply, changed`. Nothing
+  was made by the refused script.
+- **The sender:** the message in Sent and the reply in the Inbox.
+- No filter acts any more: the vacation filter is disabled, and no expiry set by the run is
+  still active on any message.
+
+### What to check by eye
+
+- The lines before `recorded N runs`:
+  - `the update kept the filter enabled and in its place (N of M)`;
+  - `the effect of the filters: the message has an expiry: yes; the vacation reply is in Sent
+    on the account: yes; the vacation reply is in the Inbox of the sender: yes`;
+  - `the expiry the run set is gone from the message`.
+  If any of the three effects says `NO`, the run also says that the filters did NOT do all they
+  were asked to, and **keeps the recording**: that is the live answer, and the maintainer
+  needs it. Do not run again to get a different answer; hand the output over and say what the
+  lines said.
+- In the mail app: the two filters are off; the message has no expiry mark (a clock) on it;
+  the reply is in Sent of the recorded account and in the Inbox of the sender, with the subject
+  `<token> auto-reply, changed`.
+- In the output, as for every run: nothing real. The filters' names, the scripts, the token,
+  the addresses and the ids are placeholders (`name-N`, `id-N`, `user-N@example.test`); what the
+  backend says of a refused script keeps its code (`[HTTP 400] 2001`).
+
+### If a step fails
+
+Nothing is written to `--out`: the output is scrubbed, linted and written only when all the runs
+have succeeded. **The account is not rolled back**: the run stops at the first failure and runs
+nothing after it. What may be left:
+
+- **Before the message was sent** (steps 1 to 7): a filter it made stays **enabled**. It matches
+  only the token, so it does nothing to other mail. Disable or delete the filters whose
+  names start with the token the run printed. A step 7 that says Proton **accepted** the invalid
+  script means a filter exists that was not meant to: disable it too.
+- **After it** (steps 8 to 10): the message may carry an **expiry of two days**, after which Proton
+  deletes it for good. It is a test message and may be left to go; to keep it, remove the expiry
+  in the mail app. The vacation filter may still be **enabled** and the expire filter too: disable
+  both. The sender may have been answered: that is one reply, and no more can come, since only a
+  message with the token matches.
+- A send that fails after the request went out says the message **may have been sent**; look in
+  Sent of the sender.
+- The run also stops, with nothing kept, when an answer is not what was asked: a read-back that
+  does not show the script that was sent, a filter that is not enabled, a list in another order,
+  a result for other filters than the ones named. When `create` says Proton will not have another
+  filter running, the account's plan does not allow two enabled filters: turn one off, or use
+  another account. A refusal with error 2027 at step 2 means the plan is not a paid one.
+
+### What it writes
+
+`recorded-sieve/fixtures`, as in the other runs: the same scrubber and leak lint. There are fifteen
+entries: a fixture is keyed by its argument list (and the profile is not part of it), so the five
+lists of filters are one entry, the last, and so are the two reads of the vacation filter and the
+two reads of the message in full (the last is the one after the expiry was taken off, which has no
+`expires`); no other two runs have one in common. The script is on standard input, which a fixture
+does not hold: the arguments of both commands are `--name=<name> --sieve=-` and, for an update,
+`-- <id>`. `get` is `{"id","name","status","version","sieve",...}` with the whole script under
+`sieve` replaced by one placeholder; a message in full has `expires` as a time inside the fixed
+window when the message has one, and none when it has not. The refused script is recorded with exit
+status 1 and its error line.
+
+Hand it over as the other runs are: copy `recorded-sieve/` to
+`testdata/backend/v5.6.0/recorded-sieve/`, commit it on a branch named
+`<ISSUE-ID>-recorded-sieve-fixtures` and push the branch. Do not open a pull request: the next
+pull request takes the commit in.
