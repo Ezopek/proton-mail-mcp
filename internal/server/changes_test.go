@@ -351,7 +351,7 @@ func TestNoToolDeletesOrChoosesMessagesByAFilter(t *testing.T) {
 	seen, drafts := 0, 0
 	for _, tool := range list.Tools {
 		for _, word := range []string{"delete", "remove_message", "purge", "empty", "setting", "settings", "folder_create", "create", "spam", "unsubscribe"} {
-			if word == "create" && tool.Name == "create_filter" { // the one tool that makes a filter, from a rule
+			if word == "create" && (tool.Name == "create_filter" || tool.Name == "create_sieve_filter") { // the two tools that make a filter, from a rule and from a script
 				continue
 			}
 			if strings.Contains(tool.Name, word) {
