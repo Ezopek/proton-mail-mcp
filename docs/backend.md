@@ -63,6 +63,35 @@ at a port nothing listens on and inside a network namespace (`unshare -rn`):
 checks that every flag the argument builder emits appears in the recorded help of
 the pinned version.
 
+## The weekly check
+
+Nothing else watches the pinned backend: Dependabot covers Go modules and GitHub
+Actions only, and the gate's govulncheck scans this repository's own code. The
+workflow `.github/workflows/backend-watch.yml` runs every Monday (05:17 UTC) and
+by hand. It installs the pinned backend with `tools/backendfetch`, runs
+`govulncheck -mode=binary` on the installed file, reads the latest non-draft,
+non-pre-release upstream release and compares its tag with the `tag` in
+`backend.lock.json`. It never changes the pin, pushes or opens a pull request.
+
+The result is one GitHub issue titled "Pinned backend: newer release or known
+vulnerability". A difference of tags or a govulncheck finding creates it, or
+updates its body when it is open; a clean run closes an open one with a comment
+linking the run. If the fetch, a hash check, the release lookup or govulncheck
+itself fails, the run fails and the issue is left alone.
+
+By hand: Actions, "backend-watch", "Run workflow". The decision and the text of
+the issue are `tools/backendwatch`; it needs no GitHub, so
+`go test ./tools/backendwatch` exercises it, and
+`go run ./tools/backendwatch --latest-tag TAG --latest-url URL --govulncheck FILE
+--issue-open=false --body-file OUT` prints the action (`create`, `update`,
+`close` or `none`) for a recorded `govulncheck -mode=binary -format json` file.
+
+When the issue opens, the pin is moved only by the operator:
+
+- a newer release: follow "Moving the pin" below;
+- a vulnerability: check whether an upstream release fixes it (the issue links
+  each finding on pkg.go.dev) and file the pin move.
+
 ## Moving the pin
 
 1. Download the new release's archive, `checksums.txt` and `checksums.txt.sig`

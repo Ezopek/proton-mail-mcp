@@ -267,8 +267,10 @@ Every pull request, and every push to `main`, runs one job named `gate` on Linux
   vulnerability that the code reaches, in this module's dependencies or in the
   standard library of the Go version in `go.mod`.
 
-Dependabot proposes updates of Go modules and GitHub Actions every week. The
-mutation run is by hand and is not a check ([docs/decisions.md](docs/decisions.md)).
+Dependabot proposes updates of Go modules and GitHub Actions every week. A
+separate weekly workflow checks the pinned backend for known vulnerabilities and
+a newer release and reports through one issue ([docs/backend.md](docs/backend.md)).
+The mutation run is by hand and is not a check ([docs/decisions.md](docs/decisions.md)).
 
 CodeQL code scanning is not on: it is not available while the repository is
 private. Enable it when the repository goes public.
