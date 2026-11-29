@@ -221,10 +221,10 @@ func (r *recorder) stageSieve(ctx context.Context) error {
 	if _, err := r.change(ctx, apply, "applied", 1, nil); err != nil {
 		return err
 	}
-	if seen.incoming == "" {
-		_, _ = fmt.Fprintln(r.cfg.Progress, "the message of the run was never found on the account, so the removal of its expiry was NOT checked")
-	} else if err := r.waitForNoExpiry(ctx, seen.incoming); err != nil {
-		return err
+	if seen.incoming != "" {
+		if err := r.waitForNoExpiry(ctx, seen.incoming); err != nil {
+			return err
+		}
 	}
 
 	disable, err := r.b.FilterDisable(idV, idE)
@@ -240,6 +240,12 @@ func (r *recorder) stageSieve(ctx context.Context) error {
 	}
 	if !slices.Equal(last, order) || lastStatus[idV] != 0 || lastStatus[idE] != 0 {
 		return errors.New("the final list does not show both filters disabled and in their places; nothing was kept")
+	}
+	// A message that was never found cannot be read for its expiry: if the filter set
+	// one, it is still there, and the run must not end as a success. Both filters are
+	// already disabled.
+	if seen.incoming == "" {
+		return fmt.Errorf("the message of the run was never found on the account, so the removal of its expiry could not be checked: it may still expire in %s days and Proton then deletes it; look for the token in the mail app and remove the expiry; both filters are disabled; nothing was kept", expireDays)
 	}
 	return nil
 }

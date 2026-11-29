@@ -904,11 +904,13 @@ On the recorded account unless it says the sender.
    whatever Proton puts before or after the subject the script gave it; one more line says whether
    that subject is the one of the changed script (`the update took effect: yes|no`), which is the
    evidence that the update did take effect. It stops looking when it has seen all three. A thing
-   that is never seen is **not** an error: it is said, in capitals, and the run goes on.
+   that is never seen is **not** an error (but see step 10 for the message itself): it is said, in capitals, and the run goes on.
 10. **Takes the expiry off**: updates the expire filter with a script that does `unexpire` on
     a message with the token, **applies** that filter to the mail that is already there
     (the backend runs this in the background), and reads the message up to six times until it
-    has no expiry. A message that keeps it is an error: the run stops.
+    has no expiry. A message that keeps it is an error: the run stops. So is a message that was
+    never found in step 9: its expiry cannot be read, so the run disables both filters (step 11)
+    and then fails, keeping nothing.
 11. **Disables both** filters, and lists: both must be disabled, in their places.
 
 That is twenty-one runs of the backend in all when everything is there at the first look
