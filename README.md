@@ -11,7 +11,7 @@ attachments, saves drafts, also as replies that sit in the thread of the
 message they answer, so that they can be finished in the Proton apps, and changes a draft
 that is saved. It also
 lists, reads, creates, rewrites, turns on and off, reorders and applies the account's
-**filters**, which are rules of conditions and actions. **A send, and the send of a
+**filters**, which are rules of conditions and actions, or a Sieve script you write. **A send, and the send of a
 draft, go out at once, and an enabled filter acts on all future incoming mail**; read
 "What it will not do" below.
 
@@ -80,16 +80,19 @@ Drafts, and the error says so.
 No tool takes a command or a provider, and none chooses where a file is written.
 The one path a tool takes is a file to attach.
 
-Filters. A filter is a **structured rule**, never a script: the backend writes the
-script itself from the conditions and the actions. A filter is named by its full
-`id`, as `list_filters` returns it.
+Filters. A filter is a **structured rule**, and the backend writes the script
+itself from the conditions and the actions; or, with the two `sieve` tools, it is a
+**Sieve script you write**. A filter is named by its full `id`, as `list_filters`
+returns it.
 
 | tool | what it does |
 |---|---|
 | `list_filters` | the account's filters in the order they run: `id`, `name` and `status` (1 enabled, 0 disabled) |
-| `get_filter` | read the filter `id`: what it matches and does (`rule`: the conditions and, under `labels`, one list of everything the filter files mail into: the folder first when the rule has one, then the labels; the list does not say which entry is the folder, and a rule with no folder has only labels) and whether it is enabled. The result also holds the script as the backend reads it back, for reading only |
+| `get_filter` | read the filter `id`: what it matches and does (`rule`: the conditions and, under `labels`, one list of everything the filter files mail into: the folder first when the rule has one, then the labels; the list does not say which entry is the folder, and a rule with no folder has only labels) and whether it is enabled. The result also holds the script as the backend reads it back |
 | `create_filter` | make a filter from `name` and a rule; it is enabled when it is made. Returns the id |
 | `update_filter` | **replace the whole rule** of the filter `id`; it is not a patch (see below). Optional `name`, empty keeps the name. The filter keeps its place in the order and whether it is enabled |
+| `create_sieve_filter` | make a filter from `name` and a Sieve script, `sieve`, sent as it is; it is enabled when it is made. Returns the id (see below) |
+| `update_filter_sieve` | replace the script of the filter `id` with `sieve`. Optional `name`, empty keeps the name. The filter keeps its place in the order and whether it is enabled (see below) |
 | `enable_filters` | turn the filters `ids` on |
 | `disable_filters` | turn the filters `ids` off; they are kept |
 | `reorder_filters` | put the filters `ids` first, in that order; the others keep their order after them |
@@ -182,17 +185,18 @@ directory is left as it is.
 
 ## What it will not do
 
-- **It never deletes for good, empties anything or changes a setting other than
-  the filters.** The
+- **No tool deletes mail, a draft or a filter, empties anything or changes a
+  setting other than the filters. A Sieve filter you approve may delete mail for
+  good (below).** The
   backend commands the server can start are fixed in `internal/protoncmd`: the
   reads above, move, label, unlabel, mark read and unread, trash, for drafts the
   save of a draft, the save of a reply draft, the change of a saved draft, the read of a draft and the send of a
   draft (a send and a reply are made as a draft and then sent), and for filters
-  list, get, create, update, enable, disable, reorder and apply. **No tool deletes a
-  filter, and none takes or builds a script:** a filter you no longer want is turned
-  off with `disable_filters`; removing one is done in the mail app.
-  There is no way to name another command, so there is no permanent delete (a draft
-  included), no emptying of the trash or of spam, no listing of drafts,
+  list, get, create, update, enable, disable, reorder and apply, and for a filter
+  written as a script create and update. **No tool deletes a filter:** a filter you
+  no longer want is turned off with `disable_filters`; removing one is done in the
+  mail app. There is no way to name another command, so there is no tool that deletes
+  mail (a draft included), no emptying of the trash or of spam, no listing of drafts,
   and no change of a setting, a folder, a label or the account, and nothing touches
   Calendar, Contacts or Drive. **A draft the server saves stays in Drafts until it
   is sent or deleted in the mail app.** Trash moves messages to the account's
@@ -214,11 +218,28 @@ directory is left as it is.
 - **A filter acts without being asked, on mail that has not arrived yet.** An
   enabled filter runs on every incoming message that matches it, and `apply_filters`
   runs filters over the mail that is already there; the server asks no confirmation
-  for either (the filters it makes begin with a check that stops them on mail Proton
+  for either (the filters it makes from a rule begin with a check that stops them on mail Proton
   has already classed as spam, so such a filter cannot rescue mail from spam; a filter written by hand in a mail app may have no such check, and `enable_filters` turns it on like any other), and a filter that moves mail to the trash or to spam can hide mail or
-  lose it. Filters are structured rules; there is no way to give the backend a
-  script, and none to delete a filter. A new filter is enabled. Proton's plan may
+  lose it. There is no tool that deletes a filter. A new filter is enabled. Proton's plan may
   allow only a few enabled filters, and then the creation fails.
+- **A filter written as a Sieve script goes to Proton as it is, and may send or
+  delete mail.** `create_sieve_filter` and `update_filter_sieve` take the script
+  and pass it on unchanged, on standard input: the server does not read, rewrite or
+  refuse it (only an empty script is refused), adds no check that stops it on spam
+  and sets no size limit. Proton alone judges it, and says only the generic error
+  2001 for a bad script, not what is wrong. What its actions do, as recorded on a test
+  account: `vacation` sends a reply from the account's address (the reply lands in Sent,
+  and it needs a paid plan); `reject` sends a bounce and deletes the original
+  permanently; `discard` on arriving mail deletes it permanently and without a trace
+  (run through `apply_filters` over mail that is already there it moves it to Trash);
+  `expire` deletes mail permanently at the set time, bypassing Trash (through
+  `apply_filters` it sets an expiry on existing mail); `redirect` may send a copy to
+  another address (its delivery was not verified); `stop` stops all later filters. A
+  script without the spam guard also acts on spam, and `update_filter_sieve` replaces a
+  rule filter's rule together with its guard unless the script repeats it. The server
+  has no tool that deletes mail, but a filter you approved may, and it asks no
+  confirmation; the same goes for a filter written in a mail app, which `enable_filters`
+  and `apply_filters` turn on and run like any other.
 - **Attachments can be any file the server's user can read.** The path is
   passed to the backend as given, with no restriction on the directory, so a
   client that can call `send_message` or `save_draft` can put any such file on a
