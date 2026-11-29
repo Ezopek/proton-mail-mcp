@@ -385,11 +385,10 @@ func TestSieveRunMakesTwoFiltersFromScriptsChangesOneAndActsOnlyOnItsOwn(t *test
 func TestSieveRunKeepsTheRecordingAndSaysSoWhenAFilterDidNotDoItsPart(t *testing.T) {
 	b, sender := sieveBuilders()
 	for name, c := range map[string]sieveCase{
-		"no expiry":       {replyHere: true, replyThere: true},
-		"no reply here":   {expires: true, replyThere: true},
-		"no reply there":  {expires: true, replyHere: true},
-		"nothing at all":  {},
-		"no such message": {noIncoming: true},
+		"no expiry":      {replyHere: true, replyThere: true},
+		"no reply here":  {expires: true, replyThere: true},
+		"no reply there": {expires: true, replyHere: true},
+		"nothing at all": {},
 	} {
 		tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
 		f := newSeqFake(t, sieveRuns(t, b, sender, c))
@@ -411,9 +410,6 @@ func TestSieveRunKeepsTheRecordingAndSaysSoWhenAFilterDidNotDoItsPart(t *testing
 		if !strings.Contains(p, "did NOT do all they were asked to do") || !strings.Contains(p, ": NO") {
 			t.Errorf("%s: progress: %q", name, p)
 		}
-		if name == "no such message" && (!strings.Contains(p, "did NOT show up") || !strings.Contains(p, "was NOT checked")) {
-			t.Errorf("%s: progress: %q", name, p)
-		}
 		calls := f.Calls(t)
 		if w := strings.Join(commandWords(calls[len(calls)-2].Argv), " "); w != "mail settings filters disable" {
 			t.Errorf("%s: the run ended with %q", name, w)
@@ -421,6 +417,27 @@ func TestSieveRunKeepsTheRecordingAndSaysSoWhenAFilterDidNotDoItsPart(t *testing
 		if findings, err := fixtures.LintSet(filepath.Join(out, fixtures.FixturesDir)); err != nil || len(findings) != 0 {
 			t.Errorf("%s: %v %v", name, findings, err)
 		}
+	}
+}
+
+// A message that never shows up cannot be read for its expiry, so the run cannot say
+// that none is left: it disables both filters and fails loudly, keeping nothing.
+func TestSieveRunFailsAfterDisablingTheFiltersWhenTheMessageWasNeverFound(t *testing.T) {
+	b, sender := sieveBuilders()
+	c := sieveCase{noIncoming: true}
+	f, out, progress, err := runSieve(t, sieveRuns(t, b, sender, c))
+	if err == nil || !strings.Contains(err.Error(), "removal of its expiry could not be checked") {
+		t.Fatalf("a message that was never found: %v", err)
+	}
+	if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+		t.Errorf("something was written: %v", statErr)
+	}
+	calls := f.Calls(t)
+	if w := strings.Join(commandWords(calls[len(calls)-2].Argv), " "); w != "mail settings filters disable" {
+		t.Errorf("the filters were not disabled before the failure: %q", w)
+	}
+	if !strings.Contains(progress, "did NOT show up") {
+		t.Errorf("progress: %q", progress)
 	}
 }
 
