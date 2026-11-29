@@ -307,6 +307,16 @@ func TestThereIsNoFilterDeleteAndOnlyTwoBuildersTakeAScript(t *testing.T) {
 	if checked != len(Paths()) {
 		t.Errorf("%d argument lists were checked, the map has %d commands", checked, len(Paths()))
 	}
+	// FilterRename shares its command with FilterUpdate, so `every` cannot hold both.
+	rename, err := Builder{Profile: "p"}.FilterRename(id1, "New")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range rename {
+		if flag, _, _ := strings.Cut(a, "="); flag == "--disabled" || flag == "--sieve" || a == "delete" {
+			t.Errorf("rename: %q in %q", a, rename)
+		}
+	}
 	// A value that spells --sieve is a value, after its own flag, in the builders of a rule.
 	b := Builder{}
 	argv, err := b.FilterCreate(FilterSpec{Name: "--sieve=x", Conditions: []FilterCondition{{Field: FieldSubject, Comparator: Contains, Value: "--sieve=x"}}, Into: "--sieve=x"})
