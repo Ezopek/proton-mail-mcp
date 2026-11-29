@@ -1,0 +1,45 @@
+{
+  "count": 2,
+  "has_more": false,
+  "messages": [
+    {
+      "id": "id-8",
+      "conversation_id": "id-9",
+      "subject": "name-13",
+      "from_address": "user-1@example.test",
+      "time": 1016777216,
+      "unread": 0,
+      "num_attachments": 0,
+      "labels": [
+        "2",
+        "5",
+        "7",
+        "15",
+        "24"
+      ],
+      "size": 1024,
+      "expires": 1025165824
+    },
+    {
+      "id": "id-10",
+      "conversation_id": "id-11",
+      "subject": "name-12",
+      "from_name": "name-14",
+      "from_address": "user-2@example.test",
+      "time": 1008388608,
+      "unread": 1,
+      "num_attachments": 0,
+      "labels": [
+        "0",
+        "5",
+        "15",
+        "24"
+      ],
+      "size": 1024,
+      "expires": 1020971520
+    }
+  ],
+  "page": 0,
+  "page_size": 5,
+  "total": 2
+}
