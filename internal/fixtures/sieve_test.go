@@ -9,7 +9,8 @@ import (
 // line break, quotes, a text: block, a token that only the run's message has, an
 // address to redirect to and a short word that only a flag can mark.
 const (
-	sieveToken  = "fixturerecord 0a1b2c3d4e5f"
+	sieveNonce  = "0a1b2c3d4e5f"
+	sieveToken  = "fixturerecord " + sieveNonce
 	sieveName   = "Synthetic sieve filter of a run"
 	sieveRedir  = "synthetic.person@mail.synthetic.test"
 	sieveSecret = `require [\"vacation\",\"fileinto\"];\nif header :contains \"subject\" \"` + sieveToken + `\" {\n  vacation :days 1 :subject \"` + sieveToken + ` auto-reply\" text:\nSynthetic reply for ` + sieveRedir + `\n.\n;\n  redirect \"` + sieveRedir + `\";\n}\n`
@@ -74,7 +75,9 @@ func recordSieve(t *testing.T) (string, *Set) {
 func TestAFilterMadeFromAScriptLeavesNothingOfTheScriptOnDisk(t *testing.T) {
 	dir, set := recordSieve(t)
 	all := readAll(t, dir) + manifestText(t, dir)
-	for _, v := range []string{sieveName, sieveToken, "0a1b2c3d4e5f", sieveRedir, "vacation", "fileinto", "redirect", "auto-reply", "text:", filterIDOne, filterIDTwo} {
+	originals := []string{sieveName, sieveToken, sieveNonce, sieveRedir, filterIDOne, filterIDTwo}
+	originals = append(originals, "vacation", "fileinto", "redirect", "auto-reply", "text:")
+	for _, v := range originals {
 		if strings.Contains(all, v) {
 			t.Errorf("%q reached disk", v)
 		}
