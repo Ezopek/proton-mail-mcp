@@ -110,7 +110,9 @@ server never passes `--force`. There is no lock and no numbering in the server
   (MCP reads "not destructive" as "only adds"; the annotation is a hint for a client
   and nothing in the server depends on it); send and reply are open-world.
   Operator decisions of 2026-11-24: mailbox changes happen without asking, there is
-  no permanent delete, and the confirmation before a send is a soft rule of the
+  no permanent delete (**changed 2026-11-29**, see "Stage 6: filters written as a
+  Sieve script" below: the server still has no tool that deletes mail, but a Sieve
+  filter the operator approved may), and the confirmation before a send is a soft rule of the
   client's skill, not a gate of the server: no approval step, preview token,
   permission file or cap.
   Stage 3 adds three (in `internal/server/drafts.go`): `save_draft` (the
@@ -147,15 +149,16 @@ server never passes `--force`. There is no lock and no numbering in the server
   Message and draft ids are the full ids earlier tools returned: the builders refuse
   anything else (F4) before the backend is started.
   Stage 5 adds eight (in `internal/server/filters.go`), all for the account's
-  filters and none for a script: `list_filters`, `get_filter` (id), `create_filter`
+  filters and none for a script (the two that take one are stage 6, below): `list_filters`, `get_filter` (id), `create_filter`
   (name, match, conditions, into, labels, mark_read, star), `update_filter` (id, name
   and the same rule), `enable_filters`, `disable_filters` and `reorder_filters` (ids)
   and `apply_filters` (ids). Each maps to one backend command built by
   `internal/protoncmd` (`settings filters list|get|create|update|enable|disable|reorder|apply`).
-  There is no tool that deletes a filter, none that takes a script, and no builder
-  that could start `filters delete`, `--sieve`, `--disabled` or `--yes`; a test
-  starts every filter tool with values that spell those and checks every argument
-  that reaches the backend. The conditions are an array of objects (field, not,
+  There is no tool that deletes a filter, and no builder that could start
+  `filters delete`, `--disabled` or `--yes`; `--sieve` is built only for the two tools of
+  stage 6, below. A test starts every filter tool with values that spell those and
+  checks every argument that reaches the backend: for the eight tools above `--sieve`
+  is not an allowed flag either. The conditions are an array of objects (field, not,
   comparator, value) and the match is `all` or `any`: a structured rule, never a
   free-form string. `create_filter`, `update_filter`, `enable_filters`,
   `disable_filters`, `reorder_filters` and `apply_filters` are annotated destructive
@@ -190,14 +193,56 @@ server never passes `--force`. There is no lock and no numbering in the server
   with the folder and the labels in one list (`labels` of the `rule`), the folder first
   when there is one; nothing in it tells a folder from a label, so a rule with only
   labels reads back as a list of labels, and the tool descriptions say so. `get_filter` returns what the
-  backend printed, which includes the filter's script (`sieve`) for reading; nothing
-  takes it back. The result of `create_filter` and `update_filter` is `{"action",
+  backend printed, which includes the filter's script (`sieve`); only the two tools of
+  stage 6 take a script. The result of `create_filter` and `update_filter` is `{"action",
   "id","name"}`, and it is an error unless the backend reports exactly the one filter
   (for an update, the one asked for); the three that name several filters report as a
   change tool does, with "filters" in place of "messages"; `apply_filters` returns
   `{"action","count","name"}` and is an error when the count is not the number of
   distinct ids asked for (it prints no ids, and runs in the background, so a count
   says the run was started).
+- **Stage 6: filters written as a Sieve script** (operator's decision of 2026-11-29:
+  the raw-script option, with the answers "1a 2a 3a 4a 5a"). Two tools in
+  `internal/server/filters.go`, each one builder of `internal/protoncmd`:
+  `create_sieve_filter` (`name`, `sieve`; the filter is made enabled, as `create_filter`
+  makes one) and `update_filter_sieve` (`id`, `sieve`, optional `name`; the filter keeps
+  whether it is enabled and its place in the order, and an empty name keeps the name).
+  Their results have the shape of `create_filter` and `update_filter`: `{"action","id","name"}`.
+  **The script goes to the backend as it is**, on standard input (`--sieve=-`), never as an argument,
+  so a script that starts with `--` is content: the server does not parse, trim, rewrite
+  or refuse it, does not add the spam guard and sets no size limit. The one refusal is a script
+  that is empty or only white space, before the backend starts. Proton alone judges the
+  script, and backend errors pass through as for the other tools, including the generic
+  error 2001 for a bad script (`[HTTP 400] 2001`, text in the account's language), which does not
+  say what is wrong. Both tools are annotated destructive and open-world.
+  **Changed 2026-11-29: the deletion rule.** It used to be that nothing the server
+  does can delete mail for good. Now: *the server has no tool that deletes mail; a
+  filter the operator approved may.* A script can `discard`, `reject` or `expire`
+  mail, and the server neither stops nor confirms that: no approval step, preview token,
+  permission file or cap, as for every other change. The descriptions of the two tools
+  carry what was recorded on the test accounts: `vacation` sends a reply from the
+  account's address, the reply lands in Sent, and it needs a paid plan (on a free plan
+  Proton refuses the script with error 2027); `reject` sends a bounce and deletes the
+  original permanently; `discard` on arriving mail deletes it permanently and without
+  a trace, while the same `discard` run through `apply_filters` moves existing mail to
+  Trash; `expire` deletes mail permanently at the set time, bypassing Trash, and through
+  `apply_filters` it sets an expiry on existing mail; `stop` stops all later filters; a
+  script without the spam guard also acts on spam; on `update_filter_sieve` the script
+  replaces a rule filter's rule together with its spam guard unless it repeats it.
+  `redirect` is described as "may send a copy to another address", and its delivery was
+  not verified. The descriptions of `enable_filters` and `apply_filters` say that a filter
+  written in a mail app or as a script can send mail (`vacation`, `reject`, `redirect`) or
+  delete it permanently (`discard`, `reject`, `expire`), and `apply_filters` that `expire`
+  sets an expiry on existing mail, because those two tools act on any filter of the
+  account, whoever wrote it.
+  **What the recording shows** (`recorded-sieve`, made with `--sieve-filters` on two test
+  accounts, run token `fixturerecord 57109d94ab2c`): 36 runs of the backend, 15 fixture
+  entries, the leak lint clean. The live lines it printed: `the message has an expiry: yes;
+  the vacation reply is in Sent on the account: yes; the vacation reply is in the Inbox of
+  the sender: yes`; `(the update took effect): yes`; `the expiry the run set is gone from the
+  message`. The create of a bad script exits 1 with `[HTTP 400] 2001`. At the end both
+  filters the run made are disabled (places 4 and 5 of the five filters). The tests answer
+  every successful call from that set, and only the error cases are synthetic.
 - **What a change tool returns.** `{"action","requested","changed","changed_ids",
   "not_changed_ids","complete","warning"}`: `changed` is the backend's own count,
   `changed_ids` the ids it named that were asked for, `not_changed_ids` the asked
@@ -548,8 +593,9 @@ draft after `--` and no flag of its own; `DraftSend`). Eight are stage 5, the fi
 `settings filters list`, `get`, `create`, `update` (`--name`, `--match=`, one `--if=`
 per condition as `FIELD [not] COMPARATOR VALUE`, `--into=`, `--label=`,
 `--mark-read=true`, `--star=true`), `enable`, `disable`, `reorder` and `apply`
-(the filters after `--`). There is no `filters delete`, no `--sieve`, no `--disabled`,
-and no `apply` without a filter named. The flag names are the ones in the recorded help of the
+(the filters after `--`). There is no `filters delete`, no `--disabled` and no
+`apply` without a filter named; `--sieve=-` (the script on standard input) is built only for
+`create` and `update` by the two stage-6 builders, `FilterCreateSieve` and `FilterUpdateSieve`. The flag names are the ones in the recorded help of the
 pinned binary, and a test checks every flag a builder emits against it. There is
 no way to name any other command: nothing in the map deletes, empties, lists or
 deletes or lists a draft (`drafts delete` and `list` are not in it; `drafts
