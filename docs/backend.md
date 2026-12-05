@@ -3,7 +3,7 @@
 The server drives the official `proton` command line (`roman-16/proton-cli`,
 MIT) as its backend. `backend.lock.json` pins one release. `tools/backendfetch`
 downloads it and refuses anything whose SHA-256 differs from the lock.
-Stage 1 pins `linux/amd64` only.
+It pins `linux/amd64` (a `.tar.gz`, member `proton`) and `windows/amd64` (a `.zip`, member `proton.exe`; the server looks for `backend\proton.exe` there).
 
 Current pin: **v5.6.0** (published 2026-11-23, tag `v5.6.0` on commit
 `d1de5377e973a2d686c638bfba3693a2b13029f5`).
@@ -45,7 +45,13 @@ Done by hand on 2026-11-25, in empty directories, with a temporary GnuPG home:
    (`81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4`). The
    `proton` inside the archive hashes to the same value, which is the lock's
    `binary_sha256`.
-5. `proton version` reports `Version: 5.6.0` and `Revision: d1de5377e973`.
+5. The same signed `checksums.txt` accepts `proton-cli_5.6.0_windows_amd64.zip`
+   (`a8f3b3393597cf46bd9bb585b579713219a53e28f8ec01360b3446e50d6fed99`) and the
+   raw `proton-cli_windows_amd64.exe`
+   (`4673fc1d102b32e980570ed0840d8e5fd55c82a5fd7698562201c40fc96c4914`); the
+   `proton.exe` inside the zip hashes to the same value (checked on 2026-12-06).
+   The zip also holds a `proton-cli.exe` launcher, which the lock never names.
+6. `proton version` reports `Version: 5.6.0` and `Revision: d1de5377e973`.
 
 ## Recorded texts of the pinned version
 

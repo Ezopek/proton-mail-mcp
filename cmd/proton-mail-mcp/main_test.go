@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/Ezopek/proton-mail-mcp/internal/backendlock"
 	"strings"
 	"testing"
 )
@@ -22,6 +23,19 @@ func TestRunRefusesBadInvocationsBeforeServing(t *testing.T) {
 		err := run(context.Background(), c.args)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("run(%v) = %v, want an error with %q", c.args, err, c.want)
+		}
+	}
+}
+
+// The server looks for the member the lock names for its platform.
+func TestBackendNameIsTheLockMember(t *testing.T) {
+	lock, err := backendlock.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for goos, key := range map[string]string{"linux": "linux/amd64", "windows": "windows/amd64"} {
+		if got, want := backendName(goos), lock.Platforms[key].Member; got != want {
+			t.Errorf("backendName(%q) = %q, lock member for %s is %q", goos, got, key, want)
 		}
 	}
 }
