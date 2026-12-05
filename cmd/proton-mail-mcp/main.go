@@ -69,6 +69,12 @@ func backendName(goos string) string {
 	return "proton"
 }
 
+// backendPath is where the locked executable lives: backend/<member> in the
+// directory of the program at self.
+func backendPath(self, goos string) string {
+	return filepath.Join(filepath.Dir(self), "backend", backendName(goos))
+}
+
 // backend returns the path of the locked proton executable after checking its
 // hash against the lock.
 func backend() (string, error) {
@@ -79,7 +85,7 @@ func backend() (string, error) {
 	if self, err = filepath.EvalSymlinks(self); err != nil {
 		return "", err
 	}
-	exe := filepath.Join(filepath.Dir(self), "backend", backendName(runtime.GOOS))
+	exe := backendPath(self, runtime.GOOS)
 	lock, err := backendlock.Embedded()
 	if err != nil {
 		return "", err

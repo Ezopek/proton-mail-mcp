@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"github.com/Ezopek/proton-mail-mcp/internal/backendlock"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -37,5 +40,33 @@ func TestBackendNameIsTheLockMember(t *testing.T) {
 		if got, want := backendName(goos), lock.Platforms[key].Member; got != want {
 			t.Errorf("backendName(%q) = %q, lock member for %s is %q", goos, got, key, want)
 		}
+	}
+}
+
+// The server looks for backend/proton.exe next to its own executable on
+// Windows, and nowhere else.
+func TestBackendPathIsNextToTheExecutable(t *testing.T) {
+	dir := t.TempDir()
+	for goos, name := range map[string]string{"windows": "proton.exe", "linux": "proton"} {
+		want := filepath.Join(dir, "backend", name)
+		if got := backendPath(filepath.Join(dir, "proton-mail-mcp"), goos); got != want {
+			t.Errorf("backendPath(%s) = %q, want %q", goos, got, want)
+		}
+	}
+}
+
+// backend() uses backendPath: the refusal for a missing backend names the path
+// next to the running test executable.
+func TestBackendLooksWhereBackendPathSays(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if self, err = filepath.EvalSymlinks(self); err != nil {
+		t.Fatal(err)
+	}
+	_, err = backend()
+	if want := backendPath(self, runtime.GOOS); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("backend() = %v, want an error naming %q", err, want)
 	}
 }
