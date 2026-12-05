@@ -33,10 +33,10 @@ type Platform struct {
 }
 
 // supported lists the only platforms a lock may name, with the archive
-// extension and the executable member the release carries for each. Stage 1
-// pins linux/amd64 only.
+// extension and the executable member the release carries for each.
 var supported = map[string]struct{ ext, member string }{
-	"linux/amd64": {"tar.gz", "proton"},
+	"linux/amd64":   {"tar.gz", "proton"},
+	"windows/amd64": {"zip", "proton.exe"},
 }
 
 var (

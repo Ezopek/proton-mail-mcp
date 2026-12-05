@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -59,6 +60,15 @@ func run(ctx context.Context, args []string) error {
 	return server.New(server.Config{Exe: exe, Profile: *profile, DownloadDir: resolved}).Run(ctx, &mcp.StdioTransport{})
 }
 
+// backendName is the file name of the locked executable under backend/: the
+// lock's member for the platform (proton.exe on Windows).
+func backendName(goos string) string {
+	if goos == "windows" {
+		return "proton.exe"
+	}
+	return "proton"
+}
+
 // backend returns the path of the locked proton executable after checking its
 // hash against the lock.
 func backend() (string, error) {
@@ -69,7 +79,7 @@ func backend() (string, error) {
 	if self, err = filepath.EvalSymlinks(self); err != nil {
 		return "", err
 	}
-	exe := filepath.Join(filepath.Dir(self), "backend", "proton")
+	exe := filepath.Join(filepath.Dir(self), "backend", backendName(runtime.GOOS))
 	lock, err := backendlock.Embedded()
 	if err != nil {
 		return "", err

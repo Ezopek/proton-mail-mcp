@@ -17,6 +17,12 @@ const good = `{
       "archive_sha256": "023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8",
       "member": "proton",
       "binary_sha256": "81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4"
+    },
+    "windows/amd64": {
+      "asset": "proton-cli_5.6.0_windows_amd64.zip",
+      "archive_sha256": "a8f3b3393597cf46bd9bb585b579713219a53e28f8ec01360b3446e50d6fed99",
+      "member": "proton.exe",
+      "binary_sha256": "4673fc1d102b32e980570ed0840d8e5fd55c82a5fd7698562201c40fc96c4914"
     }
   }
 }`
@@ -39,8 +45,8 @@ func TestParseAcceptsTheGoodLock(t *testing.T) {
 	if l.Schema != 1 || l.Repo != "roman-16/proton-cli" || l.Tag != "v5.6.0" || l.Version != "5.6.0" {
 		t.Fatalf("header: %+v", l)
 	}
-	if len(l.Platforms) != 1 {
-		t.Fatalf("want exactly 1 platform, got %d", len(l.Platforms))
+	if len(l.Platforms) != 2 {
+		t.Fatalf("want exactly 2 platforms, got %d", len(l.Platforms))
 	}
 	lin := l.Platforms["linux/amd64"]
 	if lin.Member != "proton" {
@@ -117,7 +123,11 @@ func TestParseRejects(t *testing.T) {
 		// Platforms.
 		{"unknown platform darwin/arm64", edit(t, `"linux/amd64": {`, `"darwin/arm64": {`), "darwin/arm64"},
 		{"unknown platform linux/arm64", edit(t, `"linux/amd64": {`, `"linux/arm64": {`), "linux/arm64"},
-		{"unknown platform windows/amd64", edit(t, `"linux/amd64": {`, `"windows/amd64": {`), "windows/amd64"},
+		{"unknown platform windows/arm64", edit(t, `"windows/amd64": {`, `"windows/arm64": {`), "windows/arm64"},
+		{"missing windows platform", strings.Replace(good, `"windows/amd64"`, `"windows/arm64"`, 1), "windows"},
+		{"windows asset is a tar.gz", edit(t, `proton-cli_5.6.0_windows_amd64.zip`, `proton-cli_5.6.0_windows_amd64.tar.gz`), "asset"},
+		{"windows member is the launcher", edit(t, `"member": "proton.exe"`, `"member": "proton-cli.exe"`), "member"},
+		{"windows member without exe", edit(t, `"member": "proton.exe"`, `"member": "proton"`), "member"},
 		{"empty platform key", edit(t, `"linux/amd64": {`, `"": {`), "platform"},
 		{"platform without arch", edit(t, `"linux/amd64": {`, `"linux": {`), "linux"},
 		{"platform mixed case", edit(t, `"linux/amd64": {`, `"Linux/amd64": {`), "Linux/amd64"},
