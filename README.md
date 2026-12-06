@@ -275,6 +275,13 @@ synthetic responses for error cases, through a fake `proton` built from
 [docs/decisions.md](docs/decisions.md) records the design decisions,
 [docs/recording.md](docs/recording.md) how fixtures are recorded.
 
+### Live acceptance
+
+Before each minor release, run [docs/live-acceptance.md](docs/live-acceptance.md) on each
+supported OS (on Windows, the last section of [docs/windows.md](docs/windows.md)), against
+two dedicated test accounts. It is not part of CI. On Linux:
+`PMM_ACCEPT_PROFILE_A=NAME_A PMM_ACCEPT_PROFILE_B=NAME_B go test -tags live -count=1 -timeout 20m -v ./test/live`.
+
 ### What CI checks
 
 Every pull request, and every push to `main`, runs one job named `gate` on Linux:

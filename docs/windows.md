@@ -72,6 +72,14 @@ Start the client in that project, approve the server and check that its tools ar
 
 ## 6. Live acceptance
 
-<!-- The procedure is a separate piece of work. Put the steps here, and when they have been run on Windows, change the status line at the top to say what was run, on which Windows version. -->
+Run this before each minor release, on two dedicated test accounts (**test account A** and **test account B**), never a personal one. You sign both in yourself (step 3, one profile each); the run never asks for a password. Test account B needs a folder and a label of its own. What the run does and how it restores both accounts is in [live-acceptance.md](live-acceptance.md).
 
-Not written yet.
+From the checkout:
+
+```powershell
+go run -mod=readonly ./tools/backendfetch --target .
+$env:PMM_ACCEPT_PROFILE_A = "NAME_A"; $env:PMM_ACCEPT_PROFILE_B = "NAME_B"
+go test -tags live -count=1 -timeout 20m -v ./test/live
+```
+
+**Pass:** the last line is `ok  github.com/Ezopek/proton-mail-mcp/test/live`. Any `FAIL`, or a message about something left on an account, is a finding. When it has passed, change the status line at the top to say what was run and on which Windows version.
