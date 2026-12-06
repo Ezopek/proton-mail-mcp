@@ -300,7 +300,9 @@ two dedicated test accounts. It is not part of CI. On Linux:
 ### What CI checks
 
 Every pull request, and every push to `main`, runs a job named `gate` on Linux and
-a job named `test (windows)` that runs `go test ./...` on Windows. `gate` is:
+(once the hosted-runners change has merged and the check is required, see
+[docs/publication.md](docs/publication.md)) a job named `test (windows)` that runs
+`go test ./...` on Windows. `gate` is:
 
 - `go build ./...`, `go vet ./...` (both also with `GOOS=windows GOARCH=amd64`), `gofmt -l .` (must print nothing) and
   `go test ./...`;

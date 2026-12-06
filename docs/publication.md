@@ -12,9 +12,12 @@ Each step says what to check afterwards. Nothing here is done by the automation.
      repository logged out and see the README.
 3. **Merge the hosted-runners pull request** (#39: `ubuntu-24.04` runners and the
    `test (windows)` job), then **remove the self-hosted runners** (Settings, Actions, Runners).
+   Then add `test (windows)` to the required status checks of the `main` rule, next to
+   `gate` and `xreview`; Windows counts as tested only while that check is required.
    - Check: no workflow contains `self-hosted` (`git grep self-hosted -- .github`); the next
-     run of `gate` and `test (windows)` is green on a GitHub-hosted runner; the branch rule
-     still requires `gate` and `xreview`.
+     run of `gate` and `test (windows)` is green on a GitHub-hosted runner;
+     `gh api repos/Ezopek/proton-mail-mcp/rules/branches/main --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[].context]'`
+     lists `gate`, `xreview` and `test (windows)`.
 4. **Turn on CodeQL default setup and immutable releases** (Settings, Code security;
    Settings, General, Releases).
    - Check: a CodeQL run for Go completes on `main`; Settings shows immutable releases on.

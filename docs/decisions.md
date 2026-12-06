@@ -19,7 +19,7 @@ respect.
   `gofmt -l .` (must print nothing) and `go test ./...` with
   `GOFLAGS=-mod=readonly`, then `gosec`, `gitleaks` and, last, `govulncheck`.
   It never fetches or runs `proton`. It also cross-builds and vets for
-  `windows/amd64`. A second job, `test (windows)`, runs `go test ./...` on
+  `windows/amd64`. Once the hosted-runners change has merged, a second job, `test (windows)`, runs `go test ./...` on
   `windows-latest`, and its failure on `main` also raises the alarm. macOS is not
   a supported platform and has no job. An OS is supported only with a gate
   `go test` job on it, a live acceptance run before each minor release and an
