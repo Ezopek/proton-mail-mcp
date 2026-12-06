@@ -275,6 +275,16 @@ synthetic responses for error cases, through a fake `proton` built from
 [docs/decisions.md](docs/decisions.md) records the design decisions,
 [docs/recording.md](docs/recording.md) how fixtures are recorded.
 
+### Releasing
+
+A release is a strict `vX.Y.Z` tag on a commit of `main`; the first is `v0.1.0`. Run the live acceptance first (below). Then tag and push:
+
+```sh
+git tag v0.1.0 <commit on main> && git push origin v0.1.0
+```
+
+The `release` workflow (GitHub-hosted runner only) builds `proton-mail-mcp_<version>_linux_amd64.tar.gz` and `..._windows_amd64.zip` with `scripts/release.sh`. Each holds the server, the pinned backend from `backend.lock.json` under `backend/`, `LICENSE`, `README.md` and a generated `THIRD_PARTY_NOTICES`. It smoke-tests the Linux archive (`scripts/smoke-archive.sh`), attests the build provenance of both archives, and creates a **draft** release with the archives and `SHA256SUMS`. It never publishes. Check the draft (the files, the generated notes) and publish it on the Releases page; verify an archive with `gh attestation verify <archive> --repo Ezopek/proton-mail-mcp`. A failed run leaves no release; delete the tag, fix and tag again. `scripts/release.sh <version> <empty dir>` builds the same archives locally.
+
 ### Live acceptance
 
 Before each minor release, run [docs/live-acceptance.md](docs/live-acceptance.md) on each
