@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,13 @@ import (
 	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
 	"github.com/Ezopek/proton-mail-mcp/internal/server"
 )
+
+func skipOnWindows(t *testing.T, reason string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip(reason)
+	}
+}
 
 func realTemp(t *testing.T) string {
 	t.Helper()
@@ -87,6 +95,7 @@ const twoAttachments = `{"mime_type":"text/plain","attachments":[
 	{"id":"a3","name":"two.txt","disposition":"attachment"}]}`
 
 func TestDownloadRefusesANameThatLeavesTheDirectory(t *testing.T) {
+	skipOnWindows(t, "creating a symbolic link needs a privilege an ordinary Windows user does not have")
 	b := protoncmd.Builder{Profile: "test"}
 	get, _ := b.Get("m1")
 	dl, _ := b.Download("m1", "a1", "/x")
@@ -139,6 +148,7 @@ func TestDownloadRefusesANameThatLeavesTheDirectory(t *testing.T) {
 }
 
 func TestDownloadCreatesAMissingDirectoryWithMode0700(t *testing.T) {
+	skipOnWindows(t, "Windows has no Unix permission bits: the directory takes the access of its parent")
 	root := realTemp(t)
 	dir := filepath.Join(root, "a", "b")
 	cs := connect(t, fakebackend.NewFromSet(t, recordedSet(t)), dir)
@@ -188,6 +198,7 @@ func TestAFailureAfterAFileWasWrittenNamesWhatWasWritten(t *testing.T) {
 }
 
 func TestResolveDir(t *testing.T) {
+	skipOnWindows(t, "creating a symbolic link needs a privilege an ordinary Windows user does not have")
 	root := realTemp(t)
 	if err := os.Mkdir(filepath.Join(root, "real"), 0o700); err != nil {
 		t.Fatal(err)
