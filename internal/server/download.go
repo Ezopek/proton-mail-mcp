@@ -150,7 +150,12 @@ func (b *backend) insideDownloadDir(name string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("proton named the file %q, but it is not in the download directory: %w", name, err)
 	}
-	if rel, err := filepath.Rel(dir, real); err != nil || rel == "." || !filepath.IsLocal(rel) {
+	// Resolve the directory the same way: on Windows it may be spelled with 8.3 short names.
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("the download directory cannot be resolved: %w", err)
+	}
+	if rel, err := filepath.Rel(realDir, real); err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return "", outside
 	}
 	return path, nil
