@@ -13,7 +13,7 @@ concurrency:
 jobs:
   gate:
     name: gate
-    runs-on: [self-hosted, ezop]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,10 +77,27 @@ jobs:
           GOTOOLCHAIN: local
           GOVULNCHECK_VERSION: v1.10.0
         run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+  windows:
+    name: test (windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GOFLAGS: -mod=readonly
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Tests
+        run: go test ./...
   alarm:
-    needs: gate
+    needs: [gate, windows]
     if: failure() && github.event_name == 'push'
-    runs-on: [self-hosted, ezop]
+    runs-on: ubuntu-24.04
     permissions:
       issues: write
     steps:
