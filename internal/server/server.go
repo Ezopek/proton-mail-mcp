@@ -231,6 +231,10 @@ func (b *backend) runWithStdin(ctx context.Context, argv []string, stdin string)
 	err = cmd.Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
+		if ctx.Err() != nil {
+			// Windows reports a killed process as status 1; the caller must see -1.
+			return out.Bytes(), errOut.Bytes(), -1, nil
+		}
 		return out.Bytes(), errOut.Bytes(), ee.ExitCode(), nil
 	}
 	if err != nil {
