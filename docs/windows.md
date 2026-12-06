@@ -15,7 +15,7 @@ It is for Windows 10 or 11 on amd64 (the only Windows platform the lock pins), w
 
 ```powershell
 $PMM_DIR = "$env:LOCALAPPDATA\Programs\proton-mail-mcp"
-git clone <this repository>
+git clone https://github.com/Ezopek/proton-mail-mcp.git
 cd proton-mail-mcp
 New-Item -ItemType Directory -Force $PMM_DIR | Out-Null
 go build -mod=readonly -o "$PMM_DIR\proton-mail-mcp.exe" ./cmd/proton-mail-mcp
