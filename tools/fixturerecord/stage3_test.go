@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -300,6 +301,9 @@ func TestStageThreeStopsBeforeSendingTheDraftThatIsNotInTheThread(t *testing.T) 
 // argument list always the same way, so the backend here is a script that gives the
 // third read of the reply draft's id (the one after the send) to a second fake.
 func TestStageThreeFailsWhenTheSentReplyIsNotInTheThreadAnyMore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the backend here is a /bin/sh script, which Windows cannot run")
+	}
 	b := protoncmd.Builder{Profile: "test-profile"}
 	tmp, out := t.TempDir(), filepath.Join(t.TempDir(), "out")
 	runs := stageThreeRuns(t, b, tmp)
