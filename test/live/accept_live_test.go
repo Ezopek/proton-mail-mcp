@@ -183,6 +183,9 @@ func (h *harness) call(ctx context.Context, ac *account, tool string, args map[s
 	if err := json.Unmarshal([]byte(text), &m); err != nil {
 		h.t.Fatalf("%s on %s: the result is not JSON: %v", tool, ac.name, err)
 	}
+	if c, ok := m["complete"].(bool); ok && !c { // a change that reached only some of what it named
+		h.t.Fatalf("%s on %s did not complete: %s", tool, ac.name, text)
+	}
 	return m
 }
 
