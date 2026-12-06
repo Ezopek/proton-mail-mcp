@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -365,6 +366,11 @@ func TestTheOfflineRecordingRunsInAnEmptyHomeWithNoApi(t *testing.T) {
 		t.Fatalf("%d runs", len(calls))
 	}
 	wantEnv := []string{"HOME", "NO_COLOR", "PATH", "PROTON_API_URL", "TERM", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"}
+	if runtime.GOOS == "windows" {
+		// Go's os/exec adds SYSTEMROOT to a child's environment on Windows, and nothing else.
+		wantEnv = append(wantEnv, "SYSTEMROOT")
+		slices.Sort(wantEnv)
+	}
 	for _, c := range calls {
 		stageOne(t, c.Argv, true)
 		if c.ProtonAPIURL != "http://127.0.0.1:1" || filepath.Dir(c.Home) != tmp || c.Home == os.Getenv("HOME") {

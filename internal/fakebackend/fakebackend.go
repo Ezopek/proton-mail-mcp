@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 
@@ -62,7 +63,11 @@ func NewFromSet(t *testing.T, dir string) *Fake {
 
 func build(t *testing.T) string {
 	t.Helper()
-	exe := filepath.Join(t.TempDir(), "proton")
+	name := "proton"
+	if runtime.GOOS == "windows" {
+		name += ".exe" // Windows starts only a file with an executable extension
+	}
+	exe := filepath.Join(t.TempDir(), name)
 	cmd := exec.Command("go", "build", "-o", exe, "github.com/Ezopek/proton-mail-mcp/internal/fakebackend/fakeproton") // #nosec G204 -- test helper: runs the go tool with fixed arguments to build the fake backend
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("building the fake backend: %v\n%s", err, out)
