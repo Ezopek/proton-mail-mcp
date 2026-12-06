@@ -7,7 +7,7 @@ subtree of it is part of this repository; the files were copied and changed here
 Adapted:
 
 - `internal/backendlock` and `lockdata.go`: the parser and validator of
-  `backend.lock.json`. Only `linux/amd64` is accepted; a function that checks a
+  `backend.lock.json`. Only `linux/amd64` and `windows/amd64` are accepted; a function that checks a
   file against the lock was added.
 - `tools/backendfetch`: the download, checksum and extraction tool, unchanged in
   behaviour except for names.

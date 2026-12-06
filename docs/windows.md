@@ -1,6 +1,6 @@
 # Installing on native Windows
 
-**Status: experimental, not run on Windows.** The Windows build compiles and is vetted in CI (`GOOS=windows GOARCH=amd64`), and the pinned backend for `windows/amd64` is recorded in `backend.lock.json` with its checksum. Neither the server nor `proton.exe` has yet been run against a real account on Windows, and the tests are run on Linux only. This guide is what you follow to do that first run; anything that behaves differently from what is written here is a finding.
+**Status: experimental, not run on Windows.** The Windows build compiles and is vetted in CI (`GOOS=windows GOARCH=amd64`), and the pinned backend for `windows/amd64` is recorded in `backend.lock.json` with its checksum. Neither the server nor `proton.exe` has yet been run against a real account on Windows, and the tests run on Windows in CI (`windows-latest`) but not against a real account. This guide is what you follow to do that first run; anything that behaves differently from what is written here is a finding.
 
 It is for Windows 10 or 11 on amd64 (the only Windows platform the lock pins), without WSL, in a normal console: `cmd.exe`, PowerShell or Windows Terminal. Commands below are PowerShell.
 
