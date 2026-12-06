@@ -414,7 +414,9 @@ func (h *harness) cleanup(filtersBefore, listsBefore [2]string) {
 		for pass := 0; ; pass++ {
 			var left []string
 			failed := false
-			for _, folder := range []string{"all", "drafts"} {
+			// "all" leaves out Trash and Spam while Proton's almost-all-mail setting is on, so name them.
+			seen := map[string]bool{}
+			for _, folder := range []string{"all", "drafts", "trash", "spam"} {
 				m, err := h.backendRead(ac, "mail", "messages", "list", "--folder="+folder, "--keyword="+h.token, "--limit=100")
 				if err != nil {
 					t.Errorf("account %s: messages could not be listed: %v", ac.name, err)
@@ -423,7 +425,10 @@ func (h *harness) cleanup(filtersBefore, listsBefore [2]string) {
 				}
 				if l, ok := m["messages"].([]any); ok {
 					for _, v := range l {
-						left = append(left, fmt.Sprint(v.(map[string]any)["id"]))
+						if id := fmt.Sprint(v.(map[string]any)["id"]); !seen[id] {
+							seen[id] = true
+							left = append(left, id)
+						}
 					}
 				}
 			}
