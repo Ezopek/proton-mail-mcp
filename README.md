@@ -124,9 +124,10 @@ locked for these two only. macOS and arm64 are not supported. An OS is
 **supported** when the gate runs `go test` on it, a live acceptance run has passed
 on it before each minor release, and `docs/` has an install guide for it; otherwise
 it is **experimental**. Linux x86-64: see [docs/linux.md](docs/linux.md) for its
-status. Native Windows 10/11 on amd64: see [docs/windows.md](docs/windows.md) for
-its status and the steps (it stays **experimental** until its status line says a
-live run has passed).
+status (live acceptance passed on 2026-12-06). Native Windows 10/11 on amd64: see
+[docs/windows.md](docs/windows.md) for its status and the steps (live acceptance
+passed on 2026-12-06; the `test (windows)` gate job on a hosted runner still arrives
+with the hosted-runners change).
 
 You need Go (the version in `go.mod`).
 

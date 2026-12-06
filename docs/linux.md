@@ -1,10 +1,6 @@
 # Installing on Linux
 
-**Status: not yet released as supported.** `linux/amd64` has a gate `go test` job, this
-guide, and a live acceptance procedure ([live-acceptance.md](live-acceptance.md)), but
-no live run has been recorded yet. Until the live run has passed on Linux, Linux is
-**experimental** like Windows. When it has passed, change this line to say what was run
-and on which distribution and version.
+**Status: live acceptance passed on Linux (Ubuntu) (2026-12-06).** `go test -tags live -count=1 -timeout 20m -v ./test/live` was run on Linux (Ubuntu) with the Go 1.27.3 SDK (`go.mod` asks for 1.27.4), the pinned backend 5.6.0 and two test accounts, on `main` at f5dcefd: all five steps passed (`ok github.com/Ezopek/proton-mail-mcp/test/live 160.010s`), and afterwards neither account had a message or a filter with `pmm-accept`. `linux/amd64` also has a gate `go test` job and this guide, so Linux is supported.
 
 It is for x86-64 Linux (the only Linux platform the backend lock pins).
 
