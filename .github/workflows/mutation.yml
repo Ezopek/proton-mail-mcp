@@ -12,7 +12,7 @@ permissions:
 jobs:
   mutation:
     name: mutation
-    runs-on: [self-hosted, ezop]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       GOFLAGS: -mod=readonly
