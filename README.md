@@ -126,8 +126,7 @@ on it before each minor release, and `docs/` has an install guide for it; otherw
 it is **experimental**. Linux x86-64: see [docs/linux.md](docs/linux.md) for its
 status (live acceptance passed on 2026-12-06). Native Windows 10/11 on amd64: see
 [docs/windows.md](docs/windows.md) for its status and the steps (live acceptance
-passed on 2026-12-06; the `test (windows)` gate job on a hosted runner still arrives
-with the hosted-runners change).
+passed on 2026-12-06; the `test (windows)` job runs the tests on a hosted Windows runner).
 
 You need Go (the version in `go.mod`).
 
@@ -301,8 +300,8 @@ two dedicated test accounts. It is not part of CI. On Linux:
 ### What CI checks
 
 Every pull request, and every push to `main`, runs a job named `gate` on Linux and
-(once the hosted-runners change has merged and the check is required, see
-[docs/publication.md](docs/publication.md)) a job named `test (windows)` that runs
+a job named `test (windows)` (it counts as a gate only once it is a required check, see
+[docs/publication.md](docs/publication.md)) that runs
 `go test ./...` on Windows. `gate` is:
 
 - `go build ./...`, `go vet ./...` (both also with `GOOS=windows GOARCH=amd64`), `gofmt -l .` (must print nothing) and
