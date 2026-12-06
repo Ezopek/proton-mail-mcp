@@ -119,14 +119,19 @@ report which ids changed in the same shape as the tools that change messages.
 
 ## Install
 
-You need Go (the version in `go.mod`) and a Linux x86-64 machine, or native
-Windows 10/11 on amd64, which is **experimental**: it builds and is vetted in CI
-but has not been run on Windows yet, and the steps for it are in
-[docs/windows.md](docs/windows.md). macOS and arm64 are not supported; the pinned
-backend is locked for `linux/amd64` and `windows/amd64` only.
+Platforms: `linux/amd64` and `windows/amd64`, nothing else; the pinned backend is
+locked for these two only. macOS and arm64 are not supported. An OS is
+**supported** when the gate runs `go test` on it, a live acceptance run has passed
+on it before each minor release, and `docs/` has an install guide for it; otherwise
+it is **experimental**. Linux x86-64: see [docs/linux.md](docs/linux.md) for its
+status. Native Windows 10/11 on amd64: see [docs/windows.md](docs/windows.md) for
+its status and the steps (it stays **experimental** until its status line says a
+live run has passed).
+
+You need Go (the version in `go.mod`).
 
 ```sh
-git clone <this repository> && cd proton-mail-mcp
+git clone https://github.com/Ezopek/proton-mail-mcp.git && cd proton-mail-mcp
 go build -o proton-mail-mcp ./cmd/proton-mail-mcp
 go run ./tools/backendfetch --target .
 ```
@@ -294,7 +299,8 @@ two dedicated test accounts. It is not part of CI. On Linux:
 
 ### What CI checks
 
-Every pull request, and every push to `main`, runs one job named `gate` on Linux:
+Every pull request, and every push to `main`, runs a job named `gate` on Linux and
+a job named `test (windows)` that runs `go test ./...` on Windows. `gate` is:
 
 - `go build ./...`, `go vet ./...` (both also with `GOOS=windows GOARCH=amd64`), `gofmt -l .` (must print nothing) and
   `go test ./...`;
