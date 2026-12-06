@@ -1,0 +1,77 @@
+# Installing on native Windows
+
+**Status: experimental, not run on Windows.** The Windows build compiles and is vetted in CI (`GOOS=windows GOARCH=amd64`), and the pinned backend for `windows/amd64` is recorded in `backend.lock.json` with its checksum. Neither the server nor `proton.exe` has yet been run against a real account on Windows, and the tests are run on Linux only. This guide is what you follow to do that first run; anything that behaves differently from what is written here is a finding.
+
+It is for Windows 10 or 11 on amd64 (the only Windows platform the lock pins), without WSL, in a normal console: `cmd.exe`, PowerShell or Windows Terminal. Commands below are PowerShell.
+
+## What you need
+
+- Git and Go (the version in `go.mod`), both on `PATH`;
+- network access to GitHub (the backend is fetched from its official release);
+- an MCP client that runs stdio servers, such as Claude Code;
+- a dedicated Proton test account, not your everyday one.
+
+## 1. Build the server
+
+```powershell
+$PMM_DIR = "$env:LOCALAPPDATA\Programs\proton-mail-mcp"
+git clone <this repository>
+cd proton-mail-mcp
+New-Item -ItemType Directory -Force $PMM_DIR | Out-Null
+go build -mod=readonly -o "$PMM_DIR\proton-mail-mcp.exe" ./cmd/proton-mail-mcp
+```
+
+## 2. Fetch the backend
+
+The server looks for the backend at `backend\proton.exe`, next to its own executable. `tools/backendfetch` downloads the one `proton-cli` release the lock pins for `windows/amd64`, checks it against the hashes in `backend.lock.json` and installs it there. It never runs the file.
+
+```powershell
+go run -mod=readonly ./tools/backendfetch --target $PMM_DIR
+```
+
+The server checks the SHA-256 of `backend\proton.exe` against the lock every time it starts and refuses to start if it differs. After replacing the backend, restart every running server.
+
+## 3. Sign in
+
+Run this yourself in the console, not from a script and not through a client. The backend asks there for what the account needs (the login password, the mailbox password in two-password mode, the one-time code if two-factor authentication is on). Nothing you type passes through the server.
+
+```powershell
+& "$PMM_DIR\backend\proton.exe" account login --profile NAME
+```
+
+The backend keeps the session, not the server; the server passes its own environment on to the backend unchanged and creates no home directory or session file of its own. If a verification (CAPTCHA) page is needed, solve it in your web browser as the prompt says.
+
+Not yet observed on a real Windows console: if typed characters are not shown after the login ends, close the window and open a new one, and report it.
+
+## 4. The download directory
+
+`--download-dir` must be an absolute path with a drive letter (`C:\Users\you\Downloads\proton-mail-mcp`) or a UNC path; the default is `Downloads\proton-mail-mcp` in your user profile. On Windows the directory is created without Unix permission bits: it takes the access of its parent. The default lies inside your profile, which other users cannot read by default; if you choose a directory elsewhere, check who can read it, because it will hold the attachments of your mail. Symbolic links in the path are resolved at start, as on Linux.
+
+## 5. Register the server in a client
+
+Use the absolute path to the executable. For Claude Code:
+
+```powershell
+claude mcp add --transport stdio --scope project proton-mail -- "$PMM_DIR\proton-mail-mcp.exe" --profile NAME
+```
+
+For a client that reads a JSON configuration, write the path with forward slashes or doubled backslashes:
+
+```json
+{
+  "mcpServers": {
+    "proton-mail": {
+      "command": "C:/Users/you/AppData/Local/Programs/proton-mail-mcp/proton-mail-mcp.exe",
+      "args": ["--profile", "NAME"]
+    }
+  }
+}
+```
+
+Start the client in that project, approve the server and check that its tools are listed.
+
+## 6. Live acceptance
+
+<!-- The procedure is a separate piece of work. Put the steps here, and when they have been run on Windows, change the status line at the top to say what was run, on which Windows version. -->
+
+Not written yet.
