@@ -18,7 +18,10 @@ respect.
 - **Gate:** one job named `gate` on Linux: `go build ./...`, `go vet ./...`,
   `gofmt -l .` (must print nothing) and `go test ./...` with
   `GOFLAGS=-mod=readonly`, then `gosec`, `gitleaks` and, last, `govulncheck`.
-  It never fetches or runs `proton`. Windows and macOS are not in the gate.
+  It never fetches or runs `proton`. It also cross-builds and vets for
+  `windows/amd64`; tests run on Linux only, and macOS is not in the gate. Windows
+  is experimental until it has been run on a real Windows machine
+  ([docs/windows.md](windows.md)).
 - **Security scanners in the gate** (the operator asked for continuous security
   checks beyond Dependabot; this replaces the earlier decision of no
   govulncheck and nothing downloaded but Go modules):

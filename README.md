@@ -119,8 +119,11 @@ report which ids changed in the same shape as the tools that change messages.
 
 ## Install
 
-You need Go (the version in `go.mod`) and a Linux x86-64 machine; the pinned
-backend is published for that platform only.
+You need Go (the version in `go.mod`) and a Linux x86-64 machine, or native
+Windows 10/11 on amd64, which is **experimental**: it builds and is vetted in CI
+but has not been run on Windows yet, and the steps for it are in
+[docs/windows.md](docs/windows.md). macOS and arm64 are not supported; the pinned
+backend is locked for `linux/amd64` and `windows/amd64` only.
 
 ```sh
 git clone <this repository> && cd proton-mail-mcp
@@ -276,7 +279,7 @@ synthetic responses for error cases, through a fake `proton` built from
 
 Every pull request, and every push to `main`, runs one job named `gate` on Linux:
 
-- `go build ./...`, `go vet ./...`, `gofmt -l .` (must print nothing) and
+- `go build ./...`, `go vet ./...` (both also with `GOOS=windows GOARCH=amd64`), `gofmt -l .` (must print nothing) and
   `go test ./...`;
 - **gosec** (pinned release, checked by SHA-256) over `./...`. A finding fails the gate; a
   reviewed false positive is suppressed in the code with
