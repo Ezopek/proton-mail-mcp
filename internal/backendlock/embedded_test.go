@@ -7,7 +7,7 @@ import (
 	lockdata "github.com/Ezopek/proton-mail-mcp"
 )
 
-// evidence is typed from the verified official release record for v5.6.0; the lock
+// evidence is typed from the verified upstream release record for v5.6.0; the lock
 // must match it exactly.
 type evidenceRow struct{ asset, archive, member, binary string }
 

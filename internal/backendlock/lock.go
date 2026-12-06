@@ -13,7 +13,7 @@ import (
 // SchemaVersion is the only lock file format this code reads.
 const SchemaVersion = 1
 
-// Lock is the parsed backend.lock.json: the one official proton-cli release the
+// Lock is the parsed backend.lock.json: the one upstream proton-cli release the
 // Server trusts as its Backend. A *Lock returned by Parse or Embedded has
 // passed every check below; there is no partially valid Lock.
 type Lock struct {
