@@ -2,8 +2,8 @@ name: release
 
 # Pushing a tag vX.Y.Z builds the Linux and Windows archives and creates a DRAFT
 # release. The operator reviews the draft and publishes it. Runs only on
-# GitHub-hosted runners: this job has write access and must never run on a
-# self-hosted one.
+# GitHub-hosted runners: this job has write access and must never run on any
+# other kind of runner.
 on:
   push:
     tags: ['v*']
