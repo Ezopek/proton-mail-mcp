@@ -297,8 +297,10 @@ func (h *harness) stepOrganise(ctx context.Context, b *account, label, folder st
 		ids := []string{id}
 		h.call(ctx, b, "add_label", map[string]any{"ids": ids, "label": label})
 		h.call(ctx, b, "remove_label", map[string]any{"ids": ids, "label": label})
-		h.call(ctx, b, "mark_messages", map[string]any{"ids": ids, "state": "unread"})
+		// A new message is unread, and a mark_messages call that changes nothing is an error:
+		// mark it read first, then unread, so each call changes the state.
 		h.call(ctx, b, "mark_messages", map[string]any{"ids": ids, "state": "read"})
+		h.call(ctx, b, "mark_messages", map[string]any{"ids": ids, "state": "unread"})
 		h.call(ctx, b, "move_messages", map[string]any{"ids": ids, "into": folder})
 		h.call(ctx, b, "move_messages", map[string]any{"ids": ids, "into": "inbox"})
 		h.call(ctx, b, "trash_messages", map[string]any{"ids": ids})

@@ -45,7 +45,7 @@ starts one server per account. Everything it makes carries one token in its subj
 1. **read**: lists the inbox, the folders and labels and the addresses of both accounts.
 2. **send and reply**: A sends to B; B reads it and replies.
 3. **drafts**: A saves a draft to B, changes it, sends it.
-4. **labels and folders**: on B, label and unlabel, mark unread and read, move into the
+4. **labels and folders**: on B, label and unlabel, mark read and unread, move into the
    folder and back, trash.
 5. **filters**: on B, create, read, disable, enable, change and reorder a filter.
 
