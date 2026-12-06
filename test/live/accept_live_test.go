@@ -97,18 +97,18 @@ func TestAcceptance(t *testing.T) {
 		h.cleanup(filtersBefore, listsBefore)
 	})
 
-	h.stepRead(ctx, a, b)
+	// A failed step ends the run; the cleanup still restores the accounts.
+	if !h.stepRead(ctx, a, b) {
+		return
+	}
 	label, folder := h.labelAndFolder(ctx, b)
-	h.stepSendAndReply(ctx, a, b)
-	h.stepDrafts(ctx, a, b)
-	h.stepOrganise(ctx, b, label, folder)
-	h.stepFilters(ctx, b, folder)
+	_ = h.stepSendAndReply(ctx, a, b) && h.stepDrafts(ctx, a, b) && h.stepOrganise(ctx, b, label, folder) && h.stepFilters(ctx, b, folder)
 }
 
 // step runs fn as a subtest; the helpers report through h.t, which is the subtest's while it runs.
-func (h *harness) step(name string, fn func(t *testing.T)) {
+func (h *harness) step(name string, fn func(t *testing.T)) bool {
 	parent := h.t
-	parent.Run(name, func(t *testing.T) {
+	return parent.Run(name, func(t *testing.T) {
 		h.t = t
 		defer func() { h.t = parent }()
 		fn(t)
@@ -188,6 +188,9 @@ func (h *harness) call(ctx context.Context, ac *account, tool string, args map[s
 
 // idsOf returns the ids a change tool reports.
 func idsOf(m map[string]any) []string {
+	if id, ok := m["id"].(string); ok { // save_draft, create_filter and update_filter report one id
+		return []string{id}
+	}
 	var out []string
 	if l, ok := m["ids"].([]any); ok {
 		for _, v := range l {
@@ -220,8 +223,8 @@ func (h *harness) find(ctx context.Context, ac *account, folder, want string) st
 	return ""
 }
 
-func (h *harness) stepRead(ctx context.Context, a, b *account) {
-	h.step("read", func(t *testing.T) {
+func (h *harness) stepRead(ctx context.Context, a, b *account) bool {
+	return h.step("read", func(t *testing.T) {
 		for _, ac := range h.accts {
 			h.call(ctx, ac, "list_messages", map[string]any{"limit": 5})
 			h.call(ctx, ac, "list_folders_labels", nil)
@@ -240,12 +243,12 @@ func (h *harness) stepRead(ctx context.Context, a, b *account) {
 	})
 }
 
-func (h *harness) stepSendAndReply(ctx context.Context, a, b *account) {
-	h.step("send and reply", func(t *testing.T) {
+func (h *harness) stepSendAndReply(ctx context.Context, a, b *account) bool {
+	return h.step("send and reply", func(t *testing.T) {
 		h.call(ctx, a, "send_message", map[string]any{"to": []string{b.addr}, "subject": h.token + " send", "body": "live acceptance, " + h.token})
 		id := h.find(ctx, b, "inbox", h.token+" send")
 		msg := h.call(ctx, b, "get_message", map[string]any{"id": id})
-		if !strings.Contains(fmt.Sprint(msg), h.token) {
+		if body, _ := msg["body"].(string); !strings.Contains(body, "live acceptance, "+h.token) {
 			t.Fatal("the message B received does not hold the body A sent")
 		}
 		h.call(ctx, b, "reply_to_message", map[string]any{"id": id, "body": "reply, " + h.token})
@@ -253,8 +256,8 @@ func (h *harness) stepSendAndReply(ctx context.Context, a, b *account) {
 	})
 }
 
-func (h *harness) stepDrafts(ctx context.Context, a, b *account) {
-	h.step("drafts", func(t *testing.T) {
+func (h *harness) stepDrafts(ctx context.Context, a, b *account) bool {
+	return h.step("drafts", func(t *testing.T) {
 		d := idsOf(h.call(ctx, a, "save_draft", map[string]any{"to": []string{b.addr}, "subject": h.token + " draft", "body": "first text"}))
 		if len(d) != 1 {
 			t.Fatalf("save_draft returned %d ids", len(d))
@@ -274,7 +277,8 @@ func (h *harness) labelAndFolder(ctx context.Context, b *account) (label, folder
 		if v := os.Getenv(env); v != "" {
 			return v
 		}
-		if l, ok := m[key].([]any); ok && len(l) > 0 {
+		inner, _ := m[key].(map[string]any) // list_folders_labels nests each list under its own key
+		if l, ok := inner[key].([]any); ok && len(l) > 0 {
 			n, _ := l[0].(map[string]any)["name"].(string)
 			return n
 		}
@@ -284,8 +288,8 @@ func (h *harness) labelAndFolder(ctx context.Context, b *account) (label, folder
 	return pick("labels", envLabel), pick("folders", envFolder)
 }
 
-func (h *harness) stepOrganise(ctx context.Context, b *account, label, folder string) {
-	h.step("labels and folders", func(t *testing.T) {
+func (h *harness) stepOrganise(ctx context.Context, b *account, label, folder string) bool {
+	return h.step("labels and folders", func(t *testing.T) {
 		id := h.find(ctx, b, "inbox", h.token+" send")
 		ids := []string{id}
 		h.call(ctx, b, "add_label", map[string]any{"ids": ids, "label": label})
@@ -298,8 +302,8 @@ func (h *harness) stepOrganise(ctx context.Context, b *account, label, folder st
 	})
 }
 
-func (h *harness) stepFilters(ctx context.Context, b *account, folder string) {
-	h.step("filters", func(t *testing.T) {
+func (h *harness) stepFilters(ctx context.Context, b *account, folder string) bool {
+	return h.step("filters", func(t *testing.T) {
 		rule := func(name string) map[string]any {
 			return map[string]any{
 				"name":       name,
@@ -321,7 +325,12 @@ func (h *harness) stepFilters(ctx context.Context, b *account, folder string) {
 		if !strings.Contains(fmt.Sprint(list), h.token+" filter, changed") {
 			t.Fatal("list_filters does not show the changed filter")
 		}
-		h.call(ctx, b, "reorder_filters", map[string]any{"ids": fid})
+		// Reordering the only filter is no change, which the backend rejects: make a second.
+		second := idsOf(h.call(ctx, b, "create_filter", rule(h.token+" filter 2")))
+		if len(second) != 1 {
+			t.Fatalf("create_filter returned %d ids", len(second))
+		}
+		h.call(ctx, b, "reorder_filters", map[string]any{"ids": []string{second[0], fid[0]}})
 	})
 }
 
@@ -400,22 +409,36 @@ func (h *harness) cleanup(filtersBefore, listsBefore [2]string) {
 			}
 		}
 		// The search lags, so look again until a pass finds nothing.
+		// The search lags: it is empty only when three passes in a row, 4 s apart, find nothing.
+		empty := 0
 		for pass := 0; ; pass++ {
-			m, err := h.backendRead(ac, "mail", "messages", "list", "--folder=all", "--keyword="+h.token, "--limit=100")
-			if err != nil {
-				t.Errorf("account %s: messages could not be listed: %v", ac.name, err)
-				break
-			}
 			var left []string
-			if l, ok := m["messages"].([]any); ok {
-				for _, v := range l {
-					left = append(left, fmt.Sprint(v.(map[string]any)["id"]))
+			failed := false
+			for _, folder := range []string{"all", "drafts"} {
+				m, err := h.backendRead(ac, "mail", "messages", "list", "--folder="+folder, "--keyword="+h.token, "--limit=100")
+				if err != nil {
+					t.Errorf("account %s: messages could not be listed: %v", ac.name, err)
+					failed = true
+					break
+				}
+				if l, ok := m["messages"].([]any); ok {
+					for _, v := range l {
+						left = append(left, fmt.Sprint(v.(map[string]any)["id"]))
+					}
 				}
 			}
-			if len(left) == 0 {
+			if failed {
 				break
 			}
-			if pass == 10 {
+			if len(left) == 0 {
+				if empty++; empty == 3 {
+					break
+				}
+				time.Sleep(4 * time.Second)
+				continue
+			}
+			empty = 0
+			if pass == 20 {
 				t.Errorf("account %s: %d messages with the token %q are left; delete them in the mail app", ac.name, len(left), h.token)
 				break
 			}
