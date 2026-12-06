@@ -3,7 +3,7 @@
 Steps for the maintainer, in this order, to make the repository public and publish `v0.1.0`.
 Each step says what to check afterwards. Nothing here is done by the automation.
 
-1. **Merge the hosted-runners pull request** (#39: `ubuntu-24.04` runners and the
+1. **Merge the hosted-runners pull request** (#46: `ubuntu-24.04` runners and the
    `test (windows)` job; do it while the repository is still private, hosted runners run for it), then **remove the self-hosted runners** (Settings, Actions, Runners).
    Then add `test (windows)` to the required status checks of the `main` rule, next to
    `gate` and `xreview`; Windows counts as tested only while that check is required.
