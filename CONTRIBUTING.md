@@ -46,7 +46,8 @@ It deliberately does not:
 - delete mail, a draft or a filter, empty the trash or spam, or change a setting
   other than the filters;
 - touch Calendar, Contacts or Drive;
-- act on messages chosen by a search or a rule: messages are named by full id;
+- let a tool that changes messages act on a search or a rule: those tools take
+  full ids (only the account's filters act on mail without being named);
 - ask for confirmation before a send, or limit how many messages it sends;
 - take a command, a provider or an output path from the client.
 

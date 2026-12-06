@@ -39,7 +39,9 @@ The parameters of every tool are in [docs/tools.md](docs/tools.md).
   many messages it sends; whether to ask first is for the client, or for you.
 - **An enabled filter acts on all future incoming mail,** and a filter written as
   a Sieve script is passed to Proton as it is and may send or delete mail.
-- **Messages are changed by full id only,** never by a search or a rule, and a
+- **The tools that change messages take full ids only,** never a search or a
+  rule. The one exception is a filter of the account, which acts on matching mail
+  without being named (`apply_filters` runs filters over mail already there). A
   failure is always an error, never an empty answer.
 
 The details and the reasons are in [docs/limits.md](docs/limits.md). Use a
@@ -136,7 +138,7 @@ accounts.
 
 ## Contributing and development
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to propose a change. How to build,
+[CONTRIBUTING.md](https://github.com/Ezopek/proton-mail-mcp/blob/main/CONTRIBUTING.md) says how to propose a change. How to build,
 test, release and run the live acceptance is in
 [docs/development.md](docs/development.md); the design decisions are in
 [docs/decisions.md](docs/decisions.md). Security reports go through the
