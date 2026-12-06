@@ -1,0 +1,2 @@
+# Checked-in text is compared byte for byte by tests: check it out with LF on every OS.
+* text=auto eol=lf
