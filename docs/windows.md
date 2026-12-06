@@ -7,7 +7,7 @@ It is for Windows 10 or 11 on amd64 (the only Windows platform the lock pins), w
 ## What you need
 
 - Git and Go (the version in `go.mod`), both on `PATH`;
-- network access to GitHub (the backend is fetched from its official release);
+- network access to GitHub (the backend is fetched from its release on GitHub);
 - an MCP client that runs stdio servers, such as Claude Code;
 - a dedicated Proton test account, not your everyday one.
 

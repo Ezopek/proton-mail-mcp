@@ -1,6 +1,6 @@
 # The backend pin
 
-The server drives the official `proton` command line (`roman-16/proton-cli`,
+The server drives the `proton` command line (`roman-16/proton-cli`,
 MIT) as its backend. `backend.lock.json` pins one release. `tools/backendfetch`
 downloads it and refuses anything whose SHA-256 differs from the lock.
 It pins `linux/amd64` (a `.tar.gz`, member `proton`) and `windows/amd64` (a `.zip`, member `proton.exe`; the server looks for `backend\proton.exe` there).
