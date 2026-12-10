@@ -16,7 +16,7 @@
 # A maintainer runs it when the pin moves; the tests read the committed files and
 # never run the backend, and the gate never downloads it.
 #
-#   scripts/capture-help.sh PATH/TO/proton testdata/backend/v5.6.0
+#   scripts/capture-help.sh PATH/TO/proton testdata/backend/v5.8.0
 #
 # Isolation. Every run is `env -i` with a throwaway HOME, XDG directories and
 # working directory, no standard input, the API pointed at a port nothing

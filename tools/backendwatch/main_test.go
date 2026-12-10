@@ -12,7 +12,7 @@ import (
 
 const (
 	notes    = "https://github.com/roman-16/proton-cli/releases/tag/v5.7.0"
-	notes560 = "https://github.com/roman-16/proton-cli/releases/tag/v5.6.0"
+	notes580 = "https://github.com/roman-16/proton-cli/releases/tag/v5.8.0"
 )
 
 func lock(t *testing.T) *backendlock.Lock {
@@ -37,7 +37,7 @@ func cli(t *testing.T, args ...string) (int, string, string, string) {
 
 func TestCleanAndCurrentDoesNothing(t *testing.T) {
 	l := lock(t)
-	code, out, errOut, body := cli(t, "--latest-tag", l.Tag, "--latest-url", notes560, "--govulncheck", "testdata/clean.json")
+	code, out, errOut, body := cli(t, "--latest-tag", l.Tag, "--latest-url", notes580, "--govulncheck", "testdata/clean.json")
 	if code != 0 || out != "none\n" || errOut != "" || body != "" {
 		t.Fatalf("exit %d, stdout %q, stderr %q, body %q", code, out, errOut, body)
 	}
@@ -45,7 +45,7 @@ func TestCleanAndCurrentDoesNothing(t *testing.T) {
 
 func TestCleanAndCurrentClosesAnOpenIssue(t *testing.T) {
 	l := lock(t)
-	code, out, _, body := cli(t, "--latest-tag", l.Tag, "--latest-url", notes560, "--govulncheck", "testdata/clean.json", "--issue-open=true")
+	code, out, _, body := cli(t, "--latest-tag", l.Tag, "--latest-url", notes580, "--govulncheck", "testdata/clean.json", "--issue-open=true")
 	if code != 0 || out != "close\n" || body != "" {
 		t.Fatalf("exit %d, stdout %q, body %q", code, out, body)
 	}
@@ -74,7 +74,7 @@ func TestAnOlderPinUpdatesAnOpenIssue(t *testing.T) {
 
 func TestAFindingCreatesTheIssueNamingEachIDOnce(t *testing.T) {
 	l := lock(t)
-	code, out, _, body := cli(t, "--latest-tag", l.Tag, "--latest-url", notes560, "--govulncheck", "testdata/finding.json")
+	code, out, _, body := cli(t, "--latest-tag", l.Tag, "--latest-url", notes580, "--govulncheck", "testdata/finding.json")
 	if code != 0 || out != "create\n" {
 		t.Fatalf("exit %d, stdout %q", code, out)
 	}
@@ -91,7 +91,7 @@ func TestAFindingCreatesTheIssueNamingEachIDOnce(t *testing.T) {
 
 func TestAFindingUpdatesAnOpenIssue(t *testing.T) {
 	l := lock(t)
-	code, out, _, _ := cli(t, "--latest-tag", l.Tag, "--latest-url", notes560, "--govulncheck", "testdata/finding.json", "--issue-open=true")
+	code, out, _, _ := cli(t, "--latest-tag", l.Tag, "--latest-url", notes580, "--govulncheck", "testdata/finding.json", "--issue-open=true")
 	if code != 0 || out != "update\n" {
 		t.Fatalf("exit %d, stdout %q", code, out)
 	}
@@ -187,14 +187,14 @@ func TestCommentFileWrittenOnlyOnUpdateWithANewResult(t *testing.T) {
 	dir := t.TempDir()
 	cur := filepath.Join(dir, "current.md")
 	// The body the first run writes for a finding on a current pin.
-	_, _, _, first := cli(t, "--latest-tag", l.Tag, "--latest-url", notes560, "--govulncheck", "testdata/finding.json")
+	_, _, _, first := cli(t, "--latest-tag", l.Tag, "--latest-url", notes580, "--govulncheck", "testdata/finding.json")
 	if err := os.WriteFile(cur, []byte(first), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	run := func(vuln, latest string) (string, string) {
 		cf := filepath.Join(dir, "comment.md")
 		_ = os.Remove(cf)
-		code, out, errOut, _ := cli(t, "--latest-tag", latest, "--latest-url", notes560, "--govulncheck", vuln,
+		code, out, errOut, _ := cli(t, "--latest-tag", latest, "--latest-url", notes580, "--govulncheck", vuln,
 			"--issue-open=true", "--current-body-file", cur, "--comment-file", cf)
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, errOut)
