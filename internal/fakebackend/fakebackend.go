@@ -132,6 +132,12 @@ type Call struct {
 	EnvNames     []string `json:"env_names"`
 	Home         string   `json:"home"`
 	ProtonAPIURL string   `json:"proton_api_url"`
+	// XDGConfigHome, AppData and ProtonProfile are the values the fake saw of those
+	// variables; Env is every variable it saw, as KEY=VALUE.
+	XDGConfigHome string   `json:"xdg_config_home"`
+	AppData       string   `json:"appdata"`
+	ProtonProfile string   `json:"proton_profile"`
+	Env           []string `json:"env"`
 }
 
 // Calls returns every start of the fake so far, oldest first.

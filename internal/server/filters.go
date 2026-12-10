@@ -288,7 +288,7 @@ func (b *backend) filterWritten(ctx context.Context, cmd protoncmd.Command, acti
 	}
 	r, err := protonerr.ParseResult(code, stdout, stderr, action)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, b.signIn(err)
 	}
 	if len(r.IDs) != 1 || r.Count != 1 || (want != "" && r.IDs[0] != want) {
 		return nil, nil, fmt.Errorf("proton exited 0 but did not report exactly the one filter that was %s (count %d, ids %v); read the filters to see what changed", action, r.Count, r.IDs)
@@ -341,7 +341,7 @@ func (b *backend) applyFilters(ctx context.Context, _ *mcp.CallToolRequest, in f
 	}
 	r, err := protonerr.ParseResult(code, stdout, stderr, "applied")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, b.signIn(err)
 	}
 	asked := len(slices.Compact(slices.Sorted(slices.Values(in.IDs))))
 	if r.Count != asked {
