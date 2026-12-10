@@ -129,6 +129,11 @@ Once the server is connected, ask your assistant in plain words:
 The assistant calls `list_messages`, `get_message` and `save_reply_draft`; the
 draft waits in Drafts until you send it.
 
+## Related projects
+
+- [proton-calendar-mcp](https://github.com/Ezopek/proton-calendar-mcp): an MCP server for Proton Calendar.
+- [proton-pass-mcp](https://github.com/Ezopek/proton-pass-mcp): an MCP server for Proton Pass.
+
 ## How this project is made
 
 Most commits are written and reviewed by AI coding agents, under the
