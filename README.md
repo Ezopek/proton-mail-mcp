@@ -58,20 +58,7 @@ status (live acceptance passed on 2026-12-06). Native Windows 10/11 on amd64: se
 [docs/windows.md](docs/windows.md) for its status and the steps (live acceptance
 passed on 2026-12-06; the `test (windows)` job runs the tests on a hosted Windows runner).
 
-You need Go (the version in `go.mod`).
-
-```sh
-git clone https://github.com/Ezopek/proton-mail-mcp.git && cd proton-mail-mcp
-go build -o proton-mail-mcp ./cmd/proton-mail-mcp
-go run ./tools/backendfetch --target .
-```
-
-The second command downloads the one `proton-cli` release this version of the
-server is pinned to (`backend.lock.json`: v5.8.0), checks it against the hashes
-in the lock and installs it as `backend/proton`, next to the server. The server
-looks for the backend there and refuses to start if the file's SHA-256 is not the
-pinned one. [docs/backend.md](docs/backend.md) says how the pin was verified and
-how to move it.
+Download the archive for your OS from the [Releases page](https://github.com/Ezopek/proton-mail-mcp/releases) and verify it against `SHA256SUMS` and its build attestation. Then follow the steps in [docs/linux.md](docs/linux.md) or [docs/windows.md](docs/windows.md). To build from source, see [docs/development.md](docs/development.md#building-from-source).
 
 ## Sign in
 
