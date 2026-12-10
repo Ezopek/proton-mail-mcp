@@ -42,7 +42,7 @@ supported platform has passed live acceptance on the current minor release and
    script sets it with `-ldflags "-X …/internal/server.Version=0.2.0"`, and the
    source default is `0.0.0-dev`. The assets are
    `proton-mail-mcp_<version>_<os>_<arch>.<tar.gz|zip>` (zip for Windows, tar.gz
-   otherwise), each holding one directory of the same name with the binary,
+   otherwise; the macOS archives are unsigned and not notarised), each holding one directory of the same name with the binary,
    `backend/`, `LICENSE`, `README.md`, `THIRD_PARTY_NOTICES` and `docs/`, plus
    `SHA256SUMS` beside them. The workflow smoke-tests the Linux archive
    (`scripts/smoke-archive.sh <archive> <version>`, which fails unless
@@ -86,10 +86,10 @@ Notes are written by hand, in English, short, with no `#` headings:
 **Update:** <"Replace the folder" or the manual steps>
 
 **Verify a download**
-- `sha256sum --ignore-missing -c SHA256SUMS` (Windows: compare `Get-FileHash -Algorithm SHA256 <file>` with its line)
+- `sha256sum --ignore-missing -c SHA256SUMS` (macOS: `grep <file> SHA256SUMS | shasum -a 256 -c`; Windows: compare `Get-FileHash -Algorithm SHA256 <file>` with its line)
 - `gh attestation verify <archive> -R Ezopek/proton-mail-mcp`
 
-**Install:** [Linux](https://github.com/Ezopek/proton-mail-mcp/blob/vX.Y.Z/docs/linux.md) · [Windows](https://github.com/Ezopek/proton-mail-mcp/blob/vX.Y.Z/docs/windows.md)
+**Install:** [Linux](https://github.com/Ezopek/proton-mail-mcp/blob/vX.Y.Z/docs/linux.md) · [macOS, experimental](https://github.com/Ezopek/proton-mail-mcp/blob/vX.Y.Z/docs/macos.md) · [Windows](https://github.com/Ezopek/proton-mail-mcp/blob/vX.Y.Z/docs/windows.md)
 
 This is a community project, not affiliated with or endorsed by Proton AG. Proton is a trademark of Proton AG.
 ```
