@@ -10,7 +10,7 @@
 
 ## 2. Download and verify
 
-From the [Releases page](https://github.com/Ezopek/proton-mail-mcp/releases), download `proton-mail-mcp_<ver>_linux_amd64.tar.gz` and `SHA256SUMS` into a new, empty directory. Then, in that directory:
+In every command below, replace `<ver>` with the version you downloaded, without the leading `v` (for tag `v0.2.0`, `0.2.0`). From the [Releases page](https://github.com/Ezopek/proton-mail-mcp/releases), download `proton-mail-mcp_<ver>_linux_amd64.tar.gz` and `SHA256SUMS` into a new, empty directory. Then, in that directory:
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
