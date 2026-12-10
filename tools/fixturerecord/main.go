@@ -16,7 +16,7 @@
 // docs/recording.md says who runs it, with what, what it changes on the account and
 // how to hand the result over.
 //
-//	fixturerecord [--backend PATH] [--out DIR] PROFILE
+//	fixturerecord [--backend PATH] [--out DIR] [--state-dir DIR] PROFILE
 //	fixturerecord --stage2 [--label NAME] [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage3 [--backend PATH] [--out DIR] PROFILE
 //	fixturerecord --stage4 --parent ID [--plus-parent ID] [--backend PATH] [--out DIR] PROFILE
@@ -66,6 +66,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	fs := flag.NewFlagSet("fixturerecord", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	backend := fs.String("backend", "backend/proton", "the pinned proton executable (installed by tools/backendfetch)")
+	stateDir := fs.String("state-dir", "", "the state directory `proton-mail-mcp login` signed the profile in under (absolute; default as for the server)")
 	out := fs.String("out", "recorded", "the directory to write the fixture set into")
 	offline := fs.Bool("offline", false, "record what the backend says with no session, in an empty home and with no API")
 	list := fs.Bool("list-commands", false, "print the command words of the command map and exit")
@@ -138,7 +139,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, lock *bac
 	if (*stage4 || *stage6) != (*parent != "") {
 		return usageError(stderr, "--stage4 or --stage6 and --parent go together")
 	}
-	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Stage5: *stage5, Stage6: *stage6, Sieve: *sieve, Sender: *sender, Parent: *parent, PlusParent: *plusParent, Folder: *folder, Label: *label, Out: *out, Progress: stdout}
+	cfg := Config{Backend: *backend, Lock: lock, Profile: profile, Offline: *offline, Stage2: *stage2, Stage3: *stage3, Stage4: *stage4, Stage5: *stage5, Stage6: *stage6, Sieve: *sieve, Sender: *sender, Parent: *parent, PlusParent: *plusParent, Folder: *folder, Label: *label, Out: *out, StateDir: *stateDir, Progress: stdout}
 	if err := Run(ctx, cfg); err != nil {
 		_, _ = fmt.Fprintf(stderr, "fixturerecord: %v\n", err)
 		return 1
