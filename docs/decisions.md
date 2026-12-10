@@ -496,8 +496,9 @@ server never passes `--force`. There is no lock and no numbering in the server
   draft was made (the post is not repeated, F9). A run that exited 0 and printed
   nothing usable was a run that made the draft. None of these sends anything.
   *(v5.8.0)* `drafts send` first GETs the message and checks that it carries the Drafts
-  label; a message that is not a draft gives exit 3 (not found), so a wrong id cannot be
-  sent. The finding holds.
+  label; an id of a message that is not a draft gives exit 3 (not found). The check does
+  not tie the id to the draft the caller meant: the id of another draft still passes and
+  is sent. The finding holds.
 - **F13. What the three commands print, and that none asks.** In JSON each prints the
   object of F8: `drafts create` `{"action":"created","kind":"draft"}` with the id
   of the new draft, `reply --draft` `{"action":"saved","kind":"draft"}` with the id of
