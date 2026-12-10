@@ -56,7 +56,7 @@ respect.
   packages that decide what is asked of the backend and how a failure is
   reported: `internal/protoncmd` and `internal/protonerr`. Fallback if gremlins
   had failed: go-mutesting on a pinned commit. Gremlins did not fail, see below.
-- **Backend:** `roman-16/proton-cli` v5.6.0, pinned by `backend.lock.json` for
+- **Backend:** `roman-16/proton-cli` v5.8.0, pinned by `backend.lock.json` for
   `linux/amd64` (archive and executable SHA-256, taken from the release's
   `checksums.txt`). How the signature of `checksums.txt` was checked is in
   [backend.md](backend.md).
@@ -383,6 +383,8 @@ server never passes `--force`. There is no lock and no numbering in the server
   collision (`:128-178`), and the check happens before the write, so it is not
   atomic. With one attachment `--dry-run` still writes the file
   (`attachments.go:103-110`): the download is never run with `--dry-run`.
+  *(v5.8.0)* File names over 120 bytes are now truncated differently: the backend keeps the
+  extension and cuts on a character boundary. The finding holds.
 - **F3. Two JSON objects on stdout.** `messages get --dry-run` for a reply to an
   invitation prints a second object describing the change it did not make
   (`internal/cli/mail/answers.go:45-52`, `internal/ui/result.go:137-141`).
@@ -417,12 +419,17 @@ server never passes `--force`. There is no lock and no numbering in the server
   builders have none. A confirmation policy in the user's own configuration
   (`PROTON_CONFIRM`, the config file) can still make the backend ask (exit 1, "--yes
   to confirm") or refuse (exit 6); the server never works around it.
+  *(v5.8.0)* More distinct references than `--limit` (default 150) are refused before
+  anything runs, exit 1 ("N messages named, but --limit is 150"); v5.6.0 silently took the
+  first 150. The finding holds.
 - **F8. What a change prints.** In JSON every one of these commands prints one
   object, `{"action","count","dry_run","kind","ids","name"}`
   (`internal/ui/result.go:264-286`): `action` is `moved`, `labelled`,
   `unlabelled`, `marked_read`, `marked_unread`, `trashed` or `sent`. A change of
   several messages that reaches only some exits 0 with a lower `count` and only
   those in `ids`; the refused ones are named on stderr (`invoke.go:576-589`).
+  *(v5.8.0)* The object has a new key, `limited`, only when a filter selection fills
+  `--limit`; it cannot appear when the messages are selected by id. The finding holds.
 - **F9. Where a send can be submitted.** `Service.Send` makes a draft, then
   `SendDraft` posts `POST /mail/v4/messages/<id>` (`internal/service/mail/send.go:13-26`,
   `:68`). Everything before that post is a failure with nothing sent, and the
@@ -488,6 +495,9 @@ server never passes `--force`. There is no lock and no numbering in the server
   post and the upload, and when the connection fails after the post went out and the
   draft was made (the post is not repeated, F9). A run that exited 0 and printed
   nothing usable was a run that made the draft. None of these sends anything.
+  *(v5.8.0)* `drafts send` first GETs the message and checks that it carries the Drafts
+  label; a message that is not a draft gives exit 3 (not found), so a wrong id cannot be
+  sent. The finding holds.
 - **F13. What the three commands print, and that none asks.** In JSON each prints the
   object of F8: `drafts create` `{"action":"created","kind":"draft"}` with the id
   of the new draft, `reply --draft` `{"action":"saved","kind":"draft"}` with the id of
@@ -499,6 +509,8 @@ server never passes `--force`. There is no lock and no numbering in the server
   `Ordinary` (`internal/ui/result.go:56`), so with no such policy there is no question
   and the builders have no `--yes`. A policy that asks makes the backend exit 1
   (`--no-input`), one that refuses exit 6, both before anything is sent.
+  *(v5.8.0)* `drafts send` now refuses a message without the Drafts label with exit 3
+  (see F12); what it prints and that nothing asks are unchanged.
 - **F14. `--from` takes an address id, and a reply is only plain text with
   `--html=false`.** `--from` of every composing command is "Address to send from, by
   email or ID" (`internal/cli/mail/compose.go:63`). It reaches `resolveSender` as
@@ -523,7 +535,7 @@ server never passes `--force`. There is no lock and no numbering in the server
   address (a placeholder user-2) and its reply draft is to another (user-1), the
   `Reply-To` of the parent, set by a mail client because `proton-cli` cannot set a
   `Reply-To` on a message it sends (the recorded help of `mail messages send` and
-  `mail drafts create`, in `testdata/backend/v5.6.0/`, lists no such flag, and none of
+  `mail drafts create`, in `testdata/backend/v5.8.0/`, lists no such flag, and none of
   the help texts there mentions `Reply-To`; [recording.md](recording.md)). The same recording shows that the reply
   draft made with `--from=<address_id>` is from the address the parent arrived on.
   The recording also holds a message that arrived on a `+tag` form (its `to` is a
@@ -563,6 +575,9 @@ server never passes `--force`. There is no lock and no numbering in the server
   resolved before anything is changed (`drafts.go:111-120`). The removals
   (`DELETE /mail/v4/attachments/<id>`) run before the `PUT` (`drafts.go:125-131`), so a `PUT`
   that then fails leaves the attachments removed.
+  *(v5.8.0)* `drafts update` makes the same Drafts check as `drafts send` (F12): a message
+  that is not a draft gives exit 3. `--detach` now matches by exact id or id prefix first,
+  then by name without regard to case; several matches give exit 4. The finding holds.
   *`--no-signature` on `drafts update` does nothing in v5.6.0.* The flag is registered
   (`registerIdentity`, `compose.go:61-66`, called by `draftsUpdateCmd`), but `applyTo` never
   reads `noSignature` (`compose.go:157-197`), and a signature is added in one place only,
@@ -999,7 +1014,7 @@ run above reports as not covered (lines 275 and 279).
 
 ## Tests waiting for a test account
 
-The recording on the test account (`testdata/backend/v5.6.0/recorded/`, 11 runs, all
+The recording on the test account (`testdata/backend/v5.8.0/recorded/`, 11 runs, all
 exit 0) settled what it could. What is left:
 
 1. **Mostly done.** Every argument list of stage 1 was run on the real backend
@@ -1026,7 +1041,7 @@ exit 0) settled what it could. What is left:
 7. The checks of the switch-over from the previous way of reading mail, on the
    maintainer's own account, by the maintainer.
 
-Recorded on the test account (`testdata/backend/v5.6.0/recorded-stage2/`, 11 runs,
+Recorded on the test account (`testdata/backend/v5.8.0/recorded-stage2/`, 11 runs,
 all exit 0, leak lint clean, by `fixturerecord --stage2`). Checks 8 and 9 below are
 settled as far as the fixtures prove it; what they do not prove is in check 10.
 
@@ -1053,7 +1068,7 @@ settled as far as the fixtures prove it; what they do not prove is in check 10.
     body of the message that arrives (F6 is from the source; the recording does not
     keep what was delivered).
 
-Recorded on the test account (`testdata/backend/v5.6.0/recorded-stage3/`, ten runs,
+Recorded on the test account (`testdata/backend/v5.8.0/recorded-stage3/`, ten runs,
 nine entries, since the read of the first reply draft after it was sent has the
 argument list of the read before it; all exit 0, leak lint clean, the recorder's own
 check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`, see
@@ -1078,7 +1093,7 @@ check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`,
     which keep no attachment path). Not shown by the fixtures: that the text on stdin
     is the body of the draft that is made (as for check 10). Not covered: a draft with
     `--from`, with Cc or Bcc, or edited in an app before `drafts send`.
-14. **Settled** (`testdata/backend/v5.6.0/recorded-stage4/`, fifteen runs, all exit 0, leak
+14. **Settled** (`testdata/backend/v5.8.0/recorded-stage4/`, fifteen runs, all exit 0, leak
     lint clean, by `fixturerecord --stage4 --plus-parent`, see [recording.md](recording.md)): the
     argument lists of a reply draft with no sender, a reply draft with
     `--from=<address id>` (the `address_id` of the message, here `id-1`), both with

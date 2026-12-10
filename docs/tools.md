@@ -14,7 +14,7 @@ Reading:
 
 Changing, drafting and sending. A message or a draft is always named by its **full id**, exactly as
 `list_messages` or `get_message` returned it; a subject, a sender or a shortened
-id is refused before anything runs.
+id is refused before anything runs. Up to 150 ids are accepted per call; the backend refuses more than that as a whole, and nothing is changed.
 
 | tool | what it does |
 |---|---|

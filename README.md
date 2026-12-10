@@ -67,7 +67,7 @@ go run ./tools/backendfetch --target .
 ```
 
 The second command downloads the one `proton-cli` release this version of the
-server is pinned to (`backend.lock.json`: v5.6.0), checks it against the hashes
+server is pinned to (`backend.lock.json`: v5.8.0), checks it against the hashes
 in the lock and installs it as `backend/proton`, next to the server. The server
 looks for the backend there and refuses to start if the file's SHA-256 is not the
 pinned one. [docs/backend.md](docs/backend.md) says how the pin was verified and

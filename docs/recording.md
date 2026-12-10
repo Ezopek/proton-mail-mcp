@@ -5,6 +5,8 @@ executable for the tests. Its output holds no real address, name, subject, body,
 identifier or token; it is meant to be committed. It is run by the person who
 owns a **dedicated test account**, never on a personal account.
 
+The recordings under `testdata/backend/v5.8.0/recorded*` were made with v5.6.0 and carried over, because the mail JSON shapes did not change in v5.8.0.
+
 ## What you need
 
 - Linux, Go 1.27.3 and a checkout of this repository on the branch you were
@@ -113,7 +115,7 @@ kept.
 
 ## Every key of `messages get`
 
-The JSON of `messages get` is the `Full` message of the pinned v5.6.0
+The JSON of `messages get` is the `Full` message of the recorded v5.6.0
 (`internal/service/mail/mail.go`) and nothing else: the CLI prints that struct, with
 a `skipped` count added when rows could not be read. The sender and the
 recipients are not typed there: `from` is Proton's raw map and `to`, `cc` and `bcc`
@@ -159,7 +161,7 @@ If a later version of the backend prints another number, the recording stops at 
 
 1. Look at the output once (`cat recorded/fixtures/*` or an editor). If anything in it is real, delete the directory and tell the maintainer
    what the scrubber missed; do not edit it by hand.
-2. Copy `recorded/` to `testdata/backend/v5.6.0/recorded/` (use the tag of the
+2. Copy `recorded/` to `testdata/backend/v5.8.0/recorded/` (use the tag of the
    pinned version; `/recorded/` itself is in `.gitignore`, so a recording is never
    committed by accident), commit it on a branch named `<ISSUE-ID>-recorded-fixtures` and
    open a pull request, or give the maintainer the `recorded/fixtures` directory.
@@ -167,7 +169,7 @@ If a later version of the backend prints another number, the recording stops at 
    fixture set.
 
 The recording of the backend's answers with no session (and of the help texts) needs
-no account: `scripts/capture-help.sh backend/proton testdata/backend/v5.6.0`. It runs
+no account: `scripts/capture-help.sh backend/proton testdata/backend/v5.8.0`. It runs
 one argument list of every command of the map, the stage-2 ones and the eight filter
 commands included (with a file to attach and a body on stdin where one is read), and the
 backend answers each with exit 2.
@@ -277,7 +279,7 @@ they send through a draft, which is what stage 4 records. The recorder still mak
 them, and the tests of the other eight runs use this set.
 
 Hand it over as the default run is: copy `recorded-stage2/` to
-`testdata/backend/v5.6.0/recorded-stage2/`, commit it on a branch named
+`testdata/backend/v5.8.0/recorded-stage2/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage2-fixtures` and open a pull request.
 
 ## Stage 3: drafts and threaded replies
@@ -394,7 +396,7 @@ conversation, and the read of the reply to everyone, which stayed a draft in the
 same conversation (the check before the send was made in memory).
 
 Hand it over as the other runs are: copy `recorded-stage3/` to
-`testdata/backend/v5.6.0/recorded-stage3/`, commit it on a branch named
+`testdata/backend/v5.8.0/recorded-stage3/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage3-fixtures` and push the branch. Do not open a pull
 request: the next pull request takes the commit in.
 
@@ -553,7 +555,7 @@ form. That is what to check before you hand the fixtures over, and that every
 `reply --draft` entry has `--html=false`.
 
 Hand it over as the other runs are: copy `recorded-stage4/` to
-`testdata/backend/v5.6.0/recorded-stage4/`, commit it on a branch named
+`testdata/backend/v5.8.0/recorded-stage4/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage4-fixtures` and push the branch. Do not open a pull request:
 the next pull request takes the commit in.
 
@@ -678,7 +680,7 @@ is `1` when the filter is enabled. The folder and the label come back together u
 `labels` of the `rule`, the folder first.
 
 Hand it over as the other runs are: copy `recorded-stage5/` to
-`testdata/backend/v5.6.0/recorded-stage5/`, commit it on a branch named
+`testdata/backend/v5.8.0/recorded-stage5/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage5-fixtures` and push the branch. Do not open a pull request: the
 next pull request takes the commit in.
 
@@ -819,7 +821,7 @@ and the file name of an attachment under `--detach` is a placeholder (`name-N`),
 that the read of the draft with the attachment shows.
 
 Hand it over as the other runs are: copy `recorded-stage6/` to
-`testdata/backend/v5.6.0/recorded-stage6/`, commit it on a branch named
+`testdata/backend/v5.8.0/recorded-stage6/`, commit it on a branch named
 `<ISSUE-ID>-recorded-stage6-fixtures` and push the branch. Do not open a pull request: the
 next pull request takes the commit in.
 
@@ -988,6 +990,6 @@ window when the message has one, and none when it has not. The refused script is
 status 1 and its error line.
 
 Hand it over as the other runs are: copy `recorded-sieve/` to
-`testdata/backend/v5.6.0/recorded-sieve/`, commit it on a branch named
+`testdata/backend/v5.8.0/recorded-sieve/`, commit it on a branch named
 `<ISSUE-ID>-recorded-sieve-fixtures` and push the branch. Do not open a pull request: the next
 pull request takes the commit in.
