@@ -1,0 +1,25 @@
+Change what a filter is called, matches, or does.
+
+--if and the actions beside it replace the whole rule rather than adding to
+it. The filter keeps its place in the order, and stays enabled or disabled
+as it was.
+
+Usage:
+  proton mail settings filters update REF [flags]
+
+Examples:
+  proton mail settings filters update Receipts --sieve ./receipts.sieve
+
+Flags:
+  -h, --help                help for update
+      --if stringArray      A condition matching mail must meet, as FIELD [not] COMPARATOR VALUE (repeatable)
+      --into string         Move matching mail into this folder (archive, inbox, spam, trash, or one of yours)
+      --label stringArray   Apply this label to matching mail (repeatable)
+      --mark-read           Mark matching mail as read
+      --match string        Whether every condition must hold, or any one of them: all, any (default "all")
+      --name string         New name
+      --sieve string        New Sieve script (- reads stdin)
+      --star                Star matching mail
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#filters-update

@@ -1,0 +1,31 @@
+Show one message, decrypted.
+
+A message Proton flagged carries a Flagged line reading phishing or
+suspicious; `mark legitimate` overrules it. DMARC: failed means the
+sender's domain did not vouch for the message, so the address it claims
+to come from may not be the address it came from.
+
+While `mail settings set image-proxy` is on, links come without their
+tracking and a Links line counts the ones that had some. `--render raw`
+prints the body as it was sent.
+
+Reading somebody's answer to an invitation you sent records it on your event.
+
+Usage:
+  proton mail messages get REF [flags]
+
+Examples:
+  proton mail messages get 'Invoice #2291'
+  proton mail messages get 5bH2mQxK --render html
+  proton mail messages get 5bH2mQxK --render raw
+  proton mail messages get 5bH2mQxK --body-only --strip-quotes
+
+Flags:
+      --body-only        Emit only the body, with no headers or attachment list
+  -h, --help             help for get
+      --include-inline   List inline attachments too, such as signature graphics
+      --render string    Which representation of the body to print: text, html, raw (default "text")
+      --strip-quotes     Drop quoted reply blocks from the body
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/messages/#get

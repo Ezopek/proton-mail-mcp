@@ -1,0 +1,34 @@
+Create a filter.
+
+Describe it with --if and the actions below, and Proton writes the Sieve.
+A condition reads FIELD [not] COMPARATOR VALUE:
+
+  field       subject, sender, recipient, attachments
+  comparator  contains, is, starts, ends, matches
+
+`is` wants the whole value; `matches` takes * and ? as wildcards. An
+attachments condition takes no value - it asks whether there is one.
+
+--sieve takes a script you wrote yourself instead.
+
+Usage:
+  proton mail settings filters create [flags]
+
+Examples:
+  proton mail settings filters create --name Receipts --if "sender contains billing@" --label Receipts
+  proton mail settings filters create --name Big --sieve ./big.sieve
+
+Flags:
+      --disabled            Create it without turning it on
+  -h, --help                help for create
+      --if stringArray      A condition matching mail must meet, as FIELD [not] COMPARATOR VALUE (repeatable)
+      --into string         Move matching mail into this folder (archive, inbox, spam, trash, or one of yours)
+      --label stringArray   Apply this label to matching mail (repeatable)
+      --mark-read           Mark matching mail as read
+      --match string        Whether every condition must hold, or any one of them: all, any (default "all")
+      --name string         Name for the new filter
+      --sieve string        Sieve script (- reads stdin)
+      --star                Star matching mail
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#filters-create
