@@ -31,6 +31,7 @@ const (
 
 var (
 	linuxBinary   = []byte("synthetic linux backend executable\n")
+	darwinBinary  = []byte("synthetic darwin backend executable\n")
 	windowsBinary = []byte("synthetic windows backend executable\r\n")
 	launcherBytes = []byte("synthetic windows launcher, never the backend\r\n")
 )
@@ -137,6 +138,14 @@ func linuxEntries() []entry {
 	}
 }
 
+func darwinEntries() []entry {
+	return []entry{
+		{name: "LICENSE", data: []byte("MIT\n")},
+		{name: "completions/proton.bash", data: []byte("# completion\n")},
+		{name: "proton", data: darwinBinary},
+	}
+}
+
 func windowsEntries() []entry {
 	return []entry{
 		{name: "LICENSE", data: []byte("MIT\n")},
@@ -235,8 +244,10 @@ func lockFor(platform, asset, member string, archive, binary []byte) *backendloc
 }
 
 const (
-	linuxAsset   = "proton-cli_" + testVersion + "_linux_amd64.tar.gz"
-	windowsAsset = "proton-cli_" + testVersion + "_windows_amd64.zip"
+	linuxAsset       = "proton-cli_" + testVersion + "_linux_amd64.tar.gz"
+	darwinArm64Asset = "proton-cli_" + testVersion + "_darwin_arm64.tar.gz"
+	darwinAmd64Asset = "proton-cli_" + testVersion + "_darwin_amd64.tar.gz"
+	windowsAsset     = "proton-cli_" + testVersion + "_windows_amd64.zip"
 )
 
 // scenario is a complete fake release for one platform plus a target.
@@ -253,6 +264,15 @@ type scenario struct {
 func newLinux(t *testing.T) *scenario {
 	archive := tarGz(t, linuxEntries())
 	return newScenario(t, "linux/amd64", linuxAsset, "proton", archive, linuxBinary)
+}
+
+func newDarwin(t *testing.T, arch string) *scenario {
+	asset := darwinArm64Asset
+	if arch == "amd64" {
+		asset = darwinAmd64Asset
+	}
+	archive := tarGz(t, darwinEntries())
+	return newScenario(t, "darwin/"+arch, asset, "proton", archive, darwinBinary)
 }
 
 func newWindows(t *testing.T) *scenario {

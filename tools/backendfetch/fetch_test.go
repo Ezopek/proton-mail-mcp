@@ -74,6 +74,29 @@ func TestLinuxArchiveInstallsTheMemberOnly(t *testing.T) {
 	}
 }
 
+func TestDarwinArchivesInstallTheMemberOnly(t *testing.T) {
+	for _, arch := range []string{"arm64", "amd64"} {
+		t.Run(arch, func(t *testing.T) {
+			s := newDarwin(t, arch)
+			r := fetchOK(t, s)
+			got, err := os.ReadFile(s.dest())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, darwinBinary) || r.BinarySHA256 != sum(darwinBinary) || r.Asset != s.asset {
+				t.Fatalf("installed bytes or report differ: %+v", r)
+			}
+			entries, _ := os.ReadDir(filepath.Dir(s.dest()))
+			if len(entries) != 1 || entries[0].Name() != "proton" {
+				t.Fatalf("only the member may be written, got %v", entries)
+			}
+			if want := []string{releasePath + s.asset, releasePath + "checksums.txt"}; strings.Join(s.rel.paths(), ",") != strings.Join(want, ",") {
+				t.Fatalf("requests %v, want %v", s.rel.paths(), want)
+			}
+		})
+	}
+}
+
 func TestRealWindowsLayoutInstallsProtonExeAndNeverTouchesTheLauncher(t *testing.T) {
 	s := newWindows(t)
 	// The launcher entry has a CRC that cannot match: reading it would fail.
@@ -121,7 +144,7 @@ func TestSelectsTheRequestedPlatformFromTheLock(t *testing.T) {
 
 func TestUnknownPlatformFailsBeforeAnyRequest(t *testing.T) {
 	s := newLinux(t)
-	s.platform = "darwin/arm64"
+	s.platform = "darwin/386"
 	wantCheck(t, s, CheckPlatform, "<absent>")
 	if n := len(s.rel.paths()); n != 0 {
 		t.Fatalf("no request expected, got %d", n)

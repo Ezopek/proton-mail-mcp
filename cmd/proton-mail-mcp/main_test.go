@@ -36,18 +36,18 @@ func TestBackendNameIsTheLockMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for goos, key := range map[string]string{"linux": "linux/amd64", "windows": "windows/amd64"} {
+	for goos, key := range map[string]string{"linux": "linux/amd64", "windows": "windows/amd64", "darwin": "darwin/arm64"} {
 		if got, want := backendName(goos), lock.Platforms[key].Member; got != want {
 			t.Errorf("backendName(%q) = %q, lock member for %s is %q", goos, got, key, want)
 		}
 	}
 }
 
-// The server looks for backend/proton.exe next to its own executable on
-// Windows, and nowhere else.
+// The server looks for backend/proton.exe (backend/proton elsewhere) next to
+// its own executable, and nowhere else.
 func TestBackendPathIsNextToTheExecutable(t *testing.T) {
 	dir := t.TempDir()
-	for goos, name := range map[string]string{"windows": "proton.exe", "linux": "proton"} {
+	for goos, name := range map[string]string{"windows": "proton.exe", "linux": "proton", "darwin": "proton"} {
 		want := filepath.Join(dir, "backend", name)
 		if got := backendPath(filepath.Join(dir, "proton-mail-mcp"), goos); got != want {
 			t.Errorf("backendPath(%s) = %q, want %q", goos, got, want)

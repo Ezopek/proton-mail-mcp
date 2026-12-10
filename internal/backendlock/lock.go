@@ -36,6 +36,8 @@ type Platform struct {
 // extension and the executable member the release carries for each.
 var supported = map[string]struct{ ext, member string }{
 	"linux/amd64":   {"tar.gz", "proton"},
+	"darwin/arm64":  {"tar.gz", "proton"},
+	"darwin/amd64":  {"tar.gz", "proton"},
 	"windows/amd64": {"zip", "proton.exe"},
 }
 
