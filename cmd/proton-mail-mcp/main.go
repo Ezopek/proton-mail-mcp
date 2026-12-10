@@ -137,7 +137,7 @@ func signInOut(which string, args []string, exe string, stdin io.Reader, stdout,
 	}
 	// No context: a Ctrl-C in the terminal reaches the backend itself, and this
 	// program waits for it to end.
-	cmd := exec.Command(exe, argv...) // #nosec G204 -- the backend executable verified against the lock; fixed arguments and no shell
+	cmd := exec.Command(exe, argv...) // #nosec G204 G702 -- the backend executable verified against the lock; fixed arguments and no shell
 	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = env, stdin, stdout, stderr
 	err = cmd.Run()
 	var ee *exec.ExitError
