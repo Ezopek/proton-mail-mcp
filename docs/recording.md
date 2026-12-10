@@ -14,7 +14,7 @@ The recordings under `testdata/backend/v5.8.0/recorded*` were made with v5.6.0 a
 - The pinned backend, fetched and checked: `go run ./tools/backendfetch --target .`
   (installs `backend/proton`).
 - A profile of the test account that is already signed in:
-  `backend/proton account login --profile NAME` (you type the password; the tool
+  `proton-mail-mcp login --profile NAME` (pass the same `--state-dir` to `fixturerecord` when you gave one) (you type the password; the tool
   never asks for it, reads it or stores it).
 - A mailbox whose **five newest inbox messages** (the ones the list returns) include
   an HTML message among the **first three** and a message with a non-inline

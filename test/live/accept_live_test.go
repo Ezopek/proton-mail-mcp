@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Ezopek/proton-mail-mcp/internal/backendenv"
 )
 
 const (
@@ -42,8 +44,9 @@ type account struct {
 // harness holds what the run created, so that the cleanup can remove it.
 type harness struct {
 	t       *testing.T
-	backend string // the backend executable, for the cleanup, which does not go through the server
-	token   string // in the subject of everything the run makes
+	backend string   // the backend executable, for the cleanup, which does not go through the server
+	env     []string // its environment: the same private one the server gives it
+	token   string   // in the subject of everything the run makes
 	accts   []*account
 	drafts  map[*account][]string // drafts made and not yet known to be sent
 }
@@ -51,7 +54,7 @@ type harness struct {
 func TestAcceptance(t *testing.T) {
 	profA, profB := os.Getenv(envA), os.Getenv(envB)
 	if profA == "" || profB == "" || profA == profB {
-		t.Fatalf("set %s and %s to the profiles of two different, already signed-in test accounts; nothing was run", envA, envB)
+		t.Fatalf("set %s and %s to the profiles of two different, already signed-in test accounts (sign in with proton-mail-mcp login --profile NAME); nothing was run", envA, envB)
 	}
 	h := &harness{t: t, token: fmt.Sprintf("pmm-accept-%d", time.Now().Unix()), drafts: map[*account][]string{}}
 	a, b := &account{name: "A", profile: profA}, &account{name: "B", profile: profB}
@@ -77,6 +80,11 @@ func TestAcceptance(t *testing.T) {
 		}
 	})
 	server := h.build(binDir)
+	state, err := backendenv.StateDir(runtime.GOOS, os.Getenv, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.env = backendenv.Env(runtime.GOOS, os.Environ(), backendenv.Home(runtime.GOOS, state))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
@@ -363,8 +371,9 @@ func (h *harness) backendRead(ac *account, args ...string) (map[string]any, erro
 
 func (h *harness) backendRun(ac *account, args ...string) ([]byte, error) {
 	argv := append([]string{"--profile=" + ac.profile, "--output=json", "--quiet=true", "--no-input=true", "--no-log=true", "--yes=true"}, args...)
-	out, err := exec.Command(h.backend, argv...).Output() // #nosec G204 -- the pinned backend and arguments written in this file
-	return out, err
+	cmd := exec.Command(h.backend, argv...) // #nosec G204 -- the pinned backend and arguments written in this file
+	cmd.Env = h.env
+	return cmd.Output()
 }
 
 // ids joins the ids under key into one comparable string.

@@ -12,10 +12,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/Ezopek/proton-mail-mcp/internal/backendenv"
 	"github.com/Ezopek/proton-mail-mcp/internal/backendlock"
 	"github.com/Ezopek/proton-mail-mcp/internal/fixtures"
 	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
@@ -98,6 +100,11 @@ type Config struct {
 	// empty home directory and the API pointed at a port nothing listens on, and
 	// it accepts a failing exit status.
 	Offline bool
+	// StateDir is the state directory of a recording on a signed-in profile, as
+	// for the server (see internal/backendenv): the backend runs in its private
+	// home inside it, where `proton-mail-mcp login` signed it in. Empty means
+	// the default one. An offline recording ignores it.
+	StateDir string
 	// Out is the directory the fixture set is written into, as Out/fixtures.
 	Out string
 	// TempDir is where attachments are downloaded to and from where the empty
@@ -113,7 +120,8 @@ type recorder struct {
 	b      protoncmd.Builder
 	sender protoncmd.Builder // the other test account of a sieve run; never used by another run
 	rec    *fixtures.Recorder
-	home   string // the empty home of an offline recording
+	home   string   // the empty home of an offline recording
+	env    []string // the environment of a recording on a signed-in profile
 	runs   int
 }
 
@@ -182,6 +190,13 @@ func Run(ctx context.Context, cfg Config) error {
 		}
 		defer func() { _ = os.RemoveAll(home) }() // ours, and the recording is already decided
 		r.home = home
+	}
+	if !cfg.Offline {
+		state, err := backendenv.StateDir(runtime.GOOS, os.Getenv, cfg.StateDir)
+		if err != nil {
+			return err
+		}
+		r.env = backendenv.Env(runtime.GOOS, os.Environ(), backendenv.Home(runtime.GOOS, state))
 	}
 	var err error
 	switch {
@@ -454,7 +469,7 @@ func (r *recorder) start(ctx context.Context, argv []string, stdin string) (stdo
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.cfg.Backend, argv...) // #nosec G204 -- recorder tool run by hand: it runs the backend executable named in its own flags, with no shell
-	cmd.Env = r.env()
+	cmd.Env = r.environment()
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -484,9 +499,9 @@ func commandWords(argv []string) []string {
 // env is the environment of the backend. A recording of a signed-in profile
 // runs in the person's own environment, so the profile is found; an offline
 // recording runs in an empty one, with the API at a port nothing listens on.
-func (r *recorder) env() []string {
+func (r *recorder) environment() []string {
 	if !r.cfg.Offline {
-		return os.Environ()
+		return r.env
 	}
 	return []string{
 		"PATH=/usr/bin:/bin",

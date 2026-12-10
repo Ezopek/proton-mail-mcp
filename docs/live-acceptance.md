@@ -10,7 +10,7 @@ The commands for Windows are in [development.md](development.md#live-acceptance)
 - Go (the version in `go.mod`) and a checkout of this repository.
 - The pinned backend in `backend/` (`go run -mod=readonly ./tools/backendfetch --target .`).
 - Two test accounts, **test account A** and **test account B**, each with a profile you
-  signed in to yourself (`backend/proton account login --profile NAME`). The run never asks
+  signed in to yourself (`proton-mail-mcp login --profile NAME`, with the program this repository builds; the run uses the state directory that command used). The run never asks
   for or stores a password.
 - On test account B, at least one folder and one label of its own (the run cannot make them).
   `PMM_ACCEPT_FOLDER` and `PMM_ACCEPT_LABEL` name others than the first of each.
