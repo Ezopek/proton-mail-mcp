@@ -24,8 +24,9 @@ import (
 	"github.com/Ezopek/proton-mail-mcp/internal/protonerr"
 )
 
-// Version is the version the server reports to the client.
-const Version = "0.1.0"
+// Version is the version the server reports to the client. The release build
+// sets it from the tag with -ldflags "-X <this package>.Version=X.Y.Z".
+var Version = "0.0.0-dev"
 
 // Config says what the server runs and where it writes.
 type Config struct {

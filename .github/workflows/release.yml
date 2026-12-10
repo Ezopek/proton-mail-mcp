@@ -55,7 +55,7 @@ jobs:
       - name: Smoke test the Linux archive
         shell: bash
         run: |
-          scripts/smoke-archive.sh dist/*_linux_amd64.tar.gz
+          scripts/smoke-archive.sh dist/*_linux_amd64.tar.gz "${GITHUB_REF_NAME#v}"
           (cd dist && sha256sum -c SHA256SUMS)
 
       - name: Attest the build provenance of the archives
@@ -70,5 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --notes "TODO: write the release notes from the template in docs/releasing.md, then delete this line." \
             dist/*.tar.gz dist/*.zip dist/SHA256SUMS
