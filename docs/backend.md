@@ -5,8 +5,8 @@ MIT) as its backend. `backend.lock.json` pins one release. `tools/backendfetch`
 downloads it and refuses anything whose SHA-256 differs from the lock.
 It pins `linux/amd64` (a `.tar.gz`, member `proton`) and `windows/amd64` (a `.zip`, member `proton.exe`; the server looks for `backend\proton.exe` there).
 
-Current pin: **v5.6.0** (published 2026-11-23, tag `v5.6.0` on commit
-`d1de5377e973a2d686c638bfba3693a2b13029f5`).
+Current pin: **v5.8.0** (published 2026-12-05, tag `v5.8.0` on commit
+`a78b101e8f5993bfc9947c7ecf1e39a7ce96eece`).
 
 ## Fetching it
 
@@ -14,7 +14,7 @@ Current pin: **v5.6.0** (published 2026-11-23, tag `v5.6.0` on commit
 go run ./tools/backendfetch --target .     # installs ./backend/proton
 ```
 
-The tool downloads `proton-cli_5.6.0_linux_amd64.tar.gz`, checks the archive
+The tool downloads `proton-cli_5.8.0_linux_amd64.tar.gz`, checks the archive
 against the lock and against the release's own `checksums.txt`, extracts the one
 member the lock names (`proton`), checks that against the lock too, and only then
 installs it. It never runs the file and never reads `PATH`. The tests cover a
@@ -23,39 +23,45 @@ mismatch of the archive, of `checksums.txt` and of the member
 ./internal/backendlock ./tools/backendfetch` repeats the check against the public
 release.
 
-## How the pin was verified (v5.6.0)
+## How the pin was verified (v5.8.0)
 
-Done by hand on 2026-11-25, in empty directories, with a temporary GnuPG home:
+Done by hand on 2026-12-10, in empty directories, with a temporary GnuPG home:
 
-1. The release exists, is not a draft or a pre-release, and carries
-   `checksums.txt` and `checksums.txt.sig`.
+1. The release exists, is not a draft or a pre-release (published 2026-12-05), and
+   carries `checksums.txt` and `checksums.txt.sig`. The tag `v5.8.0` is annotated
+   and unsigned, as `v5.6.0` was, and points at commit
+   `a78b101e8f5993bfc9947c7ecf1e39a7ce96eece`; trust rests on the signature of
+   `checksums.txt`.
 2. `checksums.txt.sig` is a detached OpenPGP signature over `checksums.txt`.
    `gpg --verify checksums.txt.sig checksums.txt` reports a good signature by the
    RSA-4096 key with fingerprint
    `90AD 153D B419 0D93 5361 6387 8B01 EDD0 48C0 91D0`.
-3. That key came from two upstream places that are byte-identical (SHA-256
-   `a35c24cd39f3729e311ea7fb9c30f4906f372ce4ebeb90c365738082a3546b17`): the file
-   `internal/selfmanage/release-key.asc` at the `v5.6.0` tag, and the `gpg.key`
-   published on the project's site (the key it signs its package repository
-   with). No other party certifies the key, so the signature proves the files
-   came from whoever holds that key, not who that is.
+3. The key did not change: `internal/selfmanage/release-key.asc` at the `v5.8.0` tag
+   has the same SHA-256 as at `v5.6.0`
+   (`a35c24cd39f3729e311ea7fb9c30f4906f372ce4ebeb90c365738082a3546b17`). As before,
+   no other party certifies the key, so the signature proves the files came from
+   whoever holds that key, not who that is.
 4. `sha256sum --check --ignore-missing checksums.txt` accepts the archive
-   (`023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8`) and the
+   (`745a57279fffdbad49e59db6c9d9b6860036161ed8e1094a835c5b1074df0e86`) and the
    raw `proton-cli_linux_amd64` binary
-   (`81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4`). The
+   (`ed5ae98824e0b7036d802959b4bbd2d54b98bab078054b77f6804c52e4e821ec`). The
    `proton` inside the archive hashes to the same value, which is the lock's
    `binary_sha256`.
-5. The same signed `checksums.txt` accepts `proton-cli_5.6.0_windows_amd64.zip`
-   (`a8f3b3393597cf46bd9bb585b579713219a53e28f8ec01360b3446e50d6fed99`) and the
+5. The same signed `checksums.txt` accepts `proton-cli_5.8.0_windows_amd64.zip`
+   (`bf88476a7fef7de6794cb20b86623450958c2ff249a37a0830a3042e78e1fe20`) and the
    raw `proton-cli_windows_amd64.exe`
-   (`4673fc1d102b32e980570ed0840d8e5fd55c82a5fd7698562201c40fc96c4914`); the
-   `proton.exe` inside the zip hashes to the same value (checked on 2026-12-06).
-   The zip also holds a `proton-cli.exe` launcher, which the lock never names.
-6. `proton version` reports `Version: 5.6.0` and `Revision: d1de5377e973`.
+   (`40428aefa2abe2a6a3afffeb35b54bb27884ac0c0360bf21a8e61e6107ff4ce6`); the
+   `proton.exe` inside the zip hashes to the same value. The zip also holds a
+   `proton-cli.exe` launcher, which the lock never names.
+6. `proton version` reports `Version: 5.8.0` and `Revision: a78b101e8f59`; the help
+   recorded from it differs from v5.6.0 only in `version.txt`.
+
+The pin was moved from v5.6.0 (commit `d1de5377e973`, verified on 2026-11-25 with
+the same key and the same checks).
 
 ## Recorded texts of the pinned version
 
-`scripts/capture-help.sh PATH/TO/proton testdata/backend/v5.6.0` records, with no
+`scripts/capture-help.sh PATH/TO/proton testdata/backend/v5.8.0` records, with no
 account, from the real binary, in an empty home, with `PROTON_API_URL` pointing
 at a port nothing listens on and inside a network namespace (`unshare -rn`):
 
@@ -108,6 +114,10 @@ When the issue opens, the pin is moved only by the operator:
 2. Update `backend.lock.json` (archive and executable hashes, tag, version).
 3. Run `go run ./tools/backendfetch --target .`, then
    `scripts/capture-help.sh backend/proton testdata/backend/<tag>`, and review the
-   diff of the recorded help.
+   diff of the recorded help. The `internal/server` tests read
+   `testdata/backend/<tag>/recorded*`: move those directories with `git mv` to the new
+   tag's directory (or re-record them), and leave nothing behind for the old tag. Some
+   tests hard-code the version and must follow the lock: `internal/backendlock`,
+   `tools/backendwatch` and the fake backend (`internal/fakebackend`).
 4. Run the tests, including the opt-in release check, and review the findings
    F1 to F15 in [decisions.md](decisions.md) against the new source.
