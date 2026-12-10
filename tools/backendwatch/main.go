@@ -10,10 +10,16 @@
 //	close   the issue is open and both checks are clean
 //	none    nothing to do
 //
+// When the issue is open, --current-body-file holds its present body and
+// --comment-file receives a short comment, but only when the new result (the
+// latest release or the vulnerability list) differs from what that body
+// records. A body that records no result counts as different.
+//
 // Anything it cannot read is an error with exit code 1 and no action.
 //
 //	backendwatch --latest-tag TAG --latest-url URL --govulncheck FILE
 //	             --issue-open=BOOL --body-file FILE [--pinned-tag TAG] [--run-url URL]
+//	             [--current-body-file FILE --comment-file FILE]
 package main
 
 import (
@@ -24,6 +30,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -89,6 +96,53 @@ func Body(in Input) string {
 	return b.String()
 }
 
+var (
+	latestLine = regexp.MustCompile("(?m)^- \\*\\*Latest release:\\*\\* `([^`]+)`")
+	vulnLine   = regexp.MustCompile("(?m)^  - `([^`]+)` \\(https://pkg.go.dev/vuln/")
+)
+
+// Recorded reads the latest release and the vulnerability IDs out of an issue
+// body written by Body. ok is false when the body records no latest release.
+func Recorded(body string) (latest string, findings []string, ok bool) {
+	m := latestLine.FindStringSubmatch(body)
+	if m == nil {
+		return "", nil, false
+	}
+	for _, v := range vulnLine.FindAllStringSubmatch(body, -1) {
+		findings = append(findings, v[1])
+	}
+	slices.Sort(findings)
+	return m[1], slices.Compact(findings), true
+}
+
+// Comment returns the short comment announcing a new result, or "" when the
+// result in in is the one the open issue's current body records.
+func Comment(in Input, currentBody string) string {
+	oldLatest, oldFindings, ok := Recorded(currentBody)
+	if ok && oldLatest == in.LatestTag && slices.Equal(oldFindings, in.Findings) {
+		return ""
+	}
+	var parts []string
+	switch {
+	case !ok:
+		parts = append(parts, fmt.Sprintf("the earlier result could not be read from the issue; latest release `%s`", in.LatestTag))
+	case oldLatest != in.LatestTag:
+		parts = append(parts, fmt.Sprintf("latest release `%s` (was `%s`)", in.LatestTag, oldLatest))
+	}
+	if !ok || !slices.Equal(oldFindings, in.Findings) {
+		if len(in.Findings) == 0 {
+			parts = append(parts, "no known vulnerabilities")
+		} else {
+			parts = append(parts, fmt.Sprintf("known vulnerabilities `%s`", strings.Join(in.Findings, "`, `")))
+		}
+	}
+	text := "New result of the weekly check: " + strings.Join(parts, "; ") + ". The issue body is updated."
+	if in.RunURL != "" {
+		text += " Run: " + in.RunURL
+	}
+	return text + "\n"
+}
+
 // Findings reads the JSON stream of `govulncheck -format json` and returns the
 // IDs of the vulnerabilities it reports as findings, sorted and unique. It
 // fails on a stream that is not complete govulncheck output, so that a scan
@@ -149,6 +203,8 @@ func run(args []string, stdout, stderr io.Writer, lock *backendlock.Lock) int {
 	open := fs.Bool("issue-open", false, "whether the issue is open now")
 	bodyFile := fs.String("body-file", "", "where to write the issue body (create and update)")
 	runURL := fs.String("run-url", "", "URL of the run, for the text")
+	curBody := fs.String("current-body-file", "", "file with the body of the open issue (needed with --comment-file)")
+	commentFile := fs.String("comment-file", "", "where to write the comment on a new result (update only)")
 	if err := fs.Parse(args); err != nil {
 		return fail(stderr, 2, err.Error())
 	}
@@ -167,6 +223,17 @@ func run(args []string, stdout, stderr io.Writer, lock *backendlock.Lock) int {
 		PinnedTag: *pinned, LatestTag: *latest, LatestURL: *latestURL, Findings: findings,
 		IssueOpen: *open, RunURL: *runURL, PinnedRepo: lock.Repo,
 	})
+	if action == ActionUpdate && *commentFile != "" {
+		cur, err := os.ReadFile(*curBody)
+		if err != nil {
+			return fail(stderr, 1, err.Error())
+		}
+		if c := Comment(Input{LatestTag: *latest, Findings: findings, RunURL: *runURL}, string(cur)); c != "" {
+			if err := os.WriteFile(*commentFile, []byte(c), 0o600); err != nil {
+				return fail(stderr, 1, err.Error())
+			}
+		}
+	}
 	if body != "" {
 		if err := os.WriteFile(*bodyFile, []byte(body), 0o600); err != nil {
 			return fail(stderr, 1, err.Error())

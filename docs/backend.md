@@ -81,7 +81,10 @@ non-pre-release upstream release and compares its tag with the `tag` in
 
 The result is one GitHub issue titled "Pinned backend: newer release or known
 vulnerability". A difference of tags or a govulncheck finding creates it, or
-updates its body when it is open; a clean run closes an open one with a comment
+updates its body when it is open, and when the result is new (a different
+latest release or vulnerability list than the open issue records) it also
+posts one short comment with the run link, because an edit notifies nobody; an
+unchanged result adds no comment. A clean run closes an open one with a comment
 linking the run. If the fetch, a hash check, the release lookup or govulncheck
 itself fails, the run fails and the issue is left alone.
 
