@@ -1,0 +1,21 @@
+Send a draft as it stands.
+
+No signature is appended: the draft already holds whatever signature it was
+created with.
+
+Usage:
+  proton mail drafts send REF [flags]
+
+Examples:
+  proton mail drafts send 5bH2mQxK
+  proton mail drafts send 5bH2mQxK --send-at 2026-04-16T09:00
+
+Flags:
+      --eo-password-file string   Read the password for recipients outside Proton from a file, or - for stdin
+      --eo-password-hint string   Hint shown to password-protected recipients
+      --expires string            Self-destruct after DURATION (e.g. 7d, 24h), or never
+  -h, --help                      help for send
+      --send-at string            Schedule delivery (RFC 3339, or YYYY-MM-DDTHH:MM in the zone you are working in)
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/drafts/#send

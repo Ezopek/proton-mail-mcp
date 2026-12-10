@@ -1,0 +1,10 @@
+Disable filters
+
+Usage:
+  proton mail settings filters disable REF... [flags]
+
+Examples:
+  proton mail settings filters disable Receipts
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#filters-disable

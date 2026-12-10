@@ -1,0 +1,15 @@
+List the addresses on the account
+
+Usage:
+  proton mail settings addresses list [flags]
+
+Examples:
+  proton mail settings addresses list
+
+Flags:
+  -h, --help        help for list
+      --limit int   How many addresses per page; 0 for all of them
+      --page int    Which page of results, counting from zero
+
+Global flags:    proton --help
+Full reference:  https://proton-cli.lerchster.dev/mail/settings/#addresses-list
