@@ -63,6 +63,18 @@ func TestCLIPlatformFlagSelectsWindows(t *testing.T) {
 	}
 }
 
+func TestCLIPlatformFlagSelectsDarwin(t *testing.T) {
+	for _, arch := range []string{"arm64", "amd64"} {
+		s := newDarwin(t, arch)
+		if code, _, errOut := runCLI(t, s, "--target", s.target, "--platform", "darwin/"+arch); code != 0 {
+			t.Fatalf("%s: exit %d stderr %q", arch, code, errOut)
+		}
+		if _, err := os.Stat(filepath.Join(s.target, "backend", "proton")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestCLIFailureExitsOneNamingTheCheck(t *testing.T) {
 	s := newLinux(t)
 	b := append([]byte(nil), s.archive...)
@@ -104,7 +116,7 @@ func TestCLIUsageErrorsExitTwoWithoutAnyRequest(t *testing.T) {
 
 func TestCLIUnsupportedPlatformIsAFailureNotUsage(t *testing.T) {
 	s := newLinux(t)
-	code, _, errOut := runCLI(t, s, "--target", s.target, "--platform", "darwin/arm64")
+	code, _, errOut := runCLI(t, s, "--target", s.target, "--platform", "darwin/386")
 	if code != 1 || !strings.Contains(errOut, CheckPlatform) {
 		t.Fatalf("exit %d stderr %q", code, errOut)
 	}

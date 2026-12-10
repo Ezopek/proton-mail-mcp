@@ -3,7 +3,7 @@
 The server drives the `proton` command line (`roman-16/proton-cli`,
 MIT) as its backend. `backend.lock.json` pins one release. `tools/backendfetch`
 downloads it and refuses anything whose SHA-256 differs from the lock.
-It pins `linux/amd64` (a `.tar.gz`, member `proton`) and `windows/amd64` (a `.zip`, member `proton.exe`; the server looks for `backend\proton.exe` there).
+It pins `linux/amd64`, `darwin/arm64` and `darwin/amd64` (each a `.tar.gz`, member `proton`) and `windows/amd64` (a `.zip`, member `proton.exe`; the server looks for `backend\proton.exe` there). The macOS entries are experimental.
 
 Current pin: **v5.8.0** (published 2026-12-05, tag `v5.8.0` on commit
 `a78b101e8f5993bfc9947c7ecf1e39a7ce96eece`).
@@ -53,7 +53,14 @@ Done by hand on 2026-12-10, in empty directories, with a temporary GnuPG home:
    (`40428aefa2abe2a6a3afffeb35b54bb27884ac0c0360bf21a8e61e6107ff4ce6`); the
    `proton.exe` inside the zip hashes to the same value. The zip also holds a
    `proton-cli.exe` launcher, which the lock never names.
-6. `proton version` reports `Version: 5.8.0` and `Revision: a78b101e8f59`; the help
+6. The same signed `checksums.txt` accepts `proton-cli_5.8.0_darwin_arm64.tar.gz`
+   (`43b22a033e58550ac52f90c0c649d844b25ddd7b0d54d132e6e5971da61a6031`) and
+   `proton-cli_5.8.0_darwin_amd64.tar.gz`
+   (`75b5b780e054a0464930117ab8650baf17ccd624d56a48d485654c7915fb61c9`), and the
+   `proton` inside each (`e09426e9…1011`, `1c2002ff…0dda`) hashes to the raw
+   `proton-cli_darwin_arm64` and `proton-cli_darwin_amd64` binaries listed there.
+   The macOS binaries were never run (the pin was checked on Linux).
+7. `proton version` reports `Version: 5.8.0` and `Revision: a78b101e8f59`; the help
    recorded from it differs from v5.6.0 only in `version.txt`.
 
 The pin was moved from v5.6.0 (commit `d1de5377e973`, verified on 2026-11-25 with
