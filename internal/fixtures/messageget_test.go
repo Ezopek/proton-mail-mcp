@@ -20,7 +20,7 @@ func rawPerson(name, addr, contact, group, bimi string, shown, proton, simple in
 }
 
 // getWithEveryKey is a "messages get" output, with a value under every key the
-// pinned v5.6.0 can print for one (mail.Full and mail.Attachment) and every key
+// pinned v5.8.0 can print for one (mail.Full and mail.Attachment) and every key
 // of a raw person map that is known. Nothing in it comes from a mailbox.
 var getWithEveryKey = `{"id":"synthetic-message-identifier-0001","conversation_id":"synthetic-thread-identifier-0002",` +
 	`"subject":"Synthetic Quarterly Statement",` +

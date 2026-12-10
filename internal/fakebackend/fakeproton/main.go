@@ -11,7 +11,7 @@
 //	                argument list (the volatile flags --profile, --config,
 //	                --dest-dir and --attach do not count), or exit 67 when nothing is stored
 //	                for it.
-//	<exe>.version   the version "version" reports (default 5.6.0).
+//	<exe>.version   the version "version" reports (default 5.8.0).
 //
 // Every start appends one JSON line to <exe>.log with the argument list, the
 // standard input (read in full when it is a pipe or a file, so a start whose
@@ -50,7 +50,7 @@ func main() {
 	sort.Strings(names)
 	record(exe, map[string]any{"argv": args, "stdin": stdin(), "cwd": cwd, "env_names": names, "home": os.Getenv("HOME"), "proton_api_url": os.Getenv("PROTON_API_URL")})
 	if len(args) == 1 && args[0] == "version" {
-		fmt.Printf("Version:   %s\nGo:        go1.27.4\nPlatform:  test/fake\nRevision:  000000000000\n", read(exe+".version", "5.6.0"))
+		fmt.Printf("Version:   %s\nGo:        go1.27.4\nPlatform:  test/fake\nRevision:  000000000000\n", read(exe+".version", "5.8.0"))
 		return
 	}
 	dir := read(exe+".fixtures", "")

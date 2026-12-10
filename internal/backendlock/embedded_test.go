@@ -7,22 +7,22 @@ import (
 	lockdata "github.com/Ezopek/proton-mail-mcp"
 )
 
-// evidence is typed from the verified upstream release record for v5.6.0; the lock
+// evidence is typed from the verified upstream release record for v5.8.0; the lock
 // must match it exactly.
 type evidenceRow struct{ asset, archive, member, binary string }
 
 var evidence = map[string]evidenceRow{
 	"linux/amd64": {
-		asset:   "proton-cli_5.6.0_linux_amd64.tar.gz",
-		archive: "023a38050ecc9762dd42bb26bf11e310e1e6d0f3d055430039811955d344f6b8",
+		asset:   "proton-cli_5.8.0_linux_amd64.tar.gz",
+		archive: "745a57279fffdbad49e59db6c9d9b6860036161ed8e1094a835c5b1074df0e86",
 		member:  "proton",
-		binary:  "81d7c96fde1d6e53245ab420f2c067223a5078a495ec6b297fe442d769f4f4f4",
+		binary:  "ed5ae98824e0b7036d802959b4bbd2d54b98bab078054b77f6804c52e4e821ec",
 	},
 	"windows/amd64": {
-		asset:   "proton-cli_5.6.0_windows_amd64.zip",
-		archive: "a8f3b3393597cf46bd9bb585b579713219a53e28f8ec01360b3446e50d6fed99",
+		asset:   "proton-cli_5.8.0_windows_amd64.zip",
+		archive: "bf88476a7fef7de6794cb20b86623450958c2ff249a37a0830a3042e78e1fe20",
 		member:  "proton.exe",
-		binary:  "4673fc1d102b32e980570ed0840d8e5fd55c82a5fd7698562201c40fc96c4914",
+		binary:  "40428aefa2abe2a6a3afffeb35b54bb27884ac0c0360bf21a8e61e6107ff4ce6",
 	},
 }
 
@@ -31,7 +31,7 @@ func TestEmbeddedLockMatchesTheEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Repo != "roman-16/proton-cli" || l.Tag != "v5.6.0" || l.Version != "5.6.0" {
+	if l.Repo != "roman-16/proton-cli" || l.Tag != "v5.8.0" || l.Version != "5.8.0" {
 		t.Fatalf("header: repo %q tag %q version %q", l.Repo, l.Tag, l.Version)
 	}
 	if len(l.Platforms) != len(evidence) {
