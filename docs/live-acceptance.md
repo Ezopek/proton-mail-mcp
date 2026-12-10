@@ -3,7 +3,7 @@
 A run against two **dedicated test accounts** that shows the server working end to end
 on one operating system. An OS counts as supported only after such a run, before each
 minor release. It is by hand, is not part of the gate, and never touches a personal account.
-The steps for Windows are at the end of [windows.md](windows.md); the Linux ones are below.
+The commands for Windows are in [development.md](development.md#live-acceptance); the Linux ones are below.
 
 ## What you need
 
@@ -24,7 +24,7 @@ export PMM_ACCEPT_PROFILE_A=NAME_A PMM_ACCEPT_PROFILE_B=NAME_B
 go test -tags live -count=1 -timeout 20m -v ./test/live
 ```
 
-Windows (PowerShell, from the checkout; use `backend\proton.exe` from [windows.md](windows.md) step 2):
+Windows (PowerShell, from the checkout; fetch the backend as in [development.md](development.md#building-from-source)):
 
 ```powershell
 go run -mod=readonly ./tools/backendfetch --target .
