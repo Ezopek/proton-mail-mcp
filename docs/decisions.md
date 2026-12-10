@@ -7,8 +7,9 @@ respect.
 
 ## Language and tools
 
-- **Go 1.27.4** (`go.mod`; raised from 1.27.3 for GO-2026-6859, a `net/http`
-  `MaxBytesReader` header race fixed in 1.27.4), the same language as the
+- **Go 1.27.5** (`go.mod`; raised from 1.27.4 for GO-2026-7052, GO-2026-7051,
+  GO-2026-7049 and GO-2026-7038, standard library vulnerabilities fixed in
+  1.27.5; earlier raised from 1.27.3 for GO-2026-6859), the same language as the
   backend, so that its source can be read at every pin bump, and one
   executable to install.
 - **MCP SDK:** `github.com/modelcontextprotocol/go-sdk` v1.8.0, with its
