@@ -10,22 +10,49 @@ synthetic responses for error cases, through a fake `proton` built from
 [decisions.md](decisions.md) records the design decisions,
 [recording.md](recording.md) how fixtures are recorded.
 
-## Releasing
+## Building from source
 
-A release is a strict `vX.Y.Z` tag on a commit of `main`; the first is `v0.1.0`. Run the live acceptance first (next section). Then tag and push:
+You need Go (the version in `go.mod`). Build the server and fetch the pinned
+backend next to it:
 
 ```sh
-git tag v0.1.0 <commit on main> && git push origin v0.1.0
+git clone https://github.com/Ezopek/proton-mail-mcp.git && cd proton-mail-mcp
+go build -o proton-mail-mcp ./cmd/proton-mail-mcp
+go run ./tools/backendfetch --target .
 ```
 
-The `release` workflow (GitHub-hosted runner only) builds `proton-mail-mcp_<version>_linux_amd64.tar.gz` and `..._windows_amd64.zip` with `scripts/release.sh`. Each holds the server, the pinned backend from `backend.lock.json` under `backend/`, `LICENSE`, `README.md` and a generated `THIRD_PARTY_NOTICES`. It smoke-tests the Linux archive (`scripts/smoke-archive.sh`), attests the build provenance of both archives, and creates a **draft** release with the archives and `SHA256SUMS`. It never publishes. Check the draft (the files, the generated notes) and publish it on the Releases page; verify an archive with `gh attestation verify <archive> --repo Ezopek/proton-mail-mcp`. A failed run leaves no release; delete the tag, fix and tag again. `scripts/release.sh <version> <empty dir>` builds the same archives locally.
+The second command downloads the one `proton-cli` release the server is pinned to
+(`backend.lock.json`), checks it against the hashes in the lock and installs it as
+`backend/proton` (`backend\proton.exe` on Windows), next to the server. The server
+refuses to start if that file's SHA-256 is not the pinned one. After replacing the
+backend, restart every running server. [backend.md](backend.md) says how the pin
+was verified and how to move it. On Windows, build with
+`go build -mod=readonly -o proton-mail-mcp.exe ./cmd/proton-mail-mcp` and run
+`go run -mod=readonly ./tools/backendfetch --target .` in PowerShell. A build
+from source reports the version `0.0.0-dev`.
+
+## Releasing
+
+Versioning rules, the release steps, the checklist and the notes template are in
+[releasing.md](releasing.md).
 
 ## Live acceptance
 
 Before each minor release, run [live-acceptance.md](live-acceptance.md) on each
-supported OS (on Windows, the last section of [windows.md](windows.md)), against
-two dedicated test accounts. It is not part of CI. On Linux:
+supported OS, against two dedicated test accounts, never a personal one. You sign
+both in yourself, one profile each; the run never asks for a password. It is not
+part of CI. From a checkout with the backend fetched next to it (see above), on Linux:
 `PMM_ACCEPT_PROFILE_A=NAME_A PMM_ACCEPT_PROFILE_B=NAME_B go test -tags live -count=1 -timeout 20m -v ./test/live`.
+On Windows, in PowerShell:
+
+```powershell
+$env:PMM_ACCEPT_PROFILE_A = "NAME_A"; $env:PMM_ACCEPT_PROFILE_B = "NAME_B"
+go test -tags live -count=1 -timeout 20m -v ./test/live
+```
+
+**Pass:** the last line is `ok  github.com/Ezopek/proton-mail-mcp/test/live`. Any
+`FAIL`, or a message about something left on an account, is a finding. When a run
+has passed, update the status line at the top of the install guide for that OS.
 
 ## What CI checks
 
