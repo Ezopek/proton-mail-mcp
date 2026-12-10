@@ -39,7 +39,7 @@ accounts.
 proton-mail-mcp is an MCP server for Proton Mail over the community
 [`proton-cli`](https://github.com/roman-16/proton-cli) command line. It covers
 reading, changing, drafting and sending messages and managing mail filters, on
-`linux/amd64` and `windows/amd64`. The tools are in [docs/tools.md](docs/tools.md).
+`linux/amd64` and `windows/amd64`, and experimentally on macOS (`darwin/arm64`, `darwin/amd64`). The tools are in [docs/tools.md](docs/tools.md).
 
 It deliberately does not:
 

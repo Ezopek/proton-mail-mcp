@@ -49,16 +49,21 @@ dedicated test account when you try this out, not your everyday one.
 
 ## Install
 
-Platforms: `linux/amd64` and `windows/amd64`, nothing else; the pinned backend is
-locked for these two only. macOS and arm64 are not supported. An OS is
-**supported** when the gate runs `go test` on it, a live acceptance run has passed
-on it before each minor release, and `docs/` has an install guide for it; otherwise
-it is **experimental**. Linux x86-64: see [docs/linux.md](docs/linux.md) for its
-status (live acceptance passed on 2026-12-06). Native Windows 10/11 on amd64: see
-[docs/windows.md](docs/windows.md) for its status and the steps (live acceptance
-passed on 2026-12-06; the `test (windows)` job runs the tests on a hosted Windows runner).
+Platforms: `linux/amd64` and `windows/amd64` are supported; `darwin/arm64` and
+`darwin/amd64` (macOS) are **experimental**. arm64 Linux and Windows are not
+available. An OS is **supported** when the gate runs `go test` on it, a live
+acceptance run has passed on it before each minor release, and `docs/` has an
+install guide for it; otherwise it is **experimental**. Linux x86-64: see
+[docs/linux.md](docs/linux.md) for its status (live acceptance passed on
+2026-12-06). Native Windows 10/11 on amd64: see [docs/windows.md](docs/windows.md)
+for its status and the steps (live acceptance passed on 2026-12-06; the
+`test (windows)` job runs the tests on a hosted Windows runner). macOS: the
+archives are built and unit-tested (the `test (macos)` job), but the maintainers
+have never run them on a Mac, and bug reports are welcome. They are not signed or
+notarised, so Gatekeeper blocks the server and the bundled backend on first start;
+[docs/macos.md](docs/macos.md) says how to allow them.
 
-Download the archive for your OS from the [Releases page](https://github.com/Ezopek/proton-mail-mcp/releases) and verify it against `SHA256SUMS` and its build attestation. Then follow the steps in [docs/linux.md](docs/linux.md) or [docs/windows.md](docs/windows.md). To build from source, see [docs/development.md](docs/development.md#building-from-source).
+Download the archive for your OS from the [Releases page](https://github.com/Ezopek/proton-mail-mcp/releases) and verify it against `SHA256SUMS` and its build attestation. Then follow the steps in [docs/linux.md](docs/linux.md), [docs/macos.md](docs/macos.md) or [docs/windows.md](docs/windows.md). To build from source, see [docs/development.md](docs/development.md#building-from-source).
 
 ## Sign in
 
