@@ -21,8 +21,10 @@ respect.
   `GOFLAGS=-mod=readonly`, then `gosec`, `gitleaks` and, last, `govulncheck`.
   It never fetches or runs `proton`. It also cross-builds and vets for
   `windows/amd64`. A second job, `test (windows)`, runs `go test ./...` on
-  `windows-latest`, and its failure on `main` also raises the alarm. macOS is not
-  a supported platform and has no job. An OS is supported only with a gate
+  `windows-latest`, and its failure on `main` also raises the alarm. A third job,
+  `test (macos)`, does the same on `macos-latest` (`darwin/arm64`). macOS is
+  experimental: the backend is pinned for `darwin/arm64` and `darwin/amd64`, and
+  the tests run on the arm64 runner only; the maintainers do not test it live. An OS is supported only with a gate
   `go test` job on it, a live acceptance run before each minor release and an
   install guide in `docs/`; otherwise it is experimental, in the README and in the
   release notes ([docs/linux.md](linux.md), [docs/windows.md](windows.md)).
