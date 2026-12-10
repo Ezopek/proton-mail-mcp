@@ -277,7 +277,8 @@ func (b *backend) runParsed(ctx context.Context, cmd protoncmd.Command, parse fu
 	if err != nil {
 		return protonerr.Result{}, err
 	}
-	return parse(code, stdout, stderr)
+	r, err := parse(code, stdout, stderr)
+	return r, b.signIn(err)
 }
 
 // changeResult is what a tool that changes messages returns. Changed is the
@@ -312,7 +313,7 @@ func (b *backend) changeOf(ctx context.Context, argv []string, action string, as
 	}
 	r, err := protonerr.ParseResult(code, stdout, stderr, action)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, b.signIn(err)
 	}
 	res, extra := summarise(action, asked, r, noun)
 	if len(extra) > 0 {

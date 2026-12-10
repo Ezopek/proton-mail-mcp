@@ -38,6 +38,12 @@ type Config struct {
 	// DownloadDir is the one directory attachments are written to: absolute and
 	// free of symlinks (see ResolveDir). It is created at the first download.
 	DownloadDir string
+	// Env is the environment of every run of the executable (KEY=VALUE entries);
+	// nil is the environment of this process.
+	Env []string
+	// StateDir is the state directory the runs use; it is named in the advice to
+	// sign in. Empty leaves the advice without it.
+	StateDir string
 }
 
 type backend struct {
@@ -177,7 +183,7 @@ func (b *backend) getMessage(ctx context.Context, _ *mcp.CallToolRequest, in get
 	}
 	text, err := protonerr.Text(code, stdout, stderr)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, b.signIn(err)
 	}
 	if strings.TrimSpace(text) == "" {
 		return nil, nil, errors.New("proton exited 0 but printed no text for the body of an HTML message")
@@ -210,7 +216,26 @@ func (b *backend) json(ctx context.Context, argv []string) (json.RawMessage, err
 	if err != nil {
 		return nil, err
 	}
-	return protonerr.Parse(code, stdout, stderr)
+	raw, err := protonerr.Parse(code, stdout, stderr)
+	return raw, b.signIn(err)
+}
+
+// signIn adds to a "not signed in" error how to sign in: the login command for
+// the profile in use and the state directory the server used. Other errors pass.
+func (b *backend) signIn(err error) error {
+	var e *protonerr.Error
+	if !errors.As(err, &e) || e.Kind != protonerr.Auth {
+		return err
+	}
+	profile := b.cfg.Profile
+	if profile == "" {
+		profile = "default"
+	}
+	e.SignIn = fmt.Sprintf("sign in again in a terminal with `proton-mail-mcp login --profile %s`", profile)
+	if b.cfg.StateDir != "" {
+		e.SignIn += fmt.Sprintf(" (pass --state-dir if the server was given one); the server uses the state directory %s", b.cfg.StateDir)
+	}
+	return err
 }
 
 // run starts the executable with argv: no shell, no standard input.
@@ -224,6 +249,7 @@ func (b *backend) run(ctx context.Context, argv []string) (stdout, stderr []byte
 // is an unknown code.
 func (b *backend) runWithStdin(ctx context.Context, argv []string, stdin string) (stdout, stderr []byte, code int, err error) {
 	cmd := exec.CommandContext(ctx, b.cfg.Exe, argv...) // #nosec G204 -- the backend executable is the one the operator configured at start; argv is built by protoncmd and no shell is involved
+	cmd.Env = b.cfg.Env
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

@@ -40,6 +40,9 @@ type Error struct {
 	// failed send (docs/decisions.md, F12): if the message went out it is in Sent
 	// under this id, and if not it is still in Drafts under it.
 	DraftID string
+	// SignIn, when set on an Auth error, is how to sign in again: the command and
+	// the state directory the server used. Empty leaves the generic advice.
+	SignIn string
 }
 
 func (e *Error) Error() string {
@@ -51,6 +54,9 @@ func (e *Error) Error() string {
 func (e *Error) what() string {
 	switch e.Kind {
 	case Auth:
+		if e.SignIn != "" {
+			return "proton is not signed in or the session has expired (exit 2); " + e.SignIn
+		}
 		return "proton is not signed in or the session has expired (exit 2); sign in again with `proton account login`"
 	case NotFound:
 		// The backend's refusal of a sender it cannot send from (exit 3 too) is about
