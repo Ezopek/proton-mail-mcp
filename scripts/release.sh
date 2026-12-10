@@ -45,7 +45,7 @@ for os in linux windows; do
   mkdir -p "$dir"
 
   CGO_ENABLED=0 GOOS=$os GOARCH=amd64 go build -mod=readonly -trimpath \
-    -ldflags "-s -w" -o "$dir/proton-mail-mcp$exe" ./cmd/proton-mail-mcp
+    -ldflags "-s -w -X github.com/Ezopek/proton-mail-mcp/internal/server.Version=$version" -o "$dir/proton-mail-mcp$exe" ./cmd/proton-mail-mcp
   go run -mod=readonly ./tools/backendfetch --target "$dir" --platform "$os/amd64"
   # The notices tool starts no process, so the Go commands run here.
   list="$stage/$os.modules"

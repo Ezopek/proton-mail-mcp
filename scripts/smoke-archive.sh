@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Smoke-tests a Linux release archive: scripts/smoke-archive.sh <archive.tar.gz>
+# Smoke-tests a Linux release archive: scripts/smoke-archive.sh <archive.tar.gz> <version>
+#
+# <version> is the release version without the leading v (tag v0.2.0: 0.2.0).
+# The test fails unless serverInfo.version in the reply is exactly that.
 #
 # Unpacks it into a new directory, starts the Server and sends one MCP initialize
 # request. The Server verifies its Backend (backend/proton against the lock)
 # before it serves anything, so an answer to initialize shows that it found it.
 set -euo pipefail
 
-if [ $# -ne 1 ]; then
-  echo "usage: $0 <archive.tar.gz>" >&2
+if [ $# -ne 2 ]; then
+  echo "usage: $0 <archive.tar.gz> <version>" >&2
   exit 2
 fi
 archive=$(realpath "$1")
+version=$2
 check=$(mktemp -d)
 trap 'rm -rf "$check"' EXIT
 tar -xzf "$archive" -C "$check"
@@ -27,6 +31,10 @@ reply=$( { printf '%s\n' "$request"; sleep 3; } | timeout 30 "${exe[0]}" 2> "$ch
   exit 1
 }
 case $reply in
-  *'"serverInfo"'*) echo "smoke: ok" ;;
+  *'"serverInfo"'*) ;;
   *) echo "smoke: unexpected reply: $reply" >&2; exit 1 ;;
+esac
+case $reply in
+  *'"serverInfo":{'*'"version":"'"$version"'"'*) echo "smoke: ok, version $version" ;;
+  *) echo "smoke: serverInfo.version is not $version: $reply" >&2; exit 1 ;;
 esac
