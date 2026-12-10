@@ -153,3 +153,63 @@ func TestDecideTable(t *testing.T) {
 		}
 	}
 }
+
+func TestCommentOnlyForANewResult(t *testing.T) {
+	recorded := Body(Input{PinnedTag: "v1", LatestTag: "v2", LatestURL: "u", Findings: []string{"GO-1", "GO-2"}, PinnedRepo: "o/r"})
+	same := Input{LatestTag: "v2", Findings: []string{"GO-1", "GO-2"}, RunURL: "https://example.invalid/run/2"}
+	if c := Comment(same, recorded); c != "" {
+		t.Errorf("unchanged result commented: %q", c)
+	}
+	for name, c := range map[string]struct {
+		in   Input
+		body string
+		want []string
+	}{
+		"release":       {Input{LatestTag: "v3", Findings: same.Findings}, recorded, []string{"`v3` (was `v2`)"}},
+		"new vuln":      {Input{LatestTag: "v2", Findings: []string{"GO-1", "GO-2", "GO-3"}}, recorded, []string{"`GO-3`"}},
+		"vulns cleared": {Input{LatestTag: "v2"}, recorded, []string{"no known vulnerabilities"}},
+		"unreadable":    {Input{LatestTag: "v2"}, "edited by hand", []string{"could not be read"}},
+	} {
+		got := Comment(c.in, c.body)
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: comment %q lacks %q", name, got, w)
+			}
+		}
+	}
+	if c := Comment(Input{LatestTag: "v3", RunURL: "https://example.invalid/run/2"}, recorded); !strings.Contains(c, "https://example.invalid/run/2") {
+		t.Errorf("comment lacks the run link: %q", c)
+	}
+}
+
+func TestCommentFileWrittenOnlyOnUpdateWithANewResult(t *testing.T) {
+	l := lock(t)
+	dir := t.TempDir()
+	cur := filepath.Join(dir, "current.md")
+	// The body the first run writes for a finding on a current pin.
+	_, _, _, first := cli(t, "--latest-tag", l.Tag, "--latest-url", notes560, "--govulncheck", "testdata/finding.json")
+	if err := os.WriteFile(cur, []byte(first), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(vuln, latest string) (string, string) {
+		cf := filepath.Join(dir, "comment.md")
+		_ = os.Remove(cf)
+		code, out, errOut, _ := cli(t, "--latest-tag", latest, "--latest-url", notes560, "--govulncheck", vuln,
+			"--issue-open=true", "--current-body-file", cur, "--comment-file", cf)
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, errOut)
+		}
+		got, _ := os.ReadFile(cf)
+		return out, string(got)
+	}
+	if out, c := run("testdata/finding.json", l.Tag); out != "update\n" || c != "" {
+		t.Errorf("unchanged: stdout %q, comment %q", out, c)
+	}
+	if out, c := run("testdata/finding.json", "v9.9.9"); out != "update\n" || !strings.Contains(c, "`v9.9.9` (was `"+l.Tag+"`)") {
+		t.Errorf("new release: stdout %q, comment %q", out, c)
+	}
+	// A clean result closes the issue and never comments here.
+	if out, c := run("testdata/clean.json", l.Tag); out != "close\n" || c != "" {
+		t.Errorf("clean: stdout %q, comment %q", out, c)
+	}
+}
