@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -66,7 +67,11 @@ func TestTheBackendRunsInThePrivateEnvironment(t *testing.T) {
 func TestNotSignedInNamesTheLoginCommandAndTheStateDirectory(t *testing.T) {
 	list := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.List(protoncmd.ListFilter{}) })
 	f := fakebackend.New(t, fakebackend.Run{Argv: list, Stderr: "Error: no session\n", Exit: 2})
-	state := t.TempDir()
+	state := filepath.Join(t.TempDir(), "with space")
+	q := "'"
+	if runtime.GOOS == "windows" {
+		q = `"`
+	}
 	cs := connectWith(t, server.Config{Exe: f.Exe, Profile: "work", DownloadDir: t.TempDir(), StateDir: state})
-	wantError(t, cs, "list_messages", nil, "proton-mail-mcp login --profile work --state-dir "+state)
+	wantError(t, cs, "list_messages", nil, "proton-mail-mcp login --profile "+q+"work"+q+" --state-dir "+q+state+q)
 }

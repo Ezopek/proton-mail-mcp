@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"runtime"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -233,7 +234,7 @@ func (b *backend) signIn(err error) error {
 	}
 	e.SignIn = fmt.Sprintf("sign in again in a terminal with `proton-mail-mcp login --profile %s`", profile)
 	if b.cfg.StateDir != "" {
-		e.SignIn = fmt.Sprintf("sign in again in a terminal with `proton-mail-mcp login --profile %s --state-dir %s` (the state directory the server uses)", profile, b.cfg.StateDir)
+		e.SignIn = fmt.Sprintf("sign in again in a terminal with `proton-mail-mcp login --profile %s --state-dir %s` (the state directory the server uses)", quote(profile), quote(b.cfg.StateDir))
 	}
 	return err
 }
@@ -268,4 +269,13 @@ func (b *backend) runWithStdin(ctx context.Context, argv []string, stdin string)
 		return nil, nil, 0, fmt.Errorf("cannot run proton: %w", err)
 	}
 	return out.Bytes(), errOut.Bytes(), 0, nil
+}
+
+// quote makes s one word for the user's shell: double quotes on Windows (the
+// path has backslashes), single quotes elsewhere.
+func quote(s string) string {
+	if runtime.GOOS == "windows" {
+		return `"` + s + `"`
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
