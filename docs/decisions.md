@@ -317,12 +317,14 @@ server never passes `--force`. There is no lock and no numbering in the server
   nonzero exit (1 to 8, 130, any other), exit 0 with no output and exit 0 with
   output that is not JSON are errors, never an empty result. So are a run that
   cannot start and a message with nothing to download.
-- **Flags:** `--profile` (passed as `--profile=`) and `--download-dir`. Nothing
-  else on the command line, and the server sets no environment variable of its
-  own. The backend is started with the whole environment of the server (`cmd.Env`
-  is left unset in `internal/server/server.go`), so a variable such as
-  `PROTON_API_URL` that is set for the server reaches the backend too. The server
-  does not filter or check it; whoever starts the server decides what it holds.
+- **Flags:** `--profile` (passed as `--profile=`) and `--download-dir` go to the
+  backend or the server's own download handling; `--state-dir` (an absolute path)
+  and the `login` and `logout` subcommands belong to the server (see "Private
+  backend directory" below). The backend is started with the environment of the
+  server minus every `PROTON_*` variable, with only the variables the backend
+  derives its directory from replaced (`HOME` and `XDG_CONFIG_HOME` on Unix,
+  `APPDATA` on Windows); everything else is passed on unchanged. A `PROTON_*`
+  variable set for the server therefore no longer reaches the backend.
 - **The backend** is `backend/proton` next to the server's own executable, where
   `go run ./tools/backendfetch --target <that directory>` puts it. The server
   compares its SHA-256 with `backend.lock.json` at every start and does not start
@@ -418,9 +420,10 @@ server never passes `--force`. There is no lock and no numbering in the server
   when it cannot be undone (`Forever`) or, for `trash` (`OutOfSight`), when a filter
   chose the messages (`internal/ui/result.go:13-31`, `internal/cli/kit/select.go:138`).
   With ids only, none asks, so no command of the map needs `--yes`, and the
-  builders have none. A confirmation policy in the user's own configuration
-  (`PROTON_CONFIRM`, the config file) can still make the backend ask (exit 1, "--yes
-  to confirm") or refuse (exit 6); the server never works around it.
+  builders have none. A confirmation policy in the backend's own configuration
+  (the config file in the private backend directory; `PROTON_CONFIRM` is not passed
+  on) can still make the backend ask (exit 1, "--yes to confirm") or refuse (exit 6);
+  the server never works around it.
   *(v5.8.0)* More distinct references than `--limit` (default 150) are refused before
   anything runs, exit 1 ("N messages named, but --limit is 150"); v5.6.0 silently took the
   first 150. The finding holds.
@@ -1112,3 +1115,30 @@ check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`,
     arrived on a `+tag` form (`messages get` does not print `X-Original-To`, and no such
     reply was recorded; it comes from the source, F14), a reply to a message from Sent,
     and `--everyone` on a reply with a `Reply-To`.
+
+## Private backend directory (2026-12-11)
+
+The server runs the backend in a directory of its own, so that no other Proton
+install and none of the user's settings can change the backend or its session.
+
+- **Only the directory variables are replaced.** The backend derives its
+  configuration and session directory from `os.UserConfigDir()`. The server sets
+  `HOME` and `XDG_CONFIG_HOME` (Unix) or `APPDATA` (Windows) to
+  `<state directory>/backend-home` (mode `0700`, created at start) and passes the
+  rest of its environment on unchanged, so proxy and certificate settings still work.
+- **`PROTON_*` is stripped.** The backend reads its settings (API URL, profile,
+  confirmation policy) from such variables; none reaches it.
+- **`login` and `logout` are the server's.** `proton-mail-mcp login|logout
+  [--profile NAME] [--state-dir DIR]` run the backend's `account login` or `account
+  logout` in the same environment, in the user's terminal; the server still never
+  sees a password. A session made by running the backend directly is not the one the
+  server uses.
+- **`--state-dir`.** An absolute path; the default is `$XDG_STATE_HOME/proton-mail-mcp`,
+  else `~/.local/state/proton-mail-mcp`, and `%LOCALAPPDATA%\proton-mail-mcp` on
+  Windows. An MCP client may start the server with a different environment than the
+  terminal used to sign in, so the flag lets all three commands name one place; the
+  server prints the directory it uses and names it in its "sign in again" advice.
+- **Sign in again, no migration.** The upgrade from 0.1.0 (v0.2.0) asks the user to
+  sign in again; moving `sessions/NAME.json` by hand is documented as the
+  alternative. No automatic migration: the server would have to find and read another
+  program's session file, and a copy would leave two live sessions.
