@@ -57,7 +57,7 @@ func (e *Error) what() string {
 		if e.SignIn != "" {
 			return "proton is not signed in or the session has expired (exit 2); " + e.SignIn
 		}
-		return "proton is not signed in or the session has expired (exit 2); sign in again with `proton account login`"
+		return "proton is not signed in or the session has expired (exit 2); sign in again with `proton-mail-mcp login --profile NAME`"
 	case NotFound:
 		// The backend's refusal of a sender it cannot send from (exit 3 too) is about
 		// the from address, not about a message, folder or label.

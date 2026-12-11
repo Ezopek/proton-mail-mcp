@@ -56,7 +56,7 @@ func TestTheRecordedNoSessionAnswersAreAuthenticationErrors(t *testing.T) {
 				t.Errorf("%q: as %s: %v", argv, name, err)
 			}
 		}
-		if !strings.Contains(err.Error(), "proton account login") {
+		if !strings.Contains(err.Error(), "proton-mail-mcp login") {
 			t.Errorf("%q: the message does not say how to sign in: %v", argv, err)
 		}
 		for _, p := range protoncmd.Paths() {
