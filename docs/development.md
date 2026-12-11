@@ -56,7 +56,7 @@ has passed, update the status line at the top of the install guide for that OS.
 
 ## What CI checks
 
-Every pull request, and every push to `main`, runs a job named `gate` on Linux and
+Every pull request, every push to `main` and a weekly schedule on `main` run a job named `gate` on Linux and
 a job named `test (windows)` (it counts as a gate only while it is a required check) that runs
 `go test ./...` on Windows. `gate` is:
 
@@ -70,7 +70,9 @@ a job named `test (windows)` (it counts as a gate only while it is a required ch
   allowed on its own line with `gitleaks:allow` and a reason;
 - **govulncheck** (pinned module version) over `./...`. It fails on a known
   vulnerability that the code reaches, in this module's dependencies or in the
-  standard library of the Go version in `go.mod`.
+  standard library of the Go version in `go.mod`. The weekly run on `main` exists
+  so that a new advisory is found in a quiet week; a red run there opens the
+  "gate failed on main" issue like a failed push.
 
 Dependabot proposes updates of Go modules and GitHub Actions every week. A
 separate weekly workflow checks the pinned backend for known vulnerabilities and
