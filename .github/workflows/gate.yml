@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Weekly on the default branch, so a new advisory is found in a quiet week.
+    - cron: "17 5 * * 1"
 permissions:
   contents: read
 concurrency:
@@ -113,7 +116,7 @@ jobs:
         run: go test ./...
   alarm:
     needs: [gate, windows, macos]
-    if: failure() && github.event_name == 'push'
+    if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       issues: write
@@ -122,4 +125,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "gate failed on main at ${GITHUB_SHA::7}" --body "The gate run on main failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "gate failed on main at ${GITHUB_SHA::7}" --body "The ${GITHUB_EVENT_NAME} gate run on main failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
