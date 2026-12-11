@@ -152,6 +152,10 @@ func TestRunRefusesARelativeStateDirAndANoHome(t *testing.T) {
 // ./tools/backendfetch --target .) and is skipped without it.
 func TestTheRealBackendLeavesNothingInHomeOutsideTheStateDirectory(t *testing.T) {
 	exe := filepath.Join("..", "..", "backend", backendName(runtime.GOOS))
+	exe, err := filepath.Abs(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.Stat(exe); err != nil {
 		t.Skip("the pinned backend is not fetched")
 	}
@@ -179,7 +183,14 @@ func TestTheRealBackendLeavesNothingInHomeOutsideTheStateDirectory(t *testing.T)
 	cmd := exec.Command(exe, "mail", "messages", "list", "--profile=nosuch", "--output=json", "--no-input=true", "--no-log=true") // #nosec G204 -- the pinned backend and fixed arguments
 	cmd.Env = env
 	cmd.Dir = t.TempDir()
-	_, _ = cmd.CombinedOutput() // not signed in: the exit status does not matter, the files do
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 2 { // not signed in
+		t.Fatalf("the backend did not run as expected: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(backendHome, "proton-cli")); err != nil && runtime.GOOS == "linux" {
+		t.Errorf("the backend wrote nothing under its private home: %v", err)
+	}
 	var outside []string
 	_ = filepath.WalkDir(home, func(p string, d os.DirEntry, err error) error {
 		if err == nil && p != home && !strings.HasPrefix(p, state) && !strings.HasPrefix(state, p) {
