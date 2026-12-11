@@ -109,8 +109,9 @@ configuration directory (`proton-cli` inside your user configuration directory:
 `~/.config/proton-cli` on Linux, `%APPDATA%\proton-cli` on Windows,
 `~/Library/Application Support/proton-cli` on macOS) into the new one, which is
 `proton-cli/sessions/` inside the state directory's `backend-home` (on macOS
-`backend-home/Library/Application Support/proton-cli/sessions/`). A copy would
-leave two live sessions. Nothing is migrated automatically. Then end the old
+`backend-home/Library/Application Support/proton-cli/sessions/`). Create that
+directory first if it does not exist (the server creates only `backend-home`
+itself). A copy would leave two live sessions. Nothing is migrated automatically. Then end the old
 session: if you signed in again, run the old backend's `account logout --profile
 NAME` or remove the session in your Proton account settings; if you moved the
 file, there is nothing left to end.
