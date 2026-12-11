@@ -51,6 +51,17 @@ type exitError struct{ code int }
 
 func (e *exitError) Error() string { return fmt.Sprintf("the backend exited with status %d", e.code) }
 
+// checkStateFlag refuses a --state-dir that was given with an empty value: it
+// would otherwise read as omitted and select the default directory.
+func checkStateFlag(fs *flag.FlagSet, value string) error {
+	given := false
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "state-dir" })
+	if given && value == "" {
+		return errors.New("--state-dir is empty; give an absolute path or leave the flag out")
+	}
+	return nil
+}
+
 // stateEnv resolves the state directory (flag is --state-dir) and returns it
 // with the backend's home inside it and the backend's environment.
 func stateEnv(flag string) (state, home string, env []string, err error) {
@@ -92,6 +103,9 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkStateFlag(fs, *stateFlag); err != nil {
+		return err
+	}
 	state, home, env, err := stateEnv(*stateFlag)
 	if err != nil {
 		return err
@@ -122,6 +136,9 @@ func signInOut(which string, args []string, exe string, stdin io.Reader, stdout,
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %q\n%s", fs.Arg(0), usage)
+	}
+	if err := checkStateFlag(fs, *stateFlag); err != nil {
+		return err
 	}
 	state, home, env, err := stateEnv(*stateFlag)
 	if err != nil {

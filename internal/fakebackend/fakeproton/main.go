@@ -48,7 +48,7 @@ func main() {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	record(exe, map[string]any{"argv": args, "stdin": stdin(), "cwd": cwd, "env_names": names, "home": os.Getenv("HOME"), "proton_api_url": os.Getenv("PROTON_API_URL"), "xdg_config_home": os.Getenv("XDG_CONFIG_HOME"), "appdata": os.Getenv("APPDATA"), "proton_profile": os.Getenv("PROTON_PROFILE"), "env": os.Environ()})
+	record(exe, map[string]any{"argv": args, "stdin": stdin(), "cwd": cwd, "env_names": names, "home": os.Getenv("HOME"), "proton_api_url": os.Getenv("PROTON_API_URL"), "xdg_config_home": os.Getenv("XDG_CONFIG_HOME"), "appdata": os.Getenv("APPDATA"), "proton_profile": os.Getenv("PROTON_PROFILE")})
 	if len(args) == 1 && args[0] == "version" {
 		fmt.Printf("Version:   %s\nGo:        go1.27.4\nPlatform:  test/fake\nRevision:  000000000000\n", read(exe+".version", "5.8.0"))
 		return

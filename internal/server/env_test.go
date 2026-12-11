@@ -50,8 +50,8 @@ func TestTheBackendRunsInThePrivateEnvironment(t *testing.T) {
 		t.Fatalf("%d runs, want 1", len(calls))
 	}
 	c := calls[0]
-	if c.ProtonProfile != "" || slices.ContainsFunc(c.Env, func(kv string) bool { return strings.HasPrefix(kv, "PROTON_") }) {
-		t.Errorf("the backend saw PROTON_* variables: %v", c.Env)
+	if c.ProtonProfile != "" || slices.ContainsFunc(c.EnvNames, func(k string) bool { return strings.HasPrefix(k, "PROTON_") }) {
+		t.Errorf("the backend saw PROTON_* variables: %v", c.EnvNames)
 	}
 	if runtime.GOOS == "windows" {
 		if c.AppData != home {
@@ -68,5 +68,5 @@ func TestNotSignedInNamesTheLoginCommandAndTheStateDirectory(t *testing.T) {
 	f := fakebackend.New(t, fakebackend.Run{Argv: list, Stderr: "Error: no session\n", Exit: 2})
 	state := t.TempDir()
 	cs := connectWith(t, server.Config{Exe: f.Exe, Profile: "work", DownloadDir: t.TempDir(), StateDir: state})
-	wantError(t, cs, "list_messages", nil, "proton-mail-mcp login --profile work", state)
+	wantError(t, cs, "list_messages", nil, "proton-mail-mcp login --profile work --state-dir "+state)
 }
