@@ -127,4 +127,8 @@ When the issue opens, the pin is moved only by the operator:
    tests hard-code the version and must follow the lock: `internal/backendlock`,
    `tools/backendwatch` and the fake backend (`internal/fakebackend`).
 4. Run the tests, including the opt-in release check, and review the findings
-   F1 to F15 in [decisions.md](decisions.md) against the new source.
+   F1 to F15 in [decisions.md](decisions.md) against the new source. Check that the
+   backend still derives its directory from `os.UserConfigDir()` and reads no new
+   environment variable: the private backend directory ("Private backend
+   directory" in decisions.md) replaces only `HOME`, `XDG_CONFIG_HOME` and `APPDATA`
+   and strips `PROTON_*`.

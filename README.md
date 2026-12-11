@@ -67,18 +67,53 @@ Download the archive for your OS from the [Releases page](https://github.com/Ezo
 
 ## Sign in
 
-Sign in once, with the backend, under a profile name of your choice:
+Sign in once, with the server's own `login` command, under a profile name of
+your choice, yourself in a terminal:
 
 ```sh
-backend/proton account login --profile NAME
+proton-mail-mcp login --profile NAME
 ```
+
+The server runs the backend in a private directory of its own (the *state
+directory*), so no other Proton program on the machine and none of your
+environment variables can change the backend's settings or its session. By
+default the state directory is `$XDG_STATE_HOME/proton-mail-mcp`, else
+`~/.local/state/proton-mail-mcp`, and `%LOCALAPPDATA%\proton-mail-mcp` on
+Windows. `--state-dir DIR` (an absolute path) chooses another one. Pass the same
+`--state-dir` to `login`, `logout` and the server: an MCP client may start the
+server with a different environment than the terminal you signed in from (another
+`HOME` or `XDG_STATE_HOME`), and then the server would look for the session in
+another place. The server writes the state directory it uses to its standard error
+at start, and its "sign in again" advice names it. `PROTON_*` variables are not
+passed on to the backend.
 
 The backend prompts for what the account needs: the login password, the
 mailbox password if the account uses the two-password mode, and the one-time code
 (TOTP) if two-factor authentication is on. You type them yourself; the server
 never asks for them and never sees them. The session is kept by the backend, not
 by this server. When it expires or is revoked, every tool returns an error
-telling you to sign in again.
+telling you to sign in again. To end a session, run
+`proton-mail-mcp logout --profile NAME` (with the same `--state-dir`).
+
+## Upgrading from 0.1.0
+
+Version 0.1.0 started the backend in your own configuration directory, so its
+session is not found by 0.2.0 and later. Sign in again:
+
+```sh
+proton-mail-mcp login --profile NAME
+```
+
+Alternatively, **move** (never copy) `sessions/NAME.json` from the old backend
+configuration directory (`proton-cli` inside your user configuration directory:
+`~/.config/proton-cli` on Linux, `%APPDATA%\proton-cli` on Windows,
+`~/Library/Application Support/proton-cli` on macOS) into the new one, which is
+`proton-cli/sessions/` inside the state directory's `backend-home` (on macOS
+`backend-home/Library/Application Support/proton-cli/sessions/`). A copy would
+leave two live sessions. Nothing is migrated automatically. Then end the old
+session: if you signed in again, run the old backend's `account logout --profile
+NAME` or remove the session in your Proton account settings; if you moved the
+file, there is nothing left to end.
 
 ## Connect a client
 
@@ -106,6 +141,7 @@ Or, in a client that reads a JSON configuration:
 |---|---|
 | `--profile NAME` | the profile you signed in with; without it the backend uses its own profile `default` |
 | `--download-dir DIR` | where attachments are saved; must be an absolute path (the server does not expand `~`); default `~/Downloads/proton-mail-mcp` from your home directory |
+| `--state-dir DIR` | the private directory that holds the backend's configuration and session; an absolute path; default `$XDG_STATE_HOME/proton-mail-mcp`, else `~/.local/state/proton-mail-mcp` (`%LOCALAPPDATA%\proton-mail-mcp` on Windows); use the same value for `login`, `logout` and the server |
 
 The download directory has its symlinks resolved when the server starts. If it
 does not exist, it is created, mode `0700`, at the first download; an existing

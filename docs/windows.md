@@ -37,14 +37,14 @@ To build from source instead, see [development.md](development.md#building-from-
 Run this yourself in the console, not from a script and not through a client. The backend asks there for what the account needs (the login password, the mailbox password in two-password mode, the one-time code if two-factor authentication is on). Nothing you type passes through the server.
 
 ```powershell
-& "$PMM_DIR\backend\proton.exe" account login --profile NAME
+& "$PMM_DIR\proton-mail-mcp.exe" login --profile NAME
 ```
 
-The backend keeps the session, not the server; the server passes its own environment on to the backend unchanged and creates no home directory or session file of its own. If a verification (CAPTCHA) page is needed, solve it in your web browser as the prompt says. Not yet observed on a real Windows console: if typed characters are not shown after the login ends, close the window and open a new one, and report it.
+The server runs the backend in a private state directory of its own (default `%LOCALAPPDATA%\proton-mail-mcp`; `--state-dir DIR`, an absolute path, chooses another), so no other Proton program and none of your environment variables can change the backend's settings or session. Pass the same `--state-dir` to `login`, `logout` and the server: an MCP client may start the server with a different environment than the console you signed in from, and the server would then look for the session elsewhere. The backend keeps the session, not the server. When it expires or is revoked, every tool returns an error telling you to sign in again. `proton-mail-mcp.exe logout --profile NAME` ends a session. Coming from 0.1.0: see [Upgrading from 0.1.0](https://github.com/Ezopek/proton-mail-mcp#upgrading-from-010). If a verification (CAPTCHA) page is needed, solve it in your web browser as the prompt says. Not yet observed on a real Windows console: if typed characters are not shown after the login ends, close the window and open a new one, and report it.
 
 ## 5. Configure
 
-The server takes `--profile NAME` (the profile you signed in with; without it the backend uses its own profile `default`) and `--download-dir DIR`, which must be an absolute path with a drive letter (`C:\Users\you\Downloads\proton-mail-mcp`) or a UNC path; the default is `Downloads\proton-mail-mcp` in your user profile. On Windows the directory is created without Unix permission bits: it takes the access of its parent. The default lies inside your profile, which other users cannot read by default; if you choose a directory elsewhere, check who can read it, because it will hold the attachments of your mail. Symbolic links in the path are resolved at start.
+The server takes `--profile NAME` (the profile you signed in with; without it the backend uses its own profile `default`) `--state-dir DIR` (see step 4) and `--download-dir DIR`, which must be an absolute path with a drive letter (`C:\Users\you\Downloads\proton-mail-mcp`) or a UNC path; the default is `Downloads\proton-mail-mcp` in your user profile. On Windows the directory is created without Unix permission bits: it takes the access of its parent. The default lies inside your profile, which other users cannot read by default; if you choose a directory elsewhere, check who can read it, because it will hold the attachments of your mail. Symbolic links in the path are resolved at start.
 
 ## 6. Connect a client
 

@@ -44,17 +44,17 @@ or run each program once from the Terminal, then open System Settings, Privacy &
 
 ## 5. Sign in
 
-Sign in once with the backend, under a profile name of your choice, yourself in a terminal (not from a script and not through a client):
+Sign in once with the server's `login` command, under a profile name of your choice, yourself in a terminal (not from a script and not through a client):
 
 ```sh
-~/.local/opt/proton-mail-mcp_<ver>_darwin_<arch>/backend/proton account login --profile NAME
+~/.local/opt/proton-mail-mcp_<ver>_darwin_<arch>/proton-mail-mcp login --profile NAME
 ```
 
-The backend prompts for what the account needs: the login password, the mailbox password in two-password mode and the one-time code if two-factor authentication is on. Nothing you type passes through the server. The session is kept by the backend, not the server. When it expires or is revoked, every tool returns an error telling you to sign in again.
+The backend prompts for what the account needs: the login password, the mailbox password in two-password mode and the one-time code if two-factor authentication is on. The server runs the backend in a private state directory of its own (default `$XDG_STATE_HOME/proton-mail-mcp, else ~/.local/state/proton-mail-mcp`; `--state-dir DIR`, an absolute path, chooses another), so no other Proton program and none of your environment variables can change the backend's settings or session. Pass the same `--state-dir` to `login`, `logout` and the server: an MCP client may start the server with a different environment than the terminal you signed in from, and the server would then look for the session elsewhere. Nothing you type passes through the server. The session is kept by the backend, not the server. When it expires or is revoked, every tool returns an error telling you to sign in again. `proton-mail-mcp logout --profile NAME` ends a session. Coming from 0.1.0: see [Upgrading from 0.1.0](https://github.com/Ezopek/proton-mail-mcp#upgrading-from-010).
 
 ## 6. Configure
 
-The server takes `--profile NAME` (the profile you signed in with; without it the backend uses its own profile `default`) and `--download-dir DIR` (where attachments are saved; an absolute path, `~` is not expanded; default `~/Downloads/proton-mail-mcp`). The download directory has its symlinks resolved when the server starts; if it does not exist it is created, mode `0700`, at the first download.
+The server takes `--profile NAME` (the profile you signed in with; without it the backend uses its own profile `default`) `--state-dir DIR` (see step 5) and `--download-dir DIR` (where attachments are saved; an absolute path, `~` is not expanded; default `~/Downloads/proton-mail-mcp`). The download directory has its symlinks resolved when the server starts; if it does not exist it is created, mode `0700`, at the first download.
 
 ## 7. Connect a client
 
