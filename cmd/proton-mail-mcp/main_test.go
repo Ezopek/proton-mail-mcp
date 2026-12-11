@@ -121,7 +121,7 @@ func TestLoginAndLogoutRunTheBackendWithTheSameEnvironment(t *testing.T) {
 
 func TestLoginRefusesWhatItDoesNotTake(t *testing.T) {
 	f := fakebackend.New(t)
-	for _, args := range [][]string{{"--password", "x"}, {"extra"}, {"--download-dir", "/x"}, {"--state-dir", "relative"}} {
+	for _, args := range [][]string{{"--password", "x"}, {"extra"}, {"--download-dir", "/x"}, {"--state-dir", "relative"}, {"--state-dir", ""}} {
 		if err := signInOut("login", args, f.Exe, strings.NewReader(""), io.Discard, io.Discard); err == nil {
 			t.Errorf("login %v was accepted", args)
 		}
@@ -134,6 +134,9 @@ func TestLoginRefusesWhatItDoesNotTake(t *testing.T) {
 func TestRunRefusesARelativeStateDirAndANoHome(t *testing.T) {
 	if err := run(context.Background(), []string{"--state-dir=rel", "--download-dir=" + t.TempDir()}); err == nil || !strings.Contains(err.Error(), "--state-dir") {
 		t.Errorf("relative --state-dir: %v", err)
+	}
+	if err := run(context.Background(), []string{"--state-dir=", "--download-dir=" + t.TempDir()}); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Errorf("empty --state-dir: %v", err)
 	}
 	if runtime.GOOS != "windows" {
 		t.Setenv("XDG_STATE_HOME", "")

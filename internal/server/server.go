@@ -232,7 +232,7 @@ func (b *backend) signIn(err error) error {
 	}
 	e.SignIn = fmt.Sprintf("sign in again in a terminal with `proton-mail-mcp login --profile %s`", profile)
 	if b.cfg.StateDir != "" {
-		e.SignIn += fmt.Sprintf(" (pass --state-dir if the server was given one); the server uses the state directory %s", b.cfg.StateDir)
+		e.SignIn = fmt.Sprintf("sign in again in a terminal with `proton-mail-mcp login --profile %s --state-dir %s` (the state directory the server uses)", profile, b.cfg.StateDir)
 	}
 	return err
 }
