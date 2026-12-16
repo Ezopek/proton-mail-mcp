@@ -5,8 +5,8 @@ MIT) as its backend. `backend.lock.json` pins one release. `tools/backendfetch`
 downloads it and refuses anything whose SHA-256 differs from the lock.
 It pins `linux/amd64`, `darwin/arm64` and `darwin/amd64` (each a `.tar.gz`, member `proton`) and `windows/amd64` (a `.zip`, member `proton.exe`; the server looks for `backend\proton.exe` there). The macOS entries are experimental.
 
-Current pin: **v5.8.0** (published 2026-12-05, tag `v5.8.0` on commit
-`a78b101e8f5993bfc9947c7ecf1e39a7ce96eece`).
+Current pin: **v5.8.1** (published 2026-12-14, tag `v5.8.1` on commit
+`a63b31df0bb86b1fdac2ff036eb12911abc652d9`).
 
 ## Fetching it
 
@@ -14,7 +14,7 @@ Current pin: **v5.8.0** (published 2026-12-05, tag `v5.8.0` on commit
 go run ./tools/backendfetch --target .     # installs ./backend/proton
 ```
 
-The tool downloads `proton-cli_5.8.0_linux_amd64.tar.gz`, checks the archive
+The tool downloads `proton-cli_5.8.1_linux_amd64.tar.gz`, checks the archive
 against the lock and against the release's own `checksums.txt`, extracts the one
 member the lock names (`proton`), checks that against the lock too, and only then
 installs it. It never runs the file and never reads `PATH`. The tests cover a
@@ -23,52 +23,64 @@ mismatch of the archive, of `checksums.txt` and of the member
 ./internal/backendlock ./tools/backendfetch` repeats the check against the public
 release.
 
-## How the pin was verified (v5.8.0)
+## How the pin was verified (v5.8.1)
 
-Done by hand on 2026-12-10, in empty directories, with a temporary GnuPG home:
+Done by hand on 2026-12-16, in empty directories, with a temporary GnuPG home:
 
-1. The release exists, is not a draft or a pre-release (published 2026-12-05), and
-   carries `checksums.txt` and `checksums.txt.sig`. The tag `v5.8.0` is annotated
-   and unsigned, as `v5.6.0` was, and points at commit
-   `a78b101e8f5993bfc9947c7ecf1e39a7ce96eece`; trust rests on the signature of
+1. The release exists, is not a draft or a pre-release (published 2026-12-14), and
+   carries `checksums.txt` and `checksums.txt.sig`. The tag `v5.8.1` is annotated
+   and unsigned, as `v5.8.0` was, and points at commit
+   `a63b31df0bb86b1fdac2ff036eb12911abc652d9`; trust rests on the signature of
    `checksums.txt`.
-2. `checksums.txt.sig` is a detached OpenPGP signature over `checksums.txt`.
-   `gpg --verify checksums.txt.sig checksums.txt` reports a good signature by the
+2. `gpg --verify checksums.txt.sig checksums.txt` reports a good signature by the
    RSA-4096 key with fingerprint
    `90AD 153D B419 0D93 5361 6387 8B01 EDD0 48C0 91D0`.
-3. The key did not change: `internal/selfmanage/release-key.asc` at the `v5.8.0` tag
-   has the same SHA-256 as at `v5.6.0`
+3. The key did not change: `internal/selfmanage/release-key.asc` at the `v5.8.1` tag
+   has the same SHA-256 as at `v5.8.0`
    (`a35c24cd39f3729e311ea7fb9c30f4906f372ce4ebeb90c365738082a3546b17`). As before,
-   no other party certifies the key, so the signature proves the files came from
-   whoever holds that key, not who that is.
-4. `sha256sum --check --ignore-missing checksums.txt` accepts the archive
-   (`745a57279fffdbad49e59db6c9d9b6860036161ed8e1094a835c5b1074df0e86`) and the
-   raw `proton-cli_linux_amd64` binary
-   (`ed5ae98824e0b7036d802959b4bbd2d54b98bab078054b77f6804c52e4e821ec`). The
-   `proton` inside the archive hashes to the same value, which is the lock's
-   `binary_sha256`.
-5. The same signed `checksums.txt` accepts `proton-cli_5.8.0_windows_amd64.zip`
-   (`bf88476a7fef7de6794cb20b86623450958c2ff249a37a0830a3042e78e1fe20`) and the
-   raw `proton-cli_windows_amd64.exe`
-   (`40428aefa2abe2a6a3afffeb35b54bb27884ac0c0360bf21a8e61e6107ff4ce6`); the
-   `proton.exe` inside the zip hashes to the same value. The zip also holds a
-   `proton-cli.exe` launcher, which the lock never names.
-6. The same signed `checksums.txt` accepts `proton-cli_5.8.0_darwin_arm64.tar.gz`
-   (`43b22a033e58550ac52f90c0c649d844b25ddd7b0d54d132e6e5971da61a6031`) and
-   `proton-cli_5.8.0_darwin_amd64.tar.gz`
-   (`75b5b780e054a0464930117ab8650baf17ccd624d56a48d485654c7915fb61c9`), and the
-   `proton` inside each (`e09426e9…1011`, `1c2002ff…0dda`) hashes to the raw
-   `proton-cli_darwin_arm64` and `proton-cli_darwin_amd64` binaries listed there.
-   The macOS binaries were never run (the pin was checked on Linux).
-7. `proton version` reports `Version: 5.8.0` and `Revision: a78b101e8f59`; the help
-   recorded from it differs from v5.6.0 only in `version.txt`.
+   no other party certifies the key.
+4. `sha256sum --check --ignore-missing checksums.txt` accepts every file of the
+   release. The pinned archives are
+   `proton-cli_5.8.1_linux_amd64.tar.gz`
+   (`5a4c820da0bbb69233a057a8c3acc52ffa5110ed3950d35b4d0f7dd0cbfc311b`),
+   `proton-cli_5.8.1_windows_amd64.zip`, `proton-cli_5.8.1_darwin_arm64.tar.gz` and
+   `proton-cli_5.8.1_darwin_amd64.tar.gz`; the hashes are in `backend.lock.json`.
+   The executable inside each archive (`proton`, `proton.exe`) hashes to the same
+   value as the raw `proton-cli_<os>_<arch>` binary listed in `checksums.txt`, which
+   is the lock's `binary_sha256`. The windows zip also holds a `proton-cli.exe`
+   launcher, which the lock never names. The macOS binaries were never run.
+5. `govulncheck@v1.11.0 -mode=binary` (database of 2026-12-11) reports no
+   vulnerability on the linux/amd64 and windows/amd64 executables, so none of
+   GO-2026-7037, 7038, 7039, 7049, 7051 and 7052, which it reported on v5.8.0.
+   The release is built with Go 1.27.5 and golang.org/x/net 0.65.0.
+6. `proton version` reports `Version: 5.8.1`, `Go: go1.27.5` and
+   `Revision: a63b31df0bb8`; the help recorded from it differs from v5.8.0 only in
+   `version.txt`, and the no-session fixtures are unchanged.
+7. Source diff `v5.8.0..v5.8.1`:
+   - Mail: no file under `internal/service/mail` or `internal/cli/mail` changed, and
+     in `openapi.yaml` the `/mail/...` paths are identical. The one change near the
+     Mail endpoints is in `/core/v4/addresses` (a new `UpdateSsoLogin` field on
+     address creation and a changed `SignedKeyList` requirement on
+     `/addresses/{id}/type`); the server uses neither.
+   - Sign-in: the only code change on the sign-in path is `/core/v4/auth/info` to
+     `/auth/v4/info` and `/core/v4/auth/2fa` to `/auth/v4/2fa` (`internal/proton/auth.go`).
+     The login protocol, the stored session and the flags are unchanged. Calendar
+     settings moved to `/calendar/v1/user-settings`; the server does not use
+     Calendar.
+   - The set of environment variables the backend reads (`os.Getenv` and
+     `os.LookupEnv` in non-test code) is identical to v5.8.0, and its directory still
+     comes from `os.UserConfigDir()` (one call site in both), so the private
+     backend directory still contains it.
+   - Dependencies: `go.mod` moves the toolchain to go1.27.5 and `x/net`, `x/crypto`,
+     `x/sys`, `x/text` and a few others to newer releases. Nothing else changed.
+   Result: no fork is needed and the server needs no code change.
 
-The pin was moved from v5.6.0 (commit `d1de5377e973`, verified on 2026-11-25 with
+The pin was moved from v5.8.0 (commit `a78b101e8f59`, verified on 2026-12-10 with
 the same key and the same checks).
 
 ## Recorded texts of the pinned version
 
-`scripts/capture-help.sh PATH/TO/proton testdata/backend/v5.8.0` records, with no
+`scripts/capture-help.sh PATH/TO/proton testdata/backend/v5.8.1` records, with no
 account, from the real binary, in an empty home, with `PROTON_API_URL` pointing
 at a port nothing listens on and inside a network namespace (`unshare -rn`):
 
