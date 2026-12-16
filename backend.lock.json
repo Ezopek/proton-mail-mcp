@@ -1,32 +1,32 @@
 {
   "schema": 1,
   "repo": "roman-16/proton-cli",
-  "tag": "v5.8.0",
-  "version": "5.8.0",
+  "tag": "v5.8.1",
+  "version": "5.8.1",
   "platforms": {
     "linux/amd64": {
-      "asset": "proton-cli_5.8.0_linux_amd64.tar.gz",
-      "archive_sha256": "745a57279fffdbad49e59db6c9d9b6860036161ed8e1094a835c5b1074df0e86",
+      "asset": "proton-cli_5.8.1_linux_amd64.tar.gz",
+      "archive_sha256": "5a4c820da0bbb69233a057a8c3acc52ffa5110ed3950d35b4d0f7dd0cbfc311b",
       "member": "proton",
-      "binary_sha256": "ed5ae98824e0b7036d802959b4bbd2d54b98bab078054b77f6804c52e4e821ec"
+      "binary_sha256": "84f208e5c978e30bb2c39f1bd4d5a350615cedfd37f16bc466eb66c340c3c3aa"
     },
     "darwin/arm64": {
-      "asset": "proton-cli_5.8.0_darwin_arm64.tar.gz",
-      "archive_sha256": "43b22a033e58550ac52f90c0c649d844b25ddd7b0d54d132e6e5971da61a6031",
+      "asset": "proton-cli_5.8.1_darwin_arm64.tar.gz",
+      "archive_sha256": "2ea1233d4143c2a6f47da38041204d934d1374f8e5da6b10e7566ef8ecf0b782",
       "member": "proton",
-      "binary_sha256": "e09426e928b2bd0d61a4ae17b93fb7cc59f638038253cd13b2034b4a7d591011"
+      "binary_sha256": "f796983a95acff62266a5e0588d2bfaedbbd9a82a69fa285c37e42fae2659997"
     },
     "darwin/amd64": {
-      "asset": "proton-cli_5.8.0_darwin_amd64.tar.gz",
-      "archive_sha256": "75b5b780e054a0464930117ab8650baf17ccd624d56a48d485654c7915fb61c9",
+      "asset": "proton-cli_5.8.1_darwin_amd64.tar.gz",
+      "archive_sha256": "6e430e32fdaeec789adc3c5d9d560e2c9e81fbc892ef960898b2036d1632dcae",
       "member": "proton",
-      "binary_sha256": "1c2002ff87eed9e2803acb1fdb4a7544d6bac4de5022ba608c756855497f0dda"
+      "binary_sha256": "3a4db53787c4004f8199dc7f3602a2481fe88c7f57810e155e7445eb7484c9ca"
     },
     "windows/amd64": {
-      "asset": "proton-cli_5.8.0_windows_amd64.zip",
-      "archive_sha256": "bf88476a7fef7de6794cb20b86623450958c2ff249a37a0830a3042e78e1fe20",
+      "asset": "proton-cli_5.8.1_windows_amd64.zip",
+      "archive_sha256": "a983e0fa9cd0de41cfd2431a628f57ff66daf3bf1e1d4ecf2dca671d3910d002",
       "member": "proton.exe",
-      "binary_sha256": "40428aefa2abe2a6a3afffeb35b54bb27884ac0c0360bf21a8e61e6107ff4ce6"
+      "binary_sha256": "3f4a0e4a604a19f069874929d64b3c8049f32ed9497ee4f8000c5ff8d8301a29"
     }
   }
 }
