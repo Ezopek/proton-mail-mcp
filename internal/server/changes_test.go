@@ -5,14 +5,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Ezopek/proton-mail-mcp/internal/backendenv"
 	"github.com/Ezopek/proton-mail-mcp/internal/backendlock"
 	"github.com/Ezopek/proton-mail-mcp/internal/fakebackend"
 	"github.com/Ezopek/proton-mail-mcp/internal/fixtures"
 	"github.com/Ezopek/proton-mail-mcp/internal/protoncmd"
+	"github.com/Ezopek/proton-mail-mcp/internal/server"
 )
 
 // fullIDs stand in for the recorded id-N placeholders, which the builders refuse:
@@ -535,5 +538,74 @@ func TestTheDestructiveHintIsSetOnTheToolsThatChangeWhatWasThere(t *testing.T) {
 	}
 	if seen != len(want) {
 		t.Errorf("%d of %d tools found", seen, len(want))
+	}
+}
+
+// A change that may have reached Proton without an answer (exit 9) is reported as
+// one whose outcome must be checked before it is tried again, never as a plain
+// failure, and the server never starts it a second time.
+func TestAnUnconfirmedChangeTellsTheClientToCheckBeforeRetrying(t *testing.T) {
+	b := protoncmd.Builder{Profile: "test"}
+	mark, err := b.MarkRead(idA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	move, err := b.Trash(idA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := fakebackend.New(t,
+		fakebackend.Run{Argv: mark, Stderr: "Error: no answer\n", Exit: 9},
+		fakebackend.Run{Argv: move, Stderr: "Error: no answer\n", Exit: 9},
+	)
+	cs := connect(t, f, t.TempDir())
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"mark_messages", map[string]any{"ids": []string{idA}, "state": "read"}},
+		{"trash_messages", map[string]any{"ids": []string{idA}}},
+	} {
+		before := len(f.Calls(t))
+		text, isErr := call(t, cs, c.tool, c.args)
+		if !isErr {
+			t.Fatalf("%s: not an error: %s", c.tool, text)
+		}
+		for _, want := range []string{"did not confirm", "may or may not have been made", "check", "before trying again", "do not repeat it blindly"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: %q lacks %q", c.tool, text, want)
+			}
+		}
+		if strings.Contains(text, "unknown code") || strings.Contains(text, "exit code 9") {
+			t.Errorf("%s: reported as a plain failure: %q", c.tool, text)
+		}
+		if n := len(f.Calls(t)) - before; n != 1 {
+			t.Errorf("%s: %d runs, an unconfirmed change must not be repeated", c.tool, n)
+		}
+	}
+}
+
+// The server never lets the backend ask a question: every run carries --no-input,
+// has no terminal on its standard input, and sees none of the variables and files
+// of a confirmation policy (PROTON_CONFIRM, and the configuration file in the
+// private home). Without a terminal the backend, under a policy that asks, fails at
+// once instead of waiting for an answer (it needs --yes, which the server never passes).
+func TestTheBackendNeverHasToAnswerAConfirmationPrompt(t *testing.T) {
+	t.Setenv("PROTON_CONFIRM", "all")
+	home := t.TempDir()
+	list := argvOf(t, func(b protoncmd.Builder) ([]string, error) { return b.List(protoncmd.ListFilter{}) })
+	f := fakebackend.New(t, fakebackend.Run{Argv: list, Stdout: "[]"})
+	env := backendenv.Env(runtime.GOOS, os.Environ(), home)
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "PROTON_") {
+			t.Fatalf("the backend would see %s", kv)
+		}
+	}
+	cs := connectWith(t, server.Config{Exe: f.Exe, Profile: "test", DownloadDir: t.TempDir(), Env: env})
+	call(t, cs, "list_messages", nil)
+	for _, c := range f.Calls(t) {
+		if !slices.Contains(c.Argv, "--no-input=true") || slices.Contains(c.Argv, "--yes") || slices.Contains(c.Argv, "--yes=true") {
+			t.Errorf("argument list %v", c.Argv)
+		}
 	}
 }

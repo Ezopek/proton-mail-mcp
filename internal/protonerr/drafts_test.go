@@ -63,7 +63,7 @@ func draftMakers(t *testing.T) map[string]struct {
 func TestEveryFailureOfADraftCommandIsAPlainErrorAndNeverASuccess(t *testing.T) {
 	f := fakebackend.New(t)
 	kinds := map[int]protonerr.Kind{1: protonerr.Other, 2: protonerr.Auth, 3: protonerr.NotFound, 4: protonerr.Other, 5: protonerr.Network, 6: protonerr.Other,
-		7: protonerr.Other, 8: protonerr.Other, 130: protonerr.Other, 9: protonerr.Other, 99: protonerr.Other, 255: protonerr.Other, -1: protonerr.Other}
+		7: protonerr.Other, 8: protonerr.Other, 130: protonerr.Other, 9: protonerr.Unconfirmed, 99: protonerr.Other, 255: protonerr.Other, -1: protonerr.Other}
 	for name, c := range draftMakers(t) {
 		for code, kind := range kinds {
 			// Even with a result on stdout: a failing run is never a success.

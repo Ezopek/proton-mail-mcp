@@ -158,5 +158,10 @@ func (b *backend) insideDownloadDir(name string) (string, error) {
 	if rel, err := filepath.Rel(realDir, real); err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return "", outside
 	}
+	// The backend gives a new file the default permissions of its folder (v5.10.0);
+	// an attachment stays readable by its owner only, as before v5.10.0. A no-op on Windows.
+	if err := os.Chmod(real, 0o600); err != nil {
+		return "", fmt.Errorf("cannot restrict the permissions of %q: %w", name, err)
+	}
 	return path, nil
 }

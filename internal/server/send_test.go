@@ -356,6 +356,7 @@ func TestAnUnknownOutcomeOfASendNamesTheDraft(t *testing.T) {
 		}{
 			{"exit 5", fakebackend.Run{Stderr: "Error: timeout\n", Exit: 5}},
 			{"exit 7", fakebackend.Run{Stderr: "Error: odd\n", Exit: 7}},
+			{"exit 9", fakebackend.Run{Stderr: "Error: no answer\n", Exit: 9}},
 			{"interrupted", fakebackend.Run{Exit: 130}},
 			{"unlisted code", fakebackend.Run{Exit: 99}},
 			{"unreadable success", fakebackend.Run{Stdout: "sent\n"}},

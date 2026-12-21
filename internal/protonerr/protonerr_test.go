@@ -32,7 +32,7 @@ func TestEveryExitCodeIsAnErrorOfItsKindCarryingTheErrorLine(t *testing.T) {
 		{7, Other, "exit code 7 (internal error)"},
 		{8, Other, "exit code 8 (unsupported)"},
 		{130, Other, "exit code 130 (interrupted)"},
-		{9, Other, "exit code 9 (unknown code)"},
+		{9, Unconfirmed, "exit 9"},
 		{99, Other, "exit code 99 (unknown code)"},
 		{-1, Other, "exit code -1 (unknown code)"},
 	}
@@ -154,5 +154,23 @@ func TestAnUnknownSenderIsNotReportedAsAMissingMessage(t *testing.T) {
 	}
 	if got := err.Error(); !strings.Contains(got, "refused the sender address") || strings.Contains(got, "no such message") || !strings.HasSuffix(got, "proton said: No address matching \"x@example.test\" can send mail") {
 		t.Errorf("text %q", got)
+	}
+}
+
+// Exit 9 of a change is its own kind: the change may or may not have been made.
+// A send that ends with 9 stays an unknown outcome, which names the draft.
+func TestExit9IsAChangeThatMayHaveBeenMade(t *testing.T) {
+	_, err := ParseResult(9, nil, []byte("Error: no answer\n"), "moved")
+	var e *Error
+	if !errors.As(err, &e) || e.Kind != Unconfirmed || e.Code != 9 || !strings.Contains(err.Error(), "may or may not have been made") {
+		t.Errorf("a change: %v", err)
+	}
+	for name, send := range map[string]func() error{
+		"send":       func() error { _, err := ParseSend(9, nil, nil); return err },
+		"draft send": func() error { _, err := ParseSendDraft(9, nil, nil, "d1"); return err },
+	} {
+		if !errors.As(send(), &e) || e.Kind != OutcomeUnknown {
+			t.Errorf("%s: %v", name, send())
+		}
 	}
 }

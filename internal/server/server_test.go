@@ -355,7 +355,7 @@ func TestEveryFailureOfARunIsAToolError(t *testing.T) {
 	}
 	for code, want := range map[int]string{
 		1: "invalid use", 2: "not signed in", 3: "no such message", 4: "ambiguous", 5: "could not reach the server",
-		6: "confirmation policy", 7: "internal error", 8: "unsupported", 130: "interrupted", 99: "unknown code",
+		6: "confirmation policy", 7: "internal error", 8: "unsupported", 9: "did not confirm", 130: "interrupted", 99: "unknown code",
 	} {
 		add(fmt.Sprint("exit-", code), fakebackend.Run{Stderr: "Error: boom\n", Exit: code}, want)
 	}
