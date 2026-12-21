@@ -92,13 +92,13 @@ func writeDownload(args []string, stdout []byte) {
 	if dir == "" || json.Unmarshal(stdout, &out) != nil || out.Name == "" || !filepath.IsLocal(out.Name) || out.Name != filepath.Base(out.Name) {
 		return
 	}
-	f, err := os.OpenFile(filepath.Join(dir, out.Name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666) // #nosec G302 G304 -- test fake: writes where the test told it to
+	f, err := os.OpenFile(filepath.Join(dir, out.Name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666) // #nosec G302 G304 G703 -- test fake: writes where the test told it to
 	if err != nil {
 		return
 	}
 	_, _ = f.WriteString("synthetic")
 	_ = f.Close()
-	_ = os.Chmod(f.Name(), 0o644) // what the usual umask (022) gives a new file; Windows ignores it
+	_ = os.Chmod(f.Name(), 0o644) // #nosec G302 G703 -- test fake. What the usual umask (022) gives a new file; Windows ignores it
 }
 
 // stdin is everything the process was given on standard input. A terminal or a
