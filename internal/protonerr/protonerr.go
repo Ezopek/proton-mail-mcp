@@ -28,6 +28,9 @@ const (
 	// OutcomeUnknown is a send or a reply that may have been submitted before it
 	// failed, or whose success could not be read. See ParseSend.
 	OutcomeUnknown Kind = "outcome-unknown"
+	// Unconfirmed is a change (exit 9) that may have reached Proton without an
+	// answer: it may or may not have been made. See failure.
+	Unconfirmed Kind = "unconfirmed"
 )
 
 // Error is a failed run.
@@ -71,6 +74,8 @@ func (e *Error) what() string {
 		return "proton exited 0 but printed nothing"
 	case BadOutput:
 		return "proton exited 0 but its output is not JSON of the expected shape"
+	case Unconfirmed:
+		return "proton did not confirm the change (exit 9): it may or may not have been made; check the current state of the messages, drafts, folders or labels concerned before trying again, and do not repeat it blindly"
 	case OutcomeUnknown:
 		if e.DraftID != "" {
 			return fmt.Sprintf("the outcome of the send is unknown (%s): the message may have been sent; check Sent and Drafts for the draft %s: if it is still in Drafts it was not sent, and the retry is send_draft with that id; if it is in Sent it went out, and sending it again would be a duplicate", e.how(), e.DraftID)
@@ -104,6 +109,8 @@ func codeName(code int) string {
 		return "internal error"
 	case 8:
 		return "unsupported"
+	case 9:
+		return "change not confirmed"
 	case 130:
 		return "interrupted"
 	}
@@ -160,6 +167,8 @@ func failure(code int, line string) *Error {
 		return &Error{Kind: NotFound, Code: code, Line: line}
 	case 5:
 		return &Error{Kind: Network, Code: code, Line: line}
+	case 9:
+		return &Error{Kind: Unconfirmed, Code: code, Line: line}
 	}
 	return &Error{Kind: Other, Code: code, Line: line}
 }

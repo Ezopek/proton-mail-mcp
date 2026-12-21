@@ -193,7 +193,7 @@ func TestEveryFailureOfADraftToolIsAToolError(t *testing.T) {
 			f := fakebackend.New(t, fakebackend.Run{Argv: argv, Stderr: "Error: boom\n", Exit: code})
 			wantError(t, connect(t, f, t.TempDir()), tool, draftArgs[tool], want, "boom")
 		}
-		for code, want := range map[int]string{5: "could not reach", 7: "internal error", 130: "interrupted", 99: "unknown code"} {
+		for code, want := range map[int]string{5: "could not reach", 7: "internal error", 9: "did not confirm", 130: "interrupted", 99: "unknown code"} {
 			f := fakebackend.New(t, fakebackend.Run{Argv: argv, Stderr: "Error: late\n", Exit: code})
 			if tool == "send_draft" {
 				want = "may have been sent"

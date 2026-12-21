@@ -16,7 +16,7 @@ import (
 // replyRecipientsHelp is what the tools that make a reply say about who it goes
 // to and from where; the recipients are the backend's to work out, and the
 // Reply-To of a message is not shown by get_message.
-const replyRecipientsHelp = "The reply goes to the Reply-To address of the message when it has one, otherwise to its sender (the Reply-To is set by whoever wrote the message, and get_message does not show it); a reply to a message from Sent goes to the message's original recipients; with all, to everyone who was on the message. It leaves from the address the message arrived on, never from a plus alias taken from a header; to reply from a plus alias, give from."
+const replyRecipientsHelp = "The reply goes to the Reply-To address of the message when it has one, otherwise to its sender (the Reply-To is set by whoever wrote the message, and get_message does not show it); a reply to a message from Sent goes to the message's original recipients; with all, to everyone who was on the message except the addresses of this account. It leaves from the address the message arrived on, never from a plus alias taken from a header; to reply from a plus alias, give from."
 
 // idsHelp is the description of every parameter that names messages.
 const idsHelp = "full message ids exactly as list_messages or get_message returned them; a subject, a sender or a shortened id is refused"

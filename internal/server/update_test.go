@@ -288,7 +288,7 @@ func TestEveryFailureOfAnUpdateDraftIsAToolError(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := map[string]any{"id": idA, "body": "b"}
-	for code, want := range map[int]string{1: "invalid use", 2: "not signed in", 3: "no such message", 4: "ambiguous", 5: "could not reach", 6: "confirmation policy", 7: "internal error", 8: "unsupported", 130: "interrupted", 99: "unknown code"} {
+	for code, want := range map[int]string{1: "invalid use", 2: "not signed in", 3: "no such message", 4: "ambiguous", 5: "could not reach", 6: "confirmation policy", 7: "internal error", 8: "unsupported", 9: "did not confirm", 130: "interrupted", 99: "unknown code"} {
 		f := fakebackend.New(t, fakebackend.Run{Argv: update.Argv, Stderr: "Error: boom\n", Exit: code})
 		wantError(t, connect(t, f, t.TempDir()), "update_draft", args, want, "boom", "nothing was sent", idA, "get_message")
 		if n := len(f.Calls(t)); n != 1 {

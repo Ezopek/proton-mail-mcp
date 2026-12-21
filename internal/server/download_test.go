@@ -230,3 +230,32 @@ func TestResolveDir(t *testing.T) {
 		t.Errorf("a path below a file resolved to %q", got)
 	}
 }
+
+// The backend gives a new file the default permissions of its folder (since v5.10.0,
+// 0644 under the usual umask); a downloaded attachment stays readable by its owner
+// only, even when the download directory already exists with wider access.
+func TestADownloadedAttachmentIsReadableByItsOwnerOnly(t *testing.T) {
+	skipOnWindows(t, "Windows has no Unix permission bits; its behaviour is unchanged")
+	b := protoncmd.Builder{Profile: "test"}
+	get, _ := b.Get("m1")
+	d1, _ := b.Download("m1", "a1", "/x")
+	f := fakebackend.New(t,
+		fakebackend.Run{Argv: get, Stdout: `{"attachments":[{"id":"a1","name":"one.txt","disposition":"attachment"}]}`},
+		fakebackend.Run{Argv: d1, Stdout: `{"name":"one.txt"}`},
+	)
+	dir := realTemp(t)
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "one.txt")
+	if err := os.WriteFile(path, []byte("synthetic"), 0o644); err != nil { // what the backend leaves
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil { // whatever the umask was
+		t.Fatal(err)
+	}
+	files(t, ok(t, connect(t, f, dir), "download_attachments", map[string]any{"id": "m1"}))
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("the attachment has mode %v (%v), want 600", fi.Mode().Perm(), err)
+	}
+}
