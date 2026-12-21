@@ -103,7 +103,7 @@ func TestTheVolatileFlagsDoNotCountButNothingElseIsIgnored(t *testing.T) {
 func TestTheFakeAnswersVersionAndWithoutFixtures(t *testing.T) {
 	f := fakebackend.New(t)
 	out, _, exit, err := f.Start("version")
-	if err != nil || exit != 0 || !strings.Contains(string(out), "Version:   5.8.1") {
+	if err != nil || exit != 0 || !strings.Contains(string(out), "Version:   5.10.1") {
 		t.Errorf("version: %q %d %v", out, exit, err)
 	}
 	if err := os.Remove(f.Exe + ".fixtures"); err != nil {
