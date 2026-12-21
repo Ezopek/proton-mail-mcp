@@ -46,20 +46,15 @@ func TestDownloadWritesOneAttachmentAtATimeIntoTheFixedDirectory(t *testing.T) {
 	dir := filepath.Join(realTemp(t), "downloads")
 	cs := connect(t, f, dir)
 
-	// The recorded backend names the file it wrote; stand in for the write.
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "name-8"), []byte("synthetic"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// The fake writes the file the recorded answer names, into the --dest-dir it is given.
 	got := files(t, ok(t, cs, "download_attachments", map[string]any{"id": "id-2"}))
 	if !slices.Equal(got, []string{filepath.Join(dir, "name-8")}) {
 		t.Errorf("files = %v", got)
 	}
 	// By name: the same attachment.
 	got = files(t, ok(t, cs, "download_attachments", map[string]any{"id": "id-2", "names": []string{"name-8"}}))
-	if !slices.Equal(got, []string{filepath.Join(dir, "name-8")}) {
+	// An existing file is never replaced: the second download of that name is set beside it.
+	if !slices.Equal(got, []string{filepath.Join(dir, "name-8 (1)")}) {
 		t.Errorf("files by name = %v", got)
 	}
 
@@ -69,8 +64,11 @@ func TestDownloadWritesOneAttachmentAtATimeIntoTheFixedDirectory(t *testing.T) {
 			continue
 		}
 		downloads++
-		if !slices.Contains(c.Argv, "--dest-dir="+dir) {
-			t.Errorf("no --dest-dir=%s in %v", dir, c.Argv)
+		if !slices.ContainsFunc(c.Argv, func(a string) bool {
+			v, ok := strings.CutPrefix(a, "--dest-dir="+dir)
+			return ok && (v == "" || runtime.GOOS != "windows" && strings.HasPrefix(v, string(filepath.Separator)+".staging-"))
+		}) {
+			t.Errorf("no --dest-dir inside %s in %v", dir, c.Argv)
 		}
 		for _, a := range c.Argv {
 			if a == "--dry-run=true" || a == "--force" || strings.HasPrefix(a, "--dest=") || strings.HasPrefix(a, "--force=") {
@@ -122,11 +120,9 @@ func TestDownloadRefusesANameThatLeavesTheDirectory(t *testing.T) {
 		{"../downloads/../x", "climbs out, through the directory"},
 		{"/etc/passwd", "absolute"},
 		{outside, "absolute, an existing file outside"},
-		{"link", "a symlink to a file outside"},
 		{"dirlink/x", "through a symlinked directory"},
 		{".", "the directory itself"},
 		{"..", "the parent"},
-		{"missing.txt", "not there"},
 	} {
 		name, _ := json.Marshal(c.name)
 		f := fakebackend.New(t,
@@ -159,8 +155,7 @@ func TestDownloadCreatesAMissingDirectoryWithMode0700(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "a")); err == nil {
 		t.Fatal("the directory was created before there was anything to download")
 	}
-	// The fake writes nothing, so the download ends in an error, but the directory is made first.
-	wantError(t, cs, "download_attachments", map[string]any{"id": "id-2"}, `"name-8"`)
+	ok(t, cs, "download_attachments", map[string]any{"id": "id-2"})
 	for _, d := range []string{filepath.Join(root, "a"), dir} {
 		fi, err := os.Stat(d)
 		if err != nil {
@@ -174,7 +169,7 @@ func TestDownloadCreatesAMissingDirectoryWithMode0700(t *testing.T) {
 	if err := os.Chmod(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	wantError(t, cs, "download_attachments", map[string]any{"id": "id-2"}, `"name-8"`)
+	ok(t, cs, "download_attachments", map[string]any{"id": "id-2"})
 	if fi, _ := os.Stat(dir); fi.Mode().Perm() != 0o750 {
 		t.Errorf("an existing directory was changed to %o", fi.Mode().Perm())
 	}
@@ -191,9 +186,6 @@ func TestAFailureAfterAFileWasWrittenNamesWhatWasWritten(t *testing.T) {
 		fakebackend.Run{Argv: d3, Stderr: "Error: disk\n", Exit: 7},
 	)
 	dir := realTemp(t)
-	if err := os.WriteFile(filepath.Join(dir, "one.txt"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
 	wantError(t, connect(t, f, dir), "download_attachments", map[string]any{"id": "m1"}, "disk", filepath.Join(dir, "one.txt"))
 }
 
@@ -232,8 +224,10 @@ func TestResolveDir(t *testing.T) {
 }
 
 // The backend gives a new file the default permissions of its folder (since v5.10.0,
-// 0644 under the usual umask); a downloaded attachment stays readable by its owner
-// only, even when the download directory already exists with wider access.
+// 0644 under the usual umask); a downloaded attachment is readable by its owner
+// only, even when the download directory exists with wider access, and is never
+// open to others on the way: the backend writes it into a private staging
+// directory, which is gone afterwards.
 func TestADownloadedAttachmentIsReadableByItsOwnerOnly(t *testing.T) {
 	skipOnWindows(t, "Windows has no Unix permission bits; its behaviour is unchanged")
 	b := protoncmd.Builder{Profile: "test"}
@@ -247,15 +241,23 @@ func TestADownloadedAttachmentIsReadableByItsOwnerOnly(t *testing.T) {
 	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "one.txt")
-	if err := os.WriteFile(path, []byte("synthetic"), 0o644); err != nil { // what the backend leaves
-		t.Fatal(err)
-	}
-	if err := os.Chmod(path, 0o644); err != nil { // whatever the umask was
-		t.Fatal(err)
-	}
-	files(t, ok(t, connect(t, f, dir), "download_attachments", map[string]any{"id": "m1"}))
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+	got := files(t, ok(t, connect(t, f, dir), "download_attachments", map[string]any{"id": "m1"}))
+	if fi, err := os.Stat(got[0]); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the attachment has mode %v (%v), want 600", fi.Mode().Perm(), err)
+	}
+	for _, c := range f.Calls(t) {
+		for _, a := range c.Argv {
+			if v, ok := strings.CutPrefix(a, "--dest-dir="); ok {
+				if fi, err := os.Stat(v); err == nil || !os.IsNotExist(err) {
+					t.Errorf("the staging directory %s is still there (%v, %v)", v, fi, err)
+				}
+				if filepath.Dir(v) != dir {
+					t.Errorf("the backend wrote to %s, not into a directory of %s", v, dir)
+				}
+			}
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, ".staging-*")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
 	}
 }

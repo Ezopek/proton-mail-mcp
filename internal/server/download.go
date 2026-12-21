@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -117,8 +118,25 @@ func choose(all []attachment, names []string) ([]attachment, error) {
 }
 
 // downloadOne downloads one attachment and returns the path of the file written.
+//
+// On Unix the backend gives a new file the default permissions of its folder
+// (v5.10.0), so it writes into a private staging directory (0700) inside the
+// download directory: nobody else can open the file there, whatever the umask
+// is, even if the run is interrupted. The file is then set to 0600 and linked
+// into the download directory under its name, or under "name (n).ext" when that
+// name is taken; an existing file is never replaced. Windows has no such bits and
+// the backend writes into the download directory itself.
 func (b *backend) downloadOne(ctx context.Context, messageID string, a attachment) (string, error) {
-	argv, err := b.cmd.Download(messageID, a.ID, b.cfg.DownloadDir)
+	dest := b.cfg.DownloadDir
+	if runtime.GOOS != "windows" {
+		staging, err := os.MkdirTemp(dest, ".staging-")
+		if err != nil {
+			return "", fmt.Errorf("cannot create a private directory for the download: %w", err)
+		}
+		defer func() { _ = os.RemoveAll(staging) }() // best effort: it holds only what this call wrote
+		dest = staging
+	}
+	argv, err := b.cmd.Download(messageID, a.ID, dest)
 	if err != nil {
 		return "", err
 	}
@@ -132,7 +150,44 @@ func (b *backend) downloadOne(ctx context.Context, messageID string, a attachmen
 	if err := json.Unmarshal(raw, &written); err != nil || written.Name == "" {
 		return "", errors.New("proton did not say which file it wrote")
 	}
-	return b.insideDownloadDir(written.Name)
+	if dest == b.cfg.DownloadDir {
+		return b.insideDownloadDir(written.Name)
+	}
+	return b.publish(dest, written.Name)
+}
+
+// publish moves the file the backend wrote into the staging directory to the
+// download directory, readable by its owner only.
+func (b *backend) publish(staging, name string) (string, error) {
+	outside := fmt.Errorf("proton named the file %q, which is not a plain file name; it was not returned", name)
+	if name == "." || name == ".." || name != filepath.Base(name) || !filepath.IsLocal(name) {
+		return "", outside
+	}
+	from := filepath.Join(staging, name)
+	if fi, err := os.Lstat(from); err != nil {
+		return "", fmt.Errorf("proton named the file %q, but it was not written: %w", name, err)
+	} else if !fi.Mode().IsRegular() {
+		return "", outside
+	}
+	if err := os.Chmod(from, 0o600); err != nil {
+		return "", fmt.Errorf("cannot restrict the permissions of %q: %w", name, err)
+	}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for n := 0; n < 1000; n++ {
+		final := name
+		if n > 0 {
+			final = fmt.Sprintf("%s (%d)%s", stem, n, ext)
+		}
+		err := os.Link(from, filepath.Join(b.cfg.DownloadDir, final))
+		if err == nil {
+			return filepath.Join(b.cfg.DownloadDir, final), nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return "", fmt.Errorf("cannot place %q in the download directory: %w", name, err)
+		}
+	}
+	return "", fmt.Errorf("cannot place %q in the download directory: too many files of that name", name)
 }
 
 // insideDownloadDir returns the path of the file the backend named, or an error
@@ -157,11 +212,6 @@ func (b *backend) insideDownloadDir(name string) (string, error) {
 	}
 	if rel, err := filepath.Rel(realDir, real); err != nil || rel == "." || !filepath.IsLocal(rel) {
 		return "", outside
-	}
-	// The backend gives a new file the default permissions of its folder (v5.10.0);
-	// an attachment stays readable by its owner only, as before v5.10.0. A no-op on Windows.
-	if err := os.Chmod(real, 0o600); err != nil {
-		return "", fmt.Errorf("cannot restrict the permissions of %q: %w", name, err)
 	}
 	return path, nil
 }
