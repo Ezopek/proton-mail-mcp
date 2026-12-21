@@ -58,7 +58,7 @@ respect.
   packages that decide what is asked of the backend and how a failure is
   reported: `internal/protoncmd` and `internal/protonerr`. Fallback if gremlins
   had failed: go-mutesting on a pinned commit. Gremlins did not fail, see below.
-- **Backend:** `roman-16/proton-cli` v5.8.1, pinned by `backend.lock.json` for
+- **Backend:** `roman-16/proton-cli` v5.10.1, pinned by `backend.lock.json` for
   `linux/amd64` (archive and executable SHA-256, taken from the release's
   `checksums.txt`). How the signature of `checksums.txt` was checked is in
   [backend.md](backend.md).
@@ -541,7 +541,7 @@ server never passes `--force`. There is no lock and no numbering in the server
   address (a placeholder user-2) and its reply draft is to another (user-1), the
   `Reply-To` of the parent, set by a mail client because `proton-cli` cannot set a
   `Reply-To` on a message it sends (the recorded help of `mail messages send` and
-  `mail drafts create`, in `testdata/backend/v5.8.1/`, lists no such flag, and none of
+  `mail drafts create`, in `testdata/backend/v5.10.1/`, lists no such flag, and none of
   the help texts there mentions `Reply-To`; [recording.md](recording.md)). The same recording shows that the reply
   draft made with `--from=<address_id>` is from the address the parent arrived on.
   The recording also holds a message that arrived on a `+tag` form (its `to` is a
@@ -742,7 +742,10 @@ of the flags the fake backend does not use for matching (like `--profile` and
 ## Error mapping
 
 `internal/protonerr` maps exit 2 to an authentication error, 3 to not found and
-5 to a network or limit error; 1, 4, 6, 7, 8, 130 and any other code are "other"
+5 to a network or limit error, and (since v5.9.0) 9 to "unconfirmed": a change that
+may have reached Proton without an answer, which may or may not have been made, and
+whose text tells the client to check before trying again (a send with exit 9 is the
+unknown outcome below); 1, 4, 6, 7, 8, 130 and any other code are "other"
 and carry the code. Each carries the first `Error:` line of stderr (the first
 non-empty line when there is none). Exit 0 with empty
 stdout, or with stdout that does not begin with a JSON object or array, is an
@@ -1020,7 +1023,7 @@ run above reports as not covered (lines 275 and 279).
 
 ## Tests waiting for a test account
 
-The recording on the test account (`testdata/backend/v5.8.1/recorded/`, 11 runs, all
+The recording on the test account (`testdata/backend/v5.10.1/recorded/`, 11 runs, all
 exit 0) settled what it could. What is left:
 
 1. **Mostly done.** Every argument list of stage 1 was run on the real backend
@@ -1047,7 +1050,7 @@ exit 0) settled what it could. What is left:
 7. The checks of the switch-over from the previous way of reading mail, on the
    maintainer's own account, by the maintainer.
 
-Recorded on the test account (`testdata/backend/v5.8.1/recorded-stage2/`, 11 runs,
+Recorded on the test account (`testdata/backend/v5.10.1/recorded-stage2/`, 11 runs,
 all exit 0, leak lint clean, by `fixturerecord --stage2`). Checks 8 and 9 below are
 settled as far as the fixtures prove it; what they do not prove is in check 10.
 
@@ -1074,7 +1077,7 @@ settled as far as the fixtures prove it; what they do not prove is in check 10.
     body of the message that arrives (F6 is from the source; the recording does not
     keep what was delivered).
 
-Recorded on the test account (`testdata/backend/v5.8.1/recorded-stage3/`, ten runs,
+Recorded on the test account (`testdata/backend/v5.10.1/recorded-stage3/`, ten runs,
 nine entries, since the read of the first reply draft after it was sent has the
 argument list of the read before it; all exit 0, leak lint clean, the recorder's own
 check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`, see
@@ -1099,7 +1102,7 @@ check of the conversation passed, reviewed by hand; by `fixturerecord --stage3`,
     which keep no attachment path). Not shown by the fixtures: that the text on stdin
     is the body of the draft that is made (as for check 10). Not covered: a draft with
     `--from`, with Cc or Bcc, or edited in an app before `drafts send`.
-14. **Settled** (`testdata/backend/v5.8.1/recorded-stage4/`, fifteen runs, all exit 0, leak
+14. **Settled** (`testdata/backend/v5.10.1/recorded-stage4/`, fifteen runs, all exit 0, leak
     lint clean, by `fixturerecord --stage4 --plus-parent`, see [recording.md](recording.md)): the
     argument lists of a reply draft with no sender, a reply draft with
     `--from=<address id>` (the `address_id` of the message, here `id-1`), both with

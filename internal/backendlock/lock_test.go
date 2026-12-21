@@ -135,7 +135,7 @@ func TestParseRejects(t *testing.T) {
 		{"version with v prefix", strings.NewReplacer(`"version": "5.8.0"`, `"version": "v5.8.0"`).Replace(good), "version"},
 		{"version with trailing space", strings.NewReplacer(`"version": "5.8.0"`, `"version": "5.8.0 "`).Replace(good), "version"},
 		{"missing version", edit(t, `"version": "5.8.0",`, ``), "version"},
-		{"tag does not match version", edit(t, `"tag": "v5.8.0"`, `"tag": "v5.8.1"`), "tag"},
+		{"tag does not match version", edit(t, `"tag": "v5.8.0"`, `"tag": "v5.8.2"`), "tag"},
 		{"tag without v", edit(t, `"tag": "v5.8.0"`, `"tag": "5.8.0"`), "tag"},
 
 		// Platforms.
@@ -187,7 +187,7 @@ func TestParseRejects(t *testing.T) {
 
 		// Asset names.
 		{"linux asset is a zip", edit(t, `proton-cli_5.8.0_linux_amd64.tar.gz`, `proton-cli_5.8.0_linux_amd64.zip`), "asset"},
-		{"asset for another version", edit(t, `proton-cli_5.8.0_linux_amd64.tar.gz`, `proton-cli_5.8.1_linux_amd64.tar.gz`), "asset"},
+		{"asset for another version", edit(t, `proton-cli_5.8.0_linux_amd64.tar.gz`, `proton-cli_5.8.2_linux_amd64.tar.gz`), "asset"},
 		{"asset for another platform", edit(t, `proton-cli_5.8.0_linux_amd64.tar.gz`, `proton-cli_5.8.0_linux_arm64.tar.gz`), "asset"},
 		{"asset with a path", edit(t, `"asset": "proton-cli_5.8.0_linux_amd64.tar.gz"`, `"asset": "dl/proton-cli_5.8.0_linux_amd64.tar.gz"`), "asset"},
 		{"asset is the raw binary name", edit(t, `proton-cli_5.8.0_linux_amd64.tar.gz`, `proton-cli_linux_amd64`), "asset"},
