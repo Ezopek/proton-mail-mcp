@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -68,9 +69,36 @@ func main() {
 		fmt.Fprintf(os.Stderr, "fake: nothing recorded for %q\n", fixtures.Normalize(args))
 		os.Exit(exitNotRecorded)
 	}
+	writeDownload(args, res.Stdout)
 	_, _ = os.Stdout.Write(res.Stdout)
 	_, _ = os.Stderr.Write(res.Stderr)
 	os.Exit(res.Exit)
+}
+
+// writeDownload stands in for the file a real "attachments download" writes: when
+// the argument list has --dest-dir=DIR and the stored stdout names a plain local
+// file, that file is created in DIR the way the real backend creates one, with the
+// permissions of a new file (0644), unless it exists.
+func writeDownload(args []string, stdout []byte) {
+	var dir string
+	for _, a := range args {
+		if v, ok := strings.CutPrefix(a, "--dest-dir="); ok {
+			dir = v
+		}
+	}
+	var out struct {
+		Name string `json:"name"`
+	}
+	if dir == "" || json.Unmarshal(stdout, &out) != nil || out.Name == "" || !filepath.IsLocal(out.Name) || out.Name != filepath.Base(out.Name) {
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(dir, out.Name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o666) // #nosec G302 G304 -- test fake: writes where the test told it to
+	if err != nil {
+		return
+	}
+	_, _ = f.WriteString("synthetic")
+	_ = f.Close()
+	_ = os.Chmod(f.Name(), 0o644) // what the usual umask (022) gives a new file; Windows ignores it
 }
 
 // stdin is everything the process was given on standard input. A terminal or a

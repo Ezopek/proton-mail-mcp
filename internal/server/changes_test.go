@@ -602,8 +602,14 @@ func TestTheBackendNeverHasToAnswerAConfirmationPrompt(t *testing.T) {
 		}
 	}
 	cs := connectWith(t, server.Config{Exe: f.Exe, Profile: "test", DownloadDir: t.TempDir(), Env: env})
-	call(t, cs, "list_messages", nil)
-	for _, c := range f.Calls(t) {
+	if text, isErr := call(t, cs, "list_messages", nil); isErr {
+		t.Fatalf("the call failed: %s", text)
+	}
+	calls := f.Calls(t)
+	if len(calls) == 0 {
+		t.Fatal("the backend did not run")
+	}
+	for _, c := range calls {
 		if !slices.Contains(c.Argv, "--no-input=true") || slices.Contains(c.Argv, "--yes") || slices.Contains(c.Argv, "--yes=true") {
 			t.Errorf("argument list %v", c.Argv)
 		}
